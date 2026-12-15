@@ -42,6 +42,12 @@ Comando: `printf '...' | dfrotz -m -R /tmp/saves-test Advent.z5`
 - La ruta se resuelve desde el directorio actual, **no** desde `-R`: `-L norte` falla con `Error reading save file`; hay que pasar la ruta completa (`-L /tmp/saves-test/norte`).
 - Prueba: guardar tras `north`, arrancar con `-L` y ejecutar `look` → describe el bosque, no la carretera inicial.
 
-## Pendiente de verificar (2.3 sigue abierta)
+## Semilla aleatoria (`-s`)
 
-- **Tests de integración** en `server/test/` para `-R`, `-L`, el diálogo y los acentos: todavía no escritos.
+- Sin `-s`, dfrotz inicializa el generador aleatorio con la hora. En `Advent.z5` eso cambia la sala a la que lleva `north` desde el camino: "with a deep valley to one side" o "near both a valley and a road". Con `-s 1` (y `-s` entre 1 y 6, 22–37) el resultado es siempre el mismo; con 7–21 y 38–40 cae en la otra sala.
+- Consecuencia: un turno puede devolver salida distinta o vacía de forma legítima según la semilla. Los tests de integración con dfrotz real fijan `-s 1` para ser deterministas. Producción no fija semilla, así que el juego conserva su aleatoriedad.
+- `dfrotzArgs(path, width, seed?)` añade `-s` solo si se pasa `seed`.
+
+## Tests de integración
+
+- `-R`, `-L`, el diálogo de save y los acentos están cubiertos por `dfrotz-saves`, `dfrotz-dialog` y `dfrotz-recovery` en `server/test/`.

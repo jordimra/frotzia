@@ -243,7 +243,12 @@ export function normalizeOutput(text: string, reason: TurnEndReason, truncated: 
   return withoutPrompt.replace(/\s+$/, "");
 }
 
-/** Argumentos de dfrotz para una historia. -R (acceso a ficheros) se añade en la tarea 2.3. */
-export function dfrotzArgs(storyPath: string, width = 80): string[] {
-  return ["-m", "-w", String(width), storyPath];
+/**
+ * Argumentos de dfrotz para una historia. -R (acceso a ficheros) se añade en la tarea 2.3.
+ * seed fija la semilla aleatoria del juego (-s). Sin ella dfrotz usa la hora, y algunas historias
+ * (Advent) eligen salas distintas en cada partida: los tests de integración deben fijarla.
+ */
+export function dfrotzArgs(storyPath: string, width = 80, seed?: number): string[] {
+  const seedArgs = seed === undefined ? [] : ["-s", String(seed)];
+  return ["-m", "-w", String(width), ...seedArgs, storyPath];
 }

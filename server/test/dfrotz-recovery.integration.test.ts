@@ -15,8 +15,9 @@ const BASE = { turnTimeoutMs: 8000, turnQuiescenceMs: 500 };
 
 describe.skipIf(!dfrotz || !existsSync(ADVENT))("dfrotz: truncado y fin inesperado (real)", () => {
   it("un turno truncado no desincroniza el siguiente turno", async () => {
+    // Semilla fija: Advent elige al azar la sala a la que lleva "north" (ver docs/dfrotz-notes.md).
     const started = await Interpreter.start(
-      { command: dfrotz as string, args: ["-m", "-q", ADVENT] },
+      { command: dfrotz as string, args: ["-m", "-q", "-s", "1", ADVENT] },
       { ...BASE, maxOutputChars: 120 },
     );
     try {
@@ -26,7 +27,7 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("dfrotz: truncado y fin inespera
       const second = await started.interpreter.send("north");
       expect(second.truncated).toBe(false);
       expect(second.endReason).toBe("prompt");
-      expect(second.output).toContain("forest");
+      expect(second.output).toContain("with a deep valley to one side");
     } finally {
       await started.interpreter.kill();
     }
