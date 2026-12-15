@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Binary, type ClientSession, type Db, type Filter } from "mongodb";
 
 /** Repositorios sobre las colecciones de D4. Cada método acepta una sesión opcional para transacciones. */
@@ -47,6 +48,7 @@ export interface TurnDoc {
 
 /** Save tal como se almacena: bytes Quetzal opacos en un Binary de BSON. */
 export interface SaveDoc {
+  _id?: string;
   playSessionId: string;
   turnNumber: number;
   data: Binary;
@@ -54,6 +56,8 @@ export interface SaveDoc {
 }
 
 export interface SaveInput {
+  /** Identificador del save; si no se indica, el repositorio genera uno. */
+  _id?: string;
   playSessionId: string;
   turnNumber: number;
   data: Uint8Array;
@@ -177,8 +181,11 @@ export function createRepositories(db: Db) {
     },
 
     saves: {
-      async insert(doc: SaveInput, session?: ClientSession) {
-        await saves.insertOne({ ...doc, data: new Binary(doc.data) }, sess(session));
+      /** Inserta el save y devuelve su identificador (referenciado por el turno). */
+      async insert(doc: SaveInput, session?: ClientSession): Promise<string> {
+        const _id = doc._id ?? randomUUID();
+        await saves.insertOne({ ...doc, _id, data: new Binary(doc.data) }, sess(session));
+        return _id;
       },
       async findByTurn(playSessionId: string, turnNumber: number, session?: ClientSession) {
         return saves.findOne({ playSessionId, turnNumber }, sess(session));
