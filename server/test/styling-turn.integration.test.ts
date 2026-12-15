@@ -2,6 +2,7 @@
  * Estilización dentro del turno (9.3, 9.4) con MongoDB real y dfrotz real (requiere DFROTZ_PATH).
  */
 import { existsSync } from "node:fs";
+import { validateStyled } from "../src/style/fact-validator.js";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -93,6 +94,7 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
     try {
       await repos.glossary.insertIfAbsent({ playSessionId: sid, uiLanguage: "es", source: "building", target: "edificio", category: "object", forms: [] });
       const styleTurn = vi.fn(async (r: string): Promise<StyleResult> => ({ text: toSpanishStyled(r), mappings: [] }));
+      expect({ violations: validateStyled(raw, toSpanishStyled(raw), [{ source: "building", target: "edificio", forms: [] }], { rawLang: "en", styledLang: "es" }).violations }).toEqual({ violations: [] });
       const zero = await startGame({ client: conn.client, repos, styling: styling(styleTurn) }, sid, live, raw);
       expect(zero).toMatchObject({ ok: true });
       expect(zero.fallbackReason).toBeNull();
