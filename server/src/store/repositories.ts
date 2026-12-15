@@ -178,6 +178,14 @@ export function createRepositories(db: Db) {
       async listBySession(playSessionId: string, session?: ClientSession) {
         return turns.find({ playSessionId }, sess(session)).sort({ number: 1 }).toArray();
       },
+      /** Borra los turnos de la partida con número mayor que `afterNumber`. */
+      async deleteAfter(playSessionId: string, afterNumber: number, session?: ClientSession) {
+        const res = await turns.deleteMany(
+          { playSessionId, number: { $gt: afterNumber } },
+          sess(session),
+        );
+        return res.deletedCount;
+      },
     },
 
     saves: {
@@ -190,7 +198,16 @@ export function createRepositories(db: Db) {
       async findByTurn(playSessionId: string, turnNumber: number, session?: ClientSession) {
         return saves.findOne({ playSessionId, turnNumber }, sess(session));
       },
+      /** Borra los saves de la partida con número de turno mayor que `afterNumber`. */
+      async deleteAfter(playSessionId: string, afterNumber: number, session?: ClientSession) {
+        const res = await saves.deleteMany(
+          { playSessionId, turnNumber: { $gt: afterNumber } },
+          sess(session),
+        );
+        return res.deletedCount;
+      },
     },
+
 
     authSessions: {
       async insert(doc: AuthSessionDoc, session?: ClientSession) {
