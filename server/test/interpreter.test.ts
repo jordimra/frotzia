@@ -1,14 +1,26 @@
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { Interpreter, InterpreterError, normalizeOutput, type InterpreterLimits } from "../src/game/interpreter.js";
+import {
+  Interpreter,
+  InterpreterError,
+  normalizeOutput,
+  type InterpreterLimits,
+} from "../src/game/interpreter.js";
 
 const fake = fileURLToPath(new URL("./fixtures/fake-interpreter.mjs", import.meta.url));
-const LIMITS: InterpreterLimits = { turnTimeoutMs: 3000, turnQuiescenceMs: 150, maxOutputChars: 20_000 };
+const LIMITS: InterpreterLimits = {
+  turnTimeoutMs: 3000,
+  turnQuiescenceMs: 150,
+  maxOutputChars: 20_000,
+};
 
 const open: Interpreter[] = [];
 
 async function start(limits: Partial<InterpreterLimits> = {}) {
-  const res = await Interpreter.start({ command: process.execPath, args: [fake] }, { ...LIMITS, ...limits });
+  const res = await Interpreter.start(
+    { command: process.execPath, args: [fake] },
+    { ...LIMITS, ...limits },
+  );
   open.push(res.interpreter);
   return res;
 }
@@ -99,8 +111,28 @@ describe("Interpreter", () => {
   });
 
   it("informa de spawn_failed si el ejecutable no existe", async () => {
-    const err = await Interpreter.start({ command: "/no/existe/dfrotz", args: [] }, LIMITS).catch((e: unknown) => e);
+    const err = await Interpreter.start({ command: "/no/existe/dfrotz", args: [] }, LIMITS).catch(
+      (e: unknown) => e,
+    );
     expect((err as InterpreterError).code).toBe("spawn_failed");
+  });
+});
+
+describe("sincronización tras quiescencia", () => {
+  it("la salida tardía del turno anterior no contamina el siguiente turno", async () => {
+    const res = await Interpreter.start(
+      { command: process.execPath, args: [fake] },
+      { ...LIMITS, turnQuiescenceMs: 300 },
+    );
+    try {
+      const late = await res.interpreter.send("late");
+      expect(late.endReason).toBe("quiescence");
+      const next = await res.interpreter.send("look");
+      expect(next.output).not.toContain("tarde");
+      expect(next.output).toContain("Has dicho: look");
+    } finally {
+      await res.interpreter.kill();
+    }
   });
 });
 

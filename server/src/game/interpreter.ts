@@ -31,12 +31,7 @@ export interface TurnResult {
 }
 
 export type InterpreterErrorCode =
-  | "spawn_failed"
-  | "timeout"
-  | "exited"
-  | "busy"
-  | "closed"
-  | "invalid_input";
+  "spawn_failed" | "timeout" | "exited" | "busy" | "closed" | "invalid_input";
 
 export class InterpreterError extends Error {
   readonly code: InterpreterErrorCode;
@@ -72,6 +67,8 @@ export class Interpreter {
   private readonly limits: InterpreterLimits;
   private pending: PendingTurn | undefined;
   private closed = false;
+  /** True si el último turno terminó por quiescencia: el prompt aún puede llegar tarde. */
+  private unsynced = false;
   private stderrTail = "";
   private readonly exitPromise: Promise<void>;
 
@@ -81,7 +78,13 @@ export class Interpreter {
     this.exitPromise = new Promise<void>((resolve) => {
       proc.once("exit", () => {
         this.closed = true;
-        this.fail(new InterpreterError("exited", "el intérprete terminó durante un turno", this.partialText()));
+        this.fail(
+          new InterpreterError(
+            "exited",
+            "el intérprete terminó durante un turno",
+            this.partialText(),
+          ),
+        );
         resolve();
       });
     });
@@ -97,10 +100,15 @@ export class Interpreter {
     limits: InterpreterLimits,
   ): Promise<{ interpreter: Interpreter; intro: TurnResult }> {
     const proc = await new Promise<ChildProcessWithoutNullStreams>((resolve, reject) => {
-      const child = spawn(spec.command, [...spec.args], { shell: false, stdio: ["pipe", "pipe", "pipe"] });
+      const child = spawn(spec.command, [...spec.args], {
+        shell: false,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
       child.once("spawn", () => resolve(child));
       child.once("error", (err) =>
-        reject(new InterpreterError("spawn_failed", `no se pudo lanzar el intérprete: ${err.message}`)),
+        reject(
+          new InterpreterError("spawn_failed", `no se pudo lanzar el intérprete: ${err.message}`),
+        ),
       );
     });
     const interpreter = new Interpreter(proc, limits);
@@ -120,7 +128,13 @@ export class Interpreter {
   async send(line: string): Promise<TurnResult> {
     if (this.closed) throw new InterpreterError("closed", "el intérprete ya está cerrado");
     if (this.pending) throw new InterpreterError("busy", "ya hay un turno en curso");
-    if (/[\r\n]/.test(line)) throw new InterpreterError("invalid_input", "la entrada debe ser una única línea");
+    if (/[\r\n]/.test(line))
+      throw new InterpreterError("invalid_input", "la entrada debe ser una única línea");
+    if (this.unsynced) {
+      // Vacía la salida tardía del turno anterior (descartada) hasta su prompt antes de escribir.
+      const drained = await this.awaitTurn(null);
+      this.unsynced = drained.endReason === "quiescence";
+    }
     return this.awaitTurn(line);
   }
 
@@ -136,7 +150,13 @@ export class Interpreter {
         const partial = this.partialText();
         this.clearPending();
         this.proc.kill("SIGKILL");
-        reject(new InterpreterError("timeout", `el turno superó ${this.limits.turnTimeoutMs} ms`, partial));
+        reject(
+          new InterpreterError(
+            "timeout",
+            `el turno superó ${this.limits.turnTimeoutMs} ms`,
+            partial,
+          ),
+        );
       }, this.limits.turnTimeoutMs);
       this.pending = {
         resolve,
@@ -171,7 +191,10 @@ export class Interpreter {
 
   private armQuiescence(turn: PendingTurn): void {
     if (turn.quiescenceTimer) clearTimeout(turn.quiescenceTimer);
-    turn.quiescenceTimer = setTimeout(() => this.finish("quiescence"), this.limits.turnQuiescenceMs);
+    turn.quiescenceTimer = setTimeout(
+      () => this.finish("quiescence"),
+      this.limits.turnQuiescenceMs,
+    );
   }
 
   private clearPending(): PendingTurn | undefined {
@@ -188,6 +211,7 @@ export class Interpreter {
     const turn = this.clearPending();
     if (!turn) return;
     const raw = turn.chunks.join("");
+    this.unsynced = reason === "quiescence";
     turn.resolve({
       output: normalizeOutput(raw, reason, turn.truncated),
       endReason: reason,

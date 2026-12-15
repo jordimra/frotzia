@@ -27,6 +27,11 @@ process.stdin.on("data", (chunk) => {
       case "gt":
         process.stdout.write("valor > 3\n\n>");
         break;
+      case "late":
+        // Salida tardía: más allá de la quiescencia del turno, con el prompt al final.
+        process.stdout.write("parte1\n");
+        setTimeout(() => process.stdout.write("tarde\n\n>"), 700);
+        break;
       case "accent":
         process.stdout.write("Aquí está ñandú\n\n>");
         break;
