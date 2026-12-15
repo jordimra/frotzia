@@ -52,7 +52,7 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("save/restore por turno (real)",
     expect(
       saved.ok
         ? "ok"
-        : `${saved.reason}: ${JSON.stringify(saved.output)} dir=${JSON.stringify(await readdir(saveDir))}`,
+        : `${saved.reason}: ${JSON.stringify(saved.output)} dir=${(await readdir(saveDir)).join("|")} wanted=${name}`,
     ).toBe("ok");
     if (!saved.ok) return;
     // El temporal se borra siempre: el directorio queda vacío tras el save.
