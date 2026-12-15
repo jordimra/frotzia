@@ -59,6 +59,8 @@ test.describe.serial("flujo principal", () => {
     page,
   }) => {
     await page.goto("/");
+    // Cada test arranca con un navegador limpio: se vuelve a iniciar sesión (login simulado).
+    await page.getByRole("link", { name: "Sign in with Google" }).click();
     await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
     await page.getByRole("button", { name: "Open" }).first().click();
 
