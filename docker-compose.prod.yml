@@ -1,0 +1,67 @@
+# Producción: servidor, dfrotz y cliente compilados (imagen Dockerfile) y MongoDB en replica set.
+# Requiere un .env de producción en esta carpeta (basado en .env.example). Ver README.md.
+#   docker compose -f docker-compose.prod.yml up -d --build
+# MongoDB no publica ningún puerto: solo es accesible desde la red interna de compose.
+services:
+  mongodb:
+    image: mongo:8.0
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    restart: always
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ ping: 1 }).ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  mongo-init:
+    image: mongo:8.0
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    restart: "no"
+    command:
+      - mongosh
+      - --quiet
+      - --host
+      - mongodb:27017
+      - --eval
+      - >-
+        try { rs.status(); } catch (e) {
+        rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "mongodb:27017" }] }); }
+
+  app:
+    build: .
+    image: frotzia:prod
+    restart: always
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DFROTZ_PATH: /usr/local/bin/dfrotz
+      STORIES_DIR: /srv/stories
+      SAVE_TMP_DIR: /tmp/frotzia-saves
+      MONGODB_URI: mongodb://mongodb:27017/?replicaSet=rs0
+      E2E_FAKE_PROVIDERS: "false"
+    ports:
+      - "${HOST_PORT:-3000}:${PORT:-3000}"
+    volumes:
+      - "${DFROTZ_PATH}:/usr/local/bin/dfrotz:ro"
+      - "${STORIES_DIR}:/srv/stories:ro"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  mongo-data:

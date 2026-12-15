@@ -67,3 +67,26 @@ describe("loadConfig", () => {
     );
   });
 });
+
+describe("modo E2E y cliente estático", () => {
+  it("E2E_FAKE_PROVIDERS está desactivado por defecto", () => {
+    expect(loadConfig({ ...base }).e2eFakeProviders).toBe(false);
+  });
+
+  it("rechaza E2E_FAKE_PROVIDERS con NODE_ENV=production", () => {
+    expect(() =>
+      loadConfig({ ...base, NODE_ENV: "production", E2E_FAKE_PROVIDERS: "true" }),
+    ).toThrow(ConfigError);
+  });
+
+  it("permite E2E_FAKE_PROVIDERS fuera de producción", () => {
+    expect(
+      loadConfig({ ...base, NODE_ENV: "test", E2E_FAKE_PROVIDERS: "true" }).e2eFakeProviders,
+    ).toBe(true);
+  });
+
+  it("CLIENT_DIST es opcional y debe ser absoluta", () => {
+    expect(loadConfig({ ...base }).games.clientDist).toBeUndefined();
+    expect(() => loadConfig({ ...base, CLIENT_DIST: "relativo/dist" })).toThrow(ConfigError);
+  });
+});

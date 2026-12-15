@@ -42,6 +42,10 @@ const envSchema = z.object({
 
   STORIES_DIR: absolutePath,
   DFROTZ_PATH: absolutePath,
+  /** Directorio con el cliente compilado (client/dist). Si se omite, el servidor no sirve el cliente. */
+  CLIENT_DIST: absolutePath.optional(),
+  /** Solo pruebas E2E: OAuth simulado. Rechazado con NODE_ENV=production. */
+  E2E_FAKE_PROVIDERS: z.enum(["true", "false"]).default("false"),
   SAVE_TMP_DIR: absolutePath.default(join(tmpdir(), "frotzia-saves")),
 
   OAUTH_GOOGLE_CLIENT_ID: z.string().min(1),
@@ -94,7 +98,9 @@ export interface AppConfig {
     readonly storiesDir: string;
     readonly dfrotzPath: string;
     readonly saveTmpDir: string;
+    readonly clientDist: string | undefined;
   };
+  readonly e2eFakeProviders: boolean;
   readonly oauth: {
     readonly google: { readonly clientId: string; readonly clientSecret: string };
     readonly github: { readonly clientId: string; readonly clientSecret: string };
@@ -136,6 +142,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new ConfigError(issues);
   }
   const e = parsed.data;
+  if (e.E2E_FAKE_PROVIDERS === "true" && e.NODE_ENV === "production") {
+    throw new ConfigError(["E2E_FAKE_PROVIDERS: no permitido con NODE_ENV=production"]);
+  }
   return {
     env: e.NODE_ENV,
     port: e.PORT,
@@ -145,7 +154,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       storiesDir: e.STORIES_DIR,
       dfrotzPath: e.DFROTZ_PATH,
       saveTmpDir: e.SAVE_TMP_DIR,
+      clientDist: e.CLIENT_DIST,
     },
+    e2eFakeProviders: e.E2E_FAKE_PROVIDERS === "true",
     oauth: {
       google: { clientId: e.OAUTH_GOOGLE_CLIENT_ID, clientSecret: e.OAUTH_GOOGLE_CLIENT_SECRET },
       github: { clientId: e.OAUTH_GITHUB_CLIENT_ID, clientSecret: e.OAUTH_GITHUB_CLIENT_SECRET },

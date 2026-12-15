@@ -1,0 +1,79 @@
+# Pila E2E autocontenida: MongoDB en replica set, servidor con OAuth y LLM simulados, y dfrotz real.
+# No usa .env: todos los valores son de prueba. Ejecutar con:
+#   docker compose -p frotzia-e2e -f docker-compose.e2e.yml up -d --build
+# Variables opcionales: E2E_STORIES (carpeta de historias del host), E2E_DFROTZ (ejecutable
+# dfrotz del host), E2E_PORT (puerto publicado del servidor).
+services:
+  mongodb:
+    image: mongo:8.0
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ ping: 1 }).ok"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  mongo-init:
+    image: mongo:8.0
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    restart: "no"
+    command:
+      - mongosh
+      - --quiet
+      - --host
+      - mongodb:27017
+      - --eval
+      - >-
+        try { rs.status(); } catch (e) {
+        rs.initiate({ _id: "rs0", members: [{ _id: 0, host: "mongodb:27017" }] }); }
+
+  llm-fake:
+    image: node:22-bookworm-slim
+    restart: unless-stopped
+    working_dir: /srv
+    command: ["node", "/srv/fake-llm/server.mjs"]
+    volumes:
+      - ./e2e:/srv/fake-llm:ro
+    environment:
+      PORT: "4010"
+
+  app:
+    build: .
+    image: frotzia:e2e
+    restart: unless-stopped
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+      llm-fake:
+        condition: service_started
+    environment:
+      NODE_ENV: test
+      PORT: "3000"
+      PUBLIC_ORIGIN: http://app:3000
+      MONGODB_URI: mongodb://mongodb:27017/?replicaSet=rs0
+      MONGODB_DB: frotzia_e2e
+      STORIES_DIR: /srv/stories
+      DFROTZ_PATH: /usr/local/bin/dfrotz
+      SAVE_TMP_DIR: /tmp/frotzia-saves
+      # Proveedores OAuth simulados: solo válido fuera de producción (config lo rechaza en production).
+      E2E_FAKE_PROVIDERS: "true"
+      OAUTH_GOOGLE_CLIENT_ID: e2e-google
+      OAUTH_GOOGLE_CLIENT_SECRET: e2e-google-secret
+      OAUTH_GITHUB_CLIENT_ID: e2e-github
+      OAUTH_GITHUB_CLIENT_SECRET: e2e-github-secret
+      ADMIN_IDENTITIES: ""
+      LLM_BASE_URL: http://llm-fake:4010/v1
+      LLM_MODEL: e2e-model
+      LLM_API_KEY: e2e-key
+      LLM_TIMEOUT_MS: "15000"
+      LLM_REQUESTS_PER_MINUTE: "600"
+      LLM_DAILY_TOKEN_BUDGET: "10000000"
+    ports:
+      - "${E2E_PORT:-3100}:3000"
+    volumes:
+      - "${E2E_DFROTZ:-/usr/games/dfrotz}:/usr/local/bin/dfrotz:ro"
+      - "${E2E_STORIES:-./fixtures/stories}:/srv/stories:ro"

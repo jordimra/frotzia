@@ -11,6 +11,7 @@ import { createRepositories } from "./store/repositories.js";
 import { createOAuthProviders } from "./auth/oauth.js";
 import { registerAuthRoutes } from "./web/auth-routes.js";
 import { registerGameRoutes, type GameSlot } from "./web/game-routes.js";
+import { registerClient } from "./web/static.js";
 import { createOpenAiCompatibleProvider } from "./llm/openai-compatible.js";
 import { LlmQuota } from "./llm/quota.js";
 import { LruCache } from "./style/lru.js";
@@ -106,6 +107,18 @@ async function main(): Promise<void> {
     ttlDays: config.session.ttlDays,
     publicOrigin: config.publicOrigin,
   };
+  if (config.e2eFakeProviders) {
+    console.warn("AVISO: E2E_FAKE_PROVIDERS activo: OAuth simulado (no usar en producción)");
+    app.get("/e2e/oauth/authorize", async (req, reply) => {
+      const q = req.query as { provider?: string; state?: string };
+      if (q.provider !== "google" && q.provider !== "github")
+        return reply.code(404).send({ error: "unknown_provider" });
+      const state = encodeURIComponent(q.state ?? "");
+      return reply.redirect(
+        `/auth/${q.provider}/callback?code=${encodeURIComponent("e2e:e2e-user")}&state=${state}`,
+      );
+    });
+  }
   registerAuthRoutes(app, authDeps);
   registerGameRoutes(app, {
     client: mongo.client,
@@ -142,6 +155,8 @@ async function main(): Promise<void> {
   };
   process.once("SIGTERM", () => void shutdown("SIGTERM"));
   process.once("SIGINT", () => void shutdown("SIGINT"));
+
+  if (config.games.clientDist) await registerClient(app, config.games.clientDist);
 
   await app.listen({ port: config.port, host: "0.0.0.0" });
   console.log(`frotzia escuchando en el puerto ${config.port} (${config.env})`);

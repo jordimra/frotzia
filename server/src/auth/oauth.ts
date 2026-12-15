@@ -110,7 +110,31 @@ export function createGitHubProvider(
   };
 }
 
+/**
+ * Proveedor simulado para E2E. El "código" es `e2e:<externalId>`; la autorización la resuelve
+ * el propio servidor en /e2e/oauth/authorize. Solo se crea con E2E_FAKE_PROVIDERS=true.
+ */
+export function createFakeProvider(name: ProviderName, publicOrigin: string): OAuthProviderPort {
+  return {
+    name,
+    authorizationUrl(state) {
+      return `${publicOrigin}/e2e/oauth/authorize?provider=${name}&state=${encodeURIComponent(state)}`;
+    },
+    async fetchProfile(code) {
+      if (!code.startsWith("e2e:") || code.length <= 4)
+        throw new ProviderError("código simulado inválido");
+      return { externalId: code.slice(4), name: "E2E", email: "e2e@example.invalid" };
+    },
+  };
+}
+
 export function createOAuthProviders(config: AppConfig): Record<ProviderName, OAuthProviderPort> {
+  if (config.e2eFakeProviders) {
+    return {
+      google: createFakeProvider("google", config.publicOrigin),
+      github: createFakeProvider("github", config.publicOrigin),
+    };
+  }
   const redirect = (name: ProviderName) => `${config.publicOrigin}/auth/${name}/callback`;
   return {
     google: createGoogleProvider(
