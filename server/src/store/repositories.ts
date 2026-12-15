@@ -107,6 +107,7 @@ export function createRepositories(db: Db) {
   const authSessions = db.collection<AuthSessionDoc>("authSessions");
   const oauthStates = db.collection<OAuthStateDoc>("oauthStates");
   const llmUsage = db.collection<LlmUsageDoc>("llmUsage");
+  const glossary = db.collection<{ playSessionId: string }>("glossary");
 
   return {
     users: {
@@ -168,6 +169,18 @@ export function createRepositories(db: Db) {
       },
       async touch(id: string, at: Date, session?: ClientSession) {
         await playSessions.updateOne({ _id: id }, { $set: { lastActivityAt: at } }, sess(session));
+      },
+      /** Borra el documento de la partida (parte del borrado atómico, D14). */
+      async delete(id: string, session?: ClientSession) {
+        await playSessions.deleteOne({ _id: id }, sess(session));
+      },
+    },
+
+    glossary: {
+      /** Borra el glosario de la partida (parte del borrado atómico, D14). */
+      async deleteBySession(playSessionId: string, session?: ClientSession) {
+        const res = await glossary.deleteMany({ playSessionId }, sess(session));
+        return res.deletedCount;
       },
     },
 

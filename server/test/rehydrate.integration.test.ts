@@ -121,7 +121,11 @@ describe("rehidratación (integración)", () => {
         .updateOne({ playSessionId: sid, turnNumber: 1 }, { $set: { data: new Binary(Buffer.from("nope")) } });
 
       const res = await rehydrate({ client: conn.client, repos }, sid, rehydrateOpts());
-      expect(res).toMatchObject({ ok: true, turnNumber: 0, notices: [{ kind: "resumed_from_turn", turn: 0 }] });
+      expect(res).toMatchObject({
+        ok: true,
+        turnNumber: 0,
+        notices: [{ code: "resumed_from_turn", severity: "warning", activeTurn: 0 }],
+      });
       if (!res.ok) return;
 
       expect(await conn.db.collection("turns").countDocuments({ playSessionId: sid })).toBe(1);

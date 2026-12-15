@@ -7,8 +7,9 @@
  * la sesión (D5) mientras dura runTurn.
  */
 import type { MongoClient } from "mongodb";
-import type { Interpreter } from "../game/interpreter.js";
-import type { ZHeader } from "../game/zheader.js";
+import { InterpreterError, type Interpreter } from "./interpreter.js";
+import { notice, type Notice } from "./notices.js";
+import type { ZHeader } from "./zheader.js";
 import { saveGame, uniqueSaveName, type SaveFailure } from "../save/save-cycle.js";
 import { VersionConflictError, type Repositories } from "../store/repositories.js";
 import { runInTransaction } from "../store/transaction.js";
@@ -28,15 +29,16 @@ export interface TurnDeps {
 }
 
 export type TurnOutcome =
-  | { readonly ok: true; readonly turnNumber: number; readonly rawOutput: string; readonly saveId: string }
+  | { readonly ok: true; readonly turnNumber: number; readonly rawOutput: string; readonly saveId: string; readonly notices: readonly Notice[] }
   | {
       readonly ok: false;
       readonly reason: "save_failed";
       readonly detail: SaveFailure;
       readonly rawOutput: string;
+      readonly notices: readonly Notice[];
     }
-  | { readonly ok: false; readonly reason: "persist_failed"; readonly detail: string; readonly rawOutput: string }
-  | { readonly ok: false; readonly reason: "interpreter_failed"; readonly detail: string };
+  | { readonly ok: false; readonly reason: "persist_failed"; readonly detail: string; readonly rawOutput: string; readonly notices: readonly Notice[] }
+  | { readonly ok: false; readonly reason: "interpreter_failed"; readonly detail: string; readonly notices: readonly Notice[] };
 
 /**
  * Turno del usuario: envía la entrada, guarda y persiste si todo va bien. Si el intérprete falla,
@@ -49,13 +51,23 @@ export async function runTurn(
   live: LiveGame,
 ): Promise<TurnOutcome> {
   const session = await deps.repos.playSessions.findById(sessionId);
-  if (!session) return { ok: false, reason: "interpreter_failed", detail: "partida no encontrada" };
+  if (!session) {
+    return { ok: false, reason: "interpreter_failed", detail: "partida no encontrada", notices: [] };
+  }
 
   let played;
   try {
     played = await live.interpreter.send(input);
   } catch (err) {
-    return { ok: false, reason: "interpreter_failed", detail: messageOf(err) };
+    const code = err instanceof InterpreterError ? err.code : "";
+    const noticeCode =
+      code === "timeout" ? "turn_timeout" : code === "exited" ? "process_exited" : "turn_failed";
+    return {
+      ok: false,
+      reason: "interpreter_failed",
+      detail: messageOf(err),
+      notices: [notice(noticeCode, "error", session.activeTurn)],
+    };
   }
   return persistTurn(deps, {
     sessionId,
@@ -77,7 +89,9 @@ export async function startGame(
   intro: string,
 ): Promise<TurnOutcome> {
   const session = await deps.repos.playSessions.findById(sessionId);
-  if (!session) return { ok: false, reason: "interpreter_failed", detail: "partida no encontrada" };
+  if (!session) {
+    return { ok: false, reason: "interpreter_failed", detail: "partida no encontrada", notices: [] };
+  }
   return persistTurn(deps, {
     sessionId,
     expectedVersion: session.version,
@@ -107,7 +121,13 @@ async function persistTurn(deps: TurnDeps, args: PersistArgs): Promise<TurnOutco
     story: args.live.story,
   });
   if (!save.ok) {
-    return { ok: false, reason: "save_failed", detail: save.reason, rawOutput: args.rawOutput };
+    return {
+      ok: false,
+      reason: "save_failed",
+      detail: save.reason,
+      rawOutput: args.rawOutput,
+      notices: [notice("save_failed", "error", args.turnNumber - 1)],
+    };
   }
 
   try {
@@ -141,11 +161,23 @@ async function persistTurn(deps: TurnDeps, args: PersistArgs): Promise<TurnOutco
       );
       return id;
     });
-    return { ok: true, turnNumber: args.turnNumber, rawOutput: args.rawOutput, saveId };
+    return {
+      ok: true,
+      turnNumber: args.turnNumber,
+      rawOutput: args.rawOutput,
+      saveId,
+      notices: [],
+    };
   } catch (err) {
     // Persistir falló: el proceso ya avanzó, pero la partida persistida sigue en el turno anterior.
     const detail = err instanceof VersionConflictError ? "version_conflict" : messageOf(err);
-    return { ok: false, reason: "persist_failed", detail, rawOutput: args.rawOutput };
+    return {
+      ok: false,
+      reason: "persist_failed",
+      detail,
+      rawOutput: args.rawOutput,
+      notices: [notice("persist_failed", "error", args.turnNumber - 1)],
+    };
   }
 }
 
