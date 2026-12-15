@@ -28,7 +28,7 @@
 ## 5. Runtime de partidas (game-runtime)
 
 - [x] 5.1 Implementar el `ProcessPool` con límites global y por usuario, timeout de inactividad y desalojo del inactivo más antiguo; verificar con tests usando un proceso falso los escenarios de límites y el 503
-- [ ] 5.2 Implementar el lock por partida y la guarda por `version`; verificar con un test que una segunda operación concurrente recibe 409 sin efectos
+- [x] 5.2 Implementar el lock por partida y la guarda por `version`; verificar con un test que una segunda operación concurrente recibe 409 sin efectos
 - [ ] 5.3 Implementar el timeout duro de turno, la detección de fin inesperado del proceso y el truncado de salida; verificar con tests de integración que la partida sigue recuperable
 - [ ] 5.4 Implementar la detección y cancelación de diálogos de fichero iniciados por el juego; verificar con un test de integración que el verbo de guardar del juego no crea ficheros ni saves y devuelve el aviso de `/guardar`
 

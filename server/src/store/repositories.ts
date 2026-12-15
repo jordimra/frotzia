@@ -81,6 +81,14 @@ export interface LlmUsageDoc {
   tokens: number;
 }
 
+/** Otra operación avanzó la partida antes: la versión esperada ya no coincide (guarda optimista, D5). */
+export class VersionConflictError extends Error {
+  constructor(playSessionId: string, expectedVersion: number) {
+    super(`la partida ${playSessionId} no está en la versión ${expectedVersion}`);
+    this.name = "VersionConflictError";
+  }
+}
+
 /** Opciones de sesión sin propiedades undefined (exactOptionalPropertyTypes). */
 function sess(session?: ClientSession): { session?: ClientSession } {
   return session ? { session } : {};
@@ -136,6 +144,23 @@ export function createRepositories(db: Db) {
       },
       async findById(id: string, session?: ClientSession) {
         return playSessions.findOne({ _id: id }, sess(session));
+      },
+      /**
+       * Avanza la partida solo si su versión sigue siendo la esperada. Si otra operación la
+       * modificó antes, lanza VersionConflictError y no escribe nada.
+       */
+      async advanceVersion(
+        id: string,
+        expectedVersion: number,
+        patch: Partial<Pick<PlaySessionDoc, "activeTurn" | "lastActivityAt">>,
+        session?: ClientSession,
+      ) {
+        const res = await playSessions.updateOne(
+          { _id: id, version: expectedVersion },
+          { $set: patch, $inc: { version: 1 } },
+          sess(session),
+        );
+        if (res.matchedCount === 0) throw new VersionConflictError(id, expectedVersion);
       },
       async touch(id: string, at: Date, session?: ClientSession) {
         await playSessions.updateOne({ _id: id }, { $set: { lastActivityAt: at } }, sess(session));

@@ -2,7 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
 import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
-import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import {
+  createRepositories,
+  VersionConflictError,
+  type Repositories,
+} from "../src/store/repositories.js";
 import { runInTransaction } from "../src/store/transaction.js";
 
 const SETUP_TIMEOUT_MS = 180_000;
@@ -114,5 +118,41 @@ describe("repositorios y transacciones (integración)", () => {
     await repos.llmUsage.add("u1", "2026-12-15", 2, 50);
     const usage = await repos.llmUsage.get("u1", "2026-12-15");
     expect(usage).toMatchObject({ requests: 3, tokens: 150 });
+  });
+
+  describe("guarda optimista por version en playSessions", () => {
+    const now = new Date();
+    const newSession = (id: string) => ({
+      _id: id,
+      userId: "u1",
+      gameId: "advent",
+      playerLanguage: "es",
+      stylingEnabled: true,
+      activeTurn: 0,
+      version: 0,
+      createdAt: now,
+      lastActivityAt: now,
+    });
+
+    it("una escritura con versión obsoleta falla y no modifica la partida", async () => {
+      await repos.playSessions.create(newSession("ps-ver-1"));
+      await repos.playSessions.advanceVersion("ps-ver-1", 0, { activeTurn: 1 });
+      await expect(
+        repos.playSessions.advanceVersion("ps-ver-1", 0, { activeTurn: 5 }),
+      ).rejects.toBeInstanceOf(VersionConflictError);
+      const doc = await repos.playSessions.findById("ps-ver-1");
+      expect(doc).toMatchObject({ activeTurn: 1, version: 1 });
+    });
+
+    it("dos escrituras concurrentes con la misma versión: solo una gana", async () => {
+      await repos.playSessions.create(newSession("ps-ver-2"));
+      const results = await Promise.allSettled([
+        repos.playSessions.advanceVersion("ps-ver-2", 0, { activeTurn: 1 }),
+        repos.playSessions.advanceVersion("ps-ver-2", 0, { activeTurn: 2 }),
+      ]);
+      expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+      expect((await repos.playSessions.findById("ps-ver-2"))?.version).toBe(1);
+    });
   });
 });
