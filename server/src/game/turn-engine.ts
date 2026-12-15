@@ -1,10 +1,11 @@
 /**
- * Orquestador de turno hasta la transacción turno + save (6.3, D5).
+ * Orquestador de turno hasta la transacción turno + save (6.3, D5) y estilización (9.3, 9.4).
  *
- * Un turno: enviar la entrada a dfrotz, obtener el save (nombre único en -R), validarlo y
- * persistir turno + save + avance de versión en una sola transacción. Si el save falla, el turno
- * no se persiste: la partida conserva su último save válido. El llamador debe tener el lock de
- * la sesión (D5) mientras dura runTurn.
+ * Un turno: enviar la entrada a dfrotz, obtener el save (nombre único en -R), validarlo, estilizar
+ * la salida si la partida lo tiene activo y persistir turno + save + glosario + avance de versión
+ * en una sola transacción. Si el save falla, el turno no se persiste. Si la estilización falla, el
+ * turno se persiste igualmente con la salida cruda y el motivo del fallback. El llamador debe tener
+ * el lock de la sesión (D5) mientras dura runTurn.
  */
 import type { MongoClient } from "mongodb";
 import { InterpreterError, type Interpreter } from "./interpreter.js";
@@ -13,6 +14,8 @@ import type { ZHeader } from "./zheader.js";
 import { saveGame, uniqueSaveName, type SaveFailure } from "../save/save-cycle.js";
 import { VersionConflictError, type Repositories } from "../store/repositories.js";
 import { runInTransaction } from "../store/transaction.js";
+import type { GlossaryMapping } from "../llm/provider.js";
+import { styleRawOutput, type FallbackReason, type StylerOptions } from "../style/styler.js";
 
 /** Proceso vivo de una partida: intérprete y datos del save. */
 export interface LiveGame {
@@ -22,14 +25,30 @@ export interface LiveGame {
   readonly saveDir: string;
 }
 
+/** Estilización de la partida: proveedor, caché y los idiomas del turno. */
+export interface TurnStyling extends StylerOptions {
+  readonly uiLanguage: string;
+  readonly gameLanguage: string;
+}
+
 export interface TurnDeps {
   readonly client: MongoClient;
   readonly repos: Repositories;
   readonly now?: () => Date;
+  /** Sin estilización configurada, todos los turnos se entregan en crudo. */
+  readonly styling?: TurnStyling;
 }
 
 export type TurnOutcome =
-  | { readonly ok: true; readonly turnNumber: number; readonly rawOutput: string; readonly saveId: string; readonly notices: readonly Notice[] }
+  | {
+      readonly ok: true;
+      readonly turnNumber: number;
+      readonly rawOutput: string;
+      readonly styledOutput: string | null;
+      readonly fallbackReason: FallbackReason | null;
+      readonly saveId: string;
+      readonly notices: readonly Notice[];
+    }
   | {
       readonly ok: false;
       readonly reason: "save_failed";
@@ -75,6 +94,7 @@ export async function runTurn(
     turnNumber: session.activeTurn + 1,
     input,
     rawOutput: played.output,
+    stylingEnabled: session.stylingEnabled,
     live,
   });
 }
@@ -98,6 +118,7 @@ export async function startGame(
     turnNumber: 0,
     input: "",
     rawOutput: intro,
+    stylingEnabled: session.stylingEnabled,
     live,
   });
 }
@@ -108,6 +129,7 @@ interface PersistArgs {
   readonly turnNumber: number;
   readonly input: string;
   readonly rawOutput: string;
+  readonly stylingEnabled: boolean;
   readonly live: LiveGame;
 }
 
@@ -130,6 +152,27 @@ async function persistTurn(deps: TurnDeps, args: PersistArgs): Promise<TurnOutco
     };
   }
 
+  // Estilización (9.3/9.4): sin partida activa o sin configuración no se llama al proveedor.
+  let styledOutput: string | null = null;
+  let fallbackReason: FallbackReason | null = null;
+  let admitted: GlossaryMapping[] = [];
+  if (args.stylingEnabled && deps.styling) {
+    const styling = deps.styling;
+    const glossary = (await deps.repos.glossary.list(args.sessionId, styling.uiLanguage)).map(toMapping);
+    const outcome = await styleRawOutput(
+      {
+        raw: args.rawOutput,
+        glossary,
+        gameLanguage: styling.gameLanguage,
+        uiLanguage: styling.uiLanguage,
+      },
+      styling,
+    );
+    styledOutput = outcome.styled;
+    fallbackReason = outcome.fallbackReason;
+    admitted = [...outcome.admitted];
+  }
+
   try {
     const saveId = await runInTransaction(deps.client, async (session) => {
       const id = await deps.repos.saves.insert(
@@ -148,11 +191,26 @@ async function persistTurn(deps: TurnDeps, args: PersistArgs): Promise<TurnOutco
           input: args.input,
           command: args.input,
           rawOutput: args.rawOutput,
+          ...(styledOutput !== null ? { styledOutput } : {}),
+          ...(fallbackReason !== null ? { fallbackReason } : {}),
           saveId: id,
           createdAt: now(),
         },
         session,
       );
+      for (const m of admitted) {
+        await deps.repos.glossary.insertIfAbsent(
+          {
+            playSessionId: args.sessionId,
+            uiLanguage: deps.styling?.uiLanguage ?? "",
+            source: m.source,
+            target: m.target,
+            category: m.category,
+            forms: m.forms,
+          },
+          session,
+        );
+      }
       await deps.repos.playSessions.advanceVersion(
         args.sessionId,
         args.expectedVersion,
@@ -165,8 +223,10 @@ async function persistTurn(deps: TurnDeps, args: PersistArgs): Promise<TurnOutco
       ok: true,
       turnNumber: args.turnNumber,
       rawOutput: args.rawOutput,
+      styledOutput,
+      fallbackReason,
       saveId,
-      notices: [],
+      notices: fallbackReason !== null ? [notice("raw_output", "warning", args.turnNumber)] : [],
     };
   } catch (err) {
     // Persistir falló: el proceso ya avanzó, pero la partida persistida sigue en el turno anterior.
@@ -179,6 +239,15 @@ async function persistTurn(deps: TurnDeps, args: PersistArgs): Promise<TurnOutco
       notices: [notice("persist_failed", "error", args.turnNumber - 1)],
     };
   }
+}
+
+function toMapping(doc: { source: string; target: string; category: string; forms: string[] }): GlossaryMapping {
+  return {
+    source: doc.source,
+    target: doc.target,
+    category: doc.category as GlossaryMapping["category"],
+    forms: doc.forms,
+  };
 }
 
 function messageOf(err: unknown): string {

@@ -1,0 +1,87 @@
+import type { LlmProvider, TranslateContext, TranslationResult } from "./provider.js";
+
+export type LlmLimitReason = "rate_limited" | "budget_exhausted";
+
+/** Se lanza antes de llamar al proveedor: nada sale hacia el LLM cuando se excede un límite. */
+export class LlmLimitError extends Error {
+  readonly reason: LlmLimitReason;
+
+  constructor(reason: LlmLimitReason) {
+    super(`límite de LLM alcanzado: ${reason}`);
+    this.name = "LlmLimitError";
+    this.reason = reason;
+  }
+}
+
+/** Almacén de `llmUsage` (un contador por usuario y día). Lo cumple el repositorio. */
+export interface UsageStore {
+  get(userId: string, day: string): Promise<{ requests: number; tokens: number } | null>;
+  add(userId: string, day: string, requests: number, tokens: number): Promise<void>;
+}
+
+export interface LlmQuotaOptions {
+  readonly requestsPerMinute: number;
+  readonly dailyTokenBudget: number;
+  readonly usage: UsageStore;
+  readonly now?: () => Date;
+}
+
+const MINUTE_MS = 60_000;
+
+/**
+ * Límites de uso del LLM (8.5): token bucket por usuario en memoria (capacidad = peticiones por
+ * minuto) y presupuesto diario de tokens en `llmUsage`. El bucket es por proceso; el presupuesto
+ * diario es persistente.
+ */
+export class LlmQuota {
+  private readonly buckets = new Map<string, { tokens: number; updatedAt: number }>();
+
+  constructor(private readonly opts: LlmQuotaOptions) {}
+
+  /** Comprueba ambos límites y devuelve el día contable; lanza LlmLimitError si alguno se excede. */
+  async acquire(userId: string): Promise<{ day: string }> {
+    const now = this.opts.now?.() ?? new Date();
+    if (!this.takeToken(userId, now.getTime())) throw new LlmLimitError("rate_limited");
+    const day = now.toISOString().slice(0, 10);
+    const used = await this.opts.usage.get(userId, day);
+    if ((used?.tokens ?? 0) >= this.opts.dailyTokenBudget) {
+      throw new LlmLimitError("budget_exhausted");
+    }
+    return { day };
+  }
+
+  /** Registra una petición y sus tokens (tokens reportados por el adaptador en `onUsage`). */
+  async record(userId: string, day: string, tokens: number): Promise<void> {
+    await this.opts.usage.add(userId, day, 1, tokens);
+  }
+
+  /**
+   * Envuelve un traductor: aplica los límites antes de llamarlo y registra la petición después.
+   * Un fallo del proveedor también cuenta como petición consumida.
+   */
+  guard(userId: string, translator: Pick<LlmProvider, "translate">): Pick<LlmProvider, "translate"> {
+    return {
+      translate: async (input: string, ctx: TranslateContext): Promise<TranslationResult> => {
+        const { day } = await this.acquire(userId);
+        try {
+          return await translator.translate(input, ctx);
+        } finally {
+          await this.record(userId, day, 0);
+        }
+      },
+    };
+  }
+
+  private takeToken(userId: string, nowMs: number): boolean {
+    const capacity = this.opts.requestsPerMinute;
+    const refillPerMs = capacity / MINUTE_MS;
+    const bucket = this.buckets.get(userId) ?? { tokens: capacity, updatedAt: nowMs };
+    const refilled = Math.min(capacity, bucket.tokens + (nowMs - bucket.updatedAt) * refillPerMs);
+    if (refilled < 1) {
+      this.buckets.set(userId, { tokens: refilled, updatedAt: nowMs });
+      return false;
+    }
+    this.buckets.set(userId, { tokens: refilled - 1, updatedAt: nowMs });
+    return true;
+  }
+}

@@ -1,6 +1,7 @@
 import type { TranslateContext, TranslationResult, LlmProvider } from "../llm/provider.js";
 import { TranslationResultSchema } from "../llm/provider.js";
 import { sanitizeCommand, type SanitizeError } from "./input.js";
+import { LlmLimitError, type LlmLimitReason } from "../llm/quota.js";
 
 export interface GameLanguageState {
   /** Código ISO del idioma del juego, o null si aún no se conoce. */
@@ -21,7 +22,11 @@ export interface ResolveInputOptions {
 export type ResolveInputResult =
   | { readonly kind: "send"; readonly command: string; readonly notices: readonly ("game_language_unknown")[] }
   | { readonly kind: "clarify"; readonly alternatives: readonly string[] }
-  | { readonly kind: "rejected"; readonly error: SanitizeError | "translation_invalid" | "translation_failed" };
+  | {
+      readonly kind: "rejected";
+      readonly error: SanitizeError | "translation_invalid" | "translation_failed" | "llm_limited";
+      readonly limit?: LlmLimitReason;
+    };
 
 /**
  * Decide qué se envía a dfrotz. No ejecuta el juego ni persiste nada.
@@ -52,7 +57,10 @@ export async function resolveInput(opts: ResolveInputOptions): Promise<ResolveIn
     const parsed = TranslationResultSchema.safeParse(raw);
     if (!parsed.success) return { kind: "rejected", error: "translation_invalid" };
     translation = parsed.data;
-  } catch {
+  } catch (err) {
+    if (err instanceof LlmLimitError) {
+      return { kind: "rejected", error: "llm_limited", limit: err.reason };
+    }
     return { kind: "rejected", error: "translation_failed" };
   }
 

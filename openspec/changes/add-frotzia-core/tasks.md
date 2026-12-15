@@ -58,12 +58,12 @@
 - [x] 8.2 Implementar el adaptador compatible con OpenAI con salida estructurada, timeout y registro de uso; verificar con tests contra un servidor HTTP simulado respuestas válidas, inválidas y timeout
 - [x] 8.3 Implementar el saneamiento de entrada y de comandos del LLM; verificar con tests multilínea, caracteres de control, vacío y longitud máxima
 - [x] 8.4 Implementar la resolución de `playerLanguage`, el envío directo, el modo `auto` con entrada original, el `gameLanguage` desconocido o provisional y la desambiguación con alternativas; verificar con tests unitarios cada escenario de la spec
-- [ ] 8.5 Implementar los límites por usuario y el presupuesto diario en `llmUsage`; verificar el 429 y el envío sin LLM con el límite agotado
+- [x] 8.5 Implementar los límites por usuario y el presupuesto diario en `llmUsage`; verificar el 429 y el envío sin LLM con el límite agotado
 
 ## 9. Estilización de salida (output-styling)
 
 - [x] 9.1 Implementar el validador de hechos puro con normalización, glosario, números y direcciones por idioma; verificar con tests unitarios todos los escenarios del validador, incluido el determinismo
-- [ ] 9.2 Implementar el glosario por partida y `uiLanguage` con alta controlada y sin sobrescritura; verificar con tests término nuevo, inventado y existente
+- [x] 9.2 Implementar el glosario por partida y `uiLanguage` con alta controlada y sin sobrescritura; verificar con tests término nuevo, inventado y existente
 - [ ] 9.3 Integrar `styleTurn`, validación, fallback con motivo, actualización del turno y caché LRU en el orquestador; verificar con tests de integración el turno estilizado, la validación fallida, el proveedor no disponible y el acierto de caché
 - [ ] 9.4 Implementar la desactivación de la estilización por partida y verificar que no se llama al proveedor
 

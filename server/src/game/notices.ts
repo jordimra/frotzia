@@ -13,6 +13,7 @@ export type NoticeCode =
   | "restart_failed"
   | "delete_failed"
   | "nothing_to_undo"
+  | "raw_output"
   | "saved";
 
 export type NoticeSeverity = "info" | "warning" | "error";

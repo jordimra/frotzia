@@ -44,7 +44,7 @@ export function normalize(text: string): string {
   return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
-function containsTerm(haystack: string, term: string): boolean {
+export function containsTerm(haystack: string, term: string): boolean {
   const needle = normalize(term).trim();
   if (needle.length === 0) return false;
   const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

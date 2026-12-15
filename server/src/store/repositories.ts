@@ -35,6 +35,15 @@ export interface PlaySessionDoc {
   lastActivityAt: Date;
 }
 
+export interface GlossaryDoc {
+  playSessionId: string;
+  uiLanguage: string;
+  source: string;
+  target: string;
+  category: string;
+  forms: string[];
+}
+
 export interface TurnDoc {
   playSessionId: string;
   number: number;
@@ -119,7 +128,7 @@ export function createRepositories(db: Db) {
   const oauthStates = db.collection<OAuthStateDoc>("oauthStates");
   const llmUsage = db.collection<LlmUsageDoc>("llmUsage");
   const settings = db.collection<BootstrapDoc>("settings");
-  const glossary = db.collection<{ playSessionId: string }>("glossary");
+  const glossary = db.collection<GlossaryDoc>("glossary");
 
   return {
     users: {
@@ -175,6 +184,10 @@ export function createRepositories(db: Db) {
     },
 
     playSessions: {
+      /** Activa o desactiva la estilización de la partida (9.4). */
+      async setStyling(id: string, stylingEnabled: boolean, session?: ClientSession) {
+        await playSessions.updateOne({ _id: id }, { $set: { stylingEnabled } }, sess(session));
+      },
       async create(doc: PlaySessionDoc, session?: ClientSession) {
         await playSessions.insertOne(doc, sess(session));
       },
@@ -208,6 +221,17 @@ export function createRepositories(db: Db) {
     },
 
     glossary: {
+      async list(playSessionId: string, uiLanguage: string, session?: ClientSession) {
+        return glossary.find({ playSessionId, uiLanguage }, sess(session)).toArray();
+      },
+      /** Alta sin sobrescritura: si el término origen ya existe, la entrada previa se conserva. */
+      async insertIfAbsent(doc: GlossaryDoc, session?: ClientSession) {
+        await glossary.updateOne(
+          { playSessionId: doc.playSessionId, uiLanguage: doc.uiLanguage, source: doc.source },
+          { $setOnInsert: doc },
+          { upsert: true, ...sess(session) },
+        );
+      },
       /** Borra el glosario de la partida (parte del borrado atómico, D14). */
       async deleteBySession(playSessionId: string, session?: ClientSession) {
         const res = await glossary.deleteMany({ playSessionId }, sess(session));
