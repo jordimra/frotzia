@@ -48,6 +48,12 @@ Comando: `printf '...' | dfrotz -m -R /tmp/saves-test Advent.z5`
 - Consecuencia: un turno puede devolver salida distinta o vacía de forma legítima según la semilla. Los tests de integración con dfrotz real fijan `-s 1` para ser deterministas. Producción no fija semilla, así que el juego conserva su aleatoriedad.
 - `dfrotzArgs(path, width, seed?)` añade `-s` solo si se pasa `seed`.
 
+## Nombres de save truncados con `-R` absoluto (6.2)
+
+- Con `-R <ruta absoluta>` y el nombre llegando en un turno separado (como en el diálogo real), dfrotz guarda el fichero con el nombre truncado (`itest-cycle-1.qzl` → `itest-cy`). Depende de la ruta, no de la longitud sola: fallos con `/tmp/frotzia-cycle-XXXXXX` y éxitos con `/tmp/a_very_long_…`.
+- Solución adoptada: el proceso se lanza con `cwd` = directorio del save, `-R .` y `-L <nombre>` relativo. Verificado 5/5 en servidor (17 tests).
+- Tras imprimir `Ok.`, dfrotz puede tardar un instante en cerrar el fichero: `saveGame` sondea hasta 2 s antes de dar `not_written`.
+
 ## Tests de integración
 
 - `-R`, `-L`, el diálogo de save y los acentos están cubiertos por `dfrotz-saves`, `dfrotz-dialog` y `dfrotz-recovery` en `server/test/`.

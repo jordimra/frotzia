@@ -35,7 +35,7 @@
 ## 6. Saves, rollback y meta-comandos (save-persistence)
 
 - [x] 6.1 Implementar el parser Quetzal/IFhd puro y la validación contra la cabecera del catálogo; verificar con tests de save válido, de otra historia, de otro release y corrupto
-- [ ] 6.2 Implementar el save por turno (verbo, nombre único en `-R`, lectura de bytes, borrado del fichero) y el restore con `-L` o su fallback; verificar con un test de integración que los bytes almacenados y restaurados son idénticos y que el estado del juego se recupera
+- [x] 6.2 Implementar el save por turno (verbo, nombre único en `-R`, lectura de bytes, borrado del fichero) y el restore con `-L` o su fallback; verificar con un test de integración que los bytes almacenados y restaurados son idénticos y que el estado del juego se recupera
 - [ ] 6.3 Implementar el orquestador de turno hasta la transacción turno + save (D5), incluido el turno 0 al crear la partida y el fallo de save; verificar con tests de integración los escenarios de la spec
 - [ ] 6.4 Implementar la rehidratación desde el último save válido con eliminación atómica de turnos posteriores inválidos y el estado no recuperable; verificar con tests que simulan reinicio del servidor y saves corruptos
 - [ ] 6.5 Implementar el rollback por edición (D6) y verificar con tests de integración la edición correcta, el fallo de restore, el fallo de transacción y la edición del turno 0
