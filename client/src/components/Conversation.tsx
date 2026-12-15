@@ -126,7 +126,7 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
     setError(null);
     try {
       const res = await api.editTurn(sessionId, w.turn, w.text.trim());
-      setNotices(res.turn.notices);
+      setNotices(res.notices);
       await reload();
     } catch (err) {
       setError(messageFor(dict, err));

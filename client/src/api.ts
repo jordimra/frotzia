@@ -116,7 +116,7 @@ export const api = {
   postTurn: (id: string, input: string, confirmed = false) =>
     request<InputResult>("POST", `/sessions/${encodeURIComponent(id)}/turns`, { input, confirmed }),
   editTurn: (id: string, turnNumber: number, input: string) =>
-    request<{ turn: TurnResult }>(
+    request<{ turn: TurnResult; notices: readonly NoticeView[] }>(
       "POST",
       `/sessions/${encodeURIComponent(id)}/turns/${turnNumber}/edit`,
       { input },

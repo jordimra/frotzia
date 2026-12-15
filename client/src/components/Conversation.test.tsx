@@ -217,6 +217,7 @@ describe("Conversation: edición (11.4)", () => {
         fallbackReason: null,
         notices: [],
       },
+      notices: [],
     });
     await open();
     fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]!);
