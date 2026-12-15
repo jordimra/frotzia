@@ -1,0 +1,207 @@
+import { Binary, type ClientSession, type Db, type Filter } from "mongodb";
+
+/** Repositorios sobre las colecciones de D4. Cada método acepta una sesión opcional para transacciones. */
+
+export interface UserDoc {
+  provider: string;
+  externalId: string;
+  name?: string;
+  email?: string;
+  uiLanguage: string;
+  isAdmin: boolean;
+}
+
+export interface GameDoc {
+  _id: string;
+  storyPath: string;
+  title: string;
+  header: { version: number; release: number; serial: string; checksum: number };
+  gameLanguage: { code: string; confidence: number; source: string };
+  status: string;
+  saveVerb: string;
+}
+
+export interface PlaySessionDoc {
+  _id: string;
+  userId: string;
+  gameId: string;
+  playerLanguage: string;
+  stylingEnabled: boolean;
+  activeTurn: number;
+  version: number;
+  createdAt: Date;
+  lastActivityAt: Date;
+}
+
+export interface TurnDoc {
+  playSessionId: string;
+  number: number;
+  input: string;
+  command: string;
+  rawOutput: string;
+  styledOutput?: string;
+  fallbackReason?: string;
+  saveId?: string;
+  createdAt: Date;
+}
+
+/** Save tal como se almacena: bytes Quetzal opacos en un Binary de BSON. */
+export interface SaveDoc {
+  playSessionId: string;
+  turnNumber: number;
+  data: Binary;
+  createdAt: Date;
+}
+
+export interface SaveInput {
+  playSessionId: string;
+  turnNumber: number;
+  data: Uint8Array;
+  createdAt: Date;
+}
+
+export interface AuthSessionDoc {
+  tokenHash: string;
+  userId: string;
+  csrfToken: string;
+  expiresAt: Date;
+}
+
+export interface OAuthStateDoc {
+  state: string;
+  codeVerifier: string;
+  provider: string;
+  expiresAt: Date;
+}
+
+export interface LlmUsageDoc {
+  userId: string;
+  day: string;
+  requests: number;
+  tokens: number;
+}
+
+/** Opciones de sesión sin propiedades undefined (exactOptionalPropertyTypes). */
+function sess(session?: ClientSession): { session?: ClientSession } {
+  return session ? { session } : {};
+}
+
+export function createRepositories(db: Db) {
+  const users = db.collection<UserDoc>("users");
+  const games = db.collection<GameDoc>("games");
+  const playSessions = db.collection<PlaySessionDoc>("playSessions");
+  const turns = db.collection<TurnDoc>("turns");
+  const saves = db.collection<SaveDoc>("saves");
+  const authSessions = db.collection<AuthSessionDoc>("authSessions");
+  const oauthStates = db.collection<OAuthStateDoc>("oauthStates");
+  const llmUsage = db.collection<LlmUsageDoc>("llmUsage");
+
+  return {
+    users: {
+      async findByIdentity(provider: string, externalId: string, session?: ClientSession) {
+        return users.findOne({ provider, externalId }, sess(session));
+      },
+      /** Alta o actualización por (proveedor, id externo). Nunca vincula por email. */
+      async upsertByIdentity(
+        provider: string,
+        externalId: string,
+        fields: { name?: string; email?: string; uiLanguage: string },
+        session?: ClientSession,
+      ) {
+        const res = await users.findOneAndUpdate(
+          { provider, externalId },
+          {
+            $set: { ...fields },
+            $setOnInsert: { provider, externalId, isAdmin: false },
+          },
+          { upsert: true, returnDocument: "after", ...sess(session) },
+        );
+        if (!res) throw new Error("upsert de usuario sin documento");
+        return res;
+      },
+    },
+
+    games: {
+      async upsert(game: GameDoc, session?: ClientSession) {
+        await games.replaceOne({ _id: game._id }, game, { upsert: true, ...sess(session) });
+      },
+      async findById(id: string, session?: ClientSession) {
+        return games.findOne({ _id: id }, sess(session));
+      },
+    },
+
+    playSessions: {
+      async create(doc: PlaySessionDoc, session?: ClientSession) {
+        await playSessions.insertOne(doc, sess(session));
+      },
+      async findById(id: string, session?: ClientSession) {
+        return playSessions.findOne({ _id: id }, sess(session));
+      },
+      async touch(id: string, at: Date, session?: ClientSession) {
+        await playSessions.updateOne({ _id: id }, { $set: { lastActivityAt: at } }, sess(session));
+      },
+    },
+
+    turns: {
+      async insert(doc: TurnDoc, session?: ClientSession) {
+        await turns.insertOne(doc, sess(session));
+      },
+      async listBySession(playSessionId: string, session?: ClientSession) {
+        return turns.find({ playSessionId }, sess(session)).sort({ number: 1 }).toArray();
+      },
+    },
+
+    saves: {
+      async insert(doc: SaveInput, session?: ClientSession) {
+        await saves.insertOne({ ...doc, data: new Binary(doc.data) }, sess(session));
+      },
+      async findByTurn(playSessionId: string, turnNumber: number, session?: ClientSession) {
+        return saves.findOne({ playSessionId, turnNumber }, sess(session));
+      },
+    },
+
+    authSessions: {
+      async insert(doc: AuthSessionDoc, session?: ClientSession) {
+        await authSessions.insertOne(doc, sess(session));
+      },
+      async findByTokenHash(tokenHash: string, session?: ClientSession) {
+        return authSessions.findOne({ tokenHash }, sess(session));
+      },
+      async deleteByTokenHash(tokenHash: string, session?: ClientSession) {
+        await authSessions.deleteOne({ tokenHash }, sess(session));
+      },
+    },
+
+    oauthStates: {
+      async insert(doc: OAuthStateDoc, session?: ClientSession) {
+        await oauthStates.insertOne(doc, sess(session));
+      },
+      /** Consume el state: devuelve el documento solo la primera vez (un state no se reutiliza). */
+      async consume(state: string, session?: ClientSession) {
+        return oauthStates.findOneAndDelete({ state } as Filter<OAuthStateDoc>, sess(session));
+      },
+    },
+
+    llmUsage: {
+      /** Suma requests y tokens del día para el usuario, creando el contador si no existe. */
+      async add(
+        userId: string,
+        day: string,
+        requests: number,
+        tokens: number,
+        session?: ClientSession,
+      ) {
+        await llmUsage.updateOne(
+          { userId, day },
+          { $inc: { requests, tokens } },
+          { upsert: true, ...sess(session) },
+        );
+      },
+      async get(userId: string, day: string, session?: ClientSession) {
+        return llmUsage.findOne({ userId, day }, sess(session));
+      },
+    },
+  };
+}
+
+export type Repositories = ReturnType<typeof createRepositories>;
