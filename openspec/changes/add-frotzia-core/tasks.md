@@ -9,7 +9,7 @@
 
 ## 2. Spike de dfrotz (E/S cruda)
 
-- [ ] 2.1 Implementar el wrapper de proceso con `spawn` sin shell, decodificación UTF-8 y detección de fin de turno por prompt o quiescencia; verificar con un test de integración que la introducción y `look` de la historia de prueba se leen completas y sin el prompt
+- [x] 2.1 Implementar el wrapper de proceso con `spawn` sin shell, decodificación UTF-8 y detección de fin de turno por prompt o quiescencia; verificar con un test de integración que la introducción y `look` de la historia de prueba se leen completas y sin el prompt
 - [ ] 2.2 Exponer un endpoint de desarrollo (desactivado fuera de `NODE_ENV=development`) para crear un proceso y enviar líneas en crudo; verificar manualmente una partida corta con `curl`
 - [ ] 2.3 Verificar con tests de integración el comportamiento de `-R`, `-L`, el diálogo de fichero, la cancelación con nombre fuera de `-R` y la salida con caracteres acentuados en un juego en español; documentar resultados y fallbacks en `docs/dfrotz-notes.md`
 
