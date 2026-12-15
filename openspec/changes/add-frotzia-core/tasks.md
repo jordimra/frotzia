@@ -70,7 +70,7 @@
 ## 10. API HTTP y streaming (chat-interface)
 
 - [ ] 10.1 Implementar las rutas de catálogo, partidas (crear, listar, obtener historial, borrar, ajustes de `playerLanguage` y estilización), turnos, edición, reinicio y administración de `gameLanguage`/`saveVerb`, con esquemas Zod; verificar con tests de integración códigos de estado y que ninguna respuesta incluye rutas de fichero
-- [ ] 10.2 Implementar la respuesta SSE sobre POST con eventos `turn`, `token`, `final` y `error`, y la respuesta JSON sin streaming; verificar con tests de integración el streaming con validación correcta y con fallback
+- [x] 10.2 Implementar la respuesta SSE sobre POST con eventos `turn`, `token`, `final` y `error`, y la respuesta JSON sin streaming; verificar con tests de integración el streaming con validación correcta y con fallback
 - [x] 10.3 Documentar la API en `docs/api.md` y verificar que cada ruta documentada coincide con las registradas en Fastify mediante un test
 
 ## 11. Cliente web de chat (chat-interface)
