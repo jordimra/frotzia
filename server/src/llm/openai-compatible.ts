@@ -1,0 +1,158 @@
+import { StyleResultSchema, TranslationResultSchema, type LlmProvider, type StyleResult, type TranslationResult } from "./provider.js";
+
+export type ProviderErrorCode = "timeout" | "http_error" | "network" | "invalid_response";
+
+export class ProviderError extends Error {
+  readonly code: ProviderErrorCode;
+  constructor(code: ProviderErrorCode, message: string) {
+    super(message);
+    this.name = "ProviderError";
+    this.code = code;
+  }
+}
+
+export interface OpenAiCompatibleOptions {
+  readonly baseUrl: string;
+  readonly apiKey: string;
+  readonly model: string;
+  readonly timeoutMs: number;
+  /** Recibe los tokens consumidos por cada llamada correcta (para llmUsage). */
+  readonly onUsage?: (totalTokens: number) => void;
+  readonly fetchImpl?: typeof fetch;
+}
+
+const TRANSLATION_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["command", "sourceLanguage", "confidence", "ambiguous", "alternatives"],
+  properties: {
+    command: { type: "string" },
+    sourceLanguage: { type: "string" },
+    confidence: { type: "number", minimum: 0, maximum: 1 },
+    ambiguous: { type: "boolean" },
+    alternatives: { type: "array", items: { type: "string" } },
+  },
+};
+
+const STYLE_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["text", "mappings"],
+  properties: {
+    text: { type: "string" },
+    mappings: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["source", "target", "category", "forms"],
+        properties: {
+          source: { type: "string" },
+          target: { type: "string" },
+          category: { type: "string", enum: ["object", "character", "location", "state"] },
+          forms: { type: "array", items: { type: "string" } },
+        },
+      },
+    },
+  },
+};
+
+/**
+ * Adaptador de LlmProvider para cualquier API compatible con OpenAI Chat Completions
+ * con salida estructurada (json_schema). Cualquier respuesta fuera de esquema es
+ * ProviderError("invalid_response").
+ */
+export function createOpenAiCompatibleProvider(opts: OpenAiCompatibleOptions): LlmProvider {
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const url = `${opts.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+
+  async function call(name: string, schema: object, system: string, user: string): Promise<unknown> {
+    let res: Response;
+    try {
+      res = await fetchImpl(url, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${opts.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: opts.model,
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: user },
+          ],
+          response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
+          temperature: 0,
+        }),
+        signal: AbortSignal.timeout(opts.timeoutMs),
+      });
+    } catch (err) {
+      if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+        throw new ProviderError("timeout", `el proveedor no respondió en ${opts.timeoutMs} ms`);
+      }
+      throw new ProviderError("network", "fallo de red al contactar con el proveedor");
+    }
+    if (!res.ok) {
+      throw new ProviderError("http_error", `el proveedor respondió HTTP ${res.status}`);
+    }
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      throw new ProviderError("invalid_response", "respuesta del proveedor no es JSON");
+    }
+    const content = extractContent(body);
+    if (content === null) {
+      throw new ProviderError("invalid_response", "respuesta sin contenido");
+    }
+    if (opts.onUsage) {
+      opts.onUsage(extractTotalTokens(body));
+    }
+    try {
+      return JSON.parse(content) as unknown;
+    } catch {
+      throw new ProviderError("invalid_response", "el contenido estructurado no es JSON");
+    }
+  }
+
+  return {
+    async translate(input, ctx): Promise<TranslationResult> {
+      const system =
+        `Traduce el comando del jugador al idioma del parser del juego (${ctx.gameLanguage}). ` +
+        `Devuelve command en ese idioma, el sourceLanguage ISO 639-1 de la entrada, una confidence de 0 a 1, ` +
+        `ambiguous si hay más de una interpretación razonable y alternatives con las candidatas.`;
+      const user = `Entrada: ${input}\nContexto reciente del juego:\n${ctx.recentOutput}`;
+      const raw = await call("translation", TRANSLATION_SCHEMA, system, user);
+      const parsed = TranslationResultSchema.safeParse(raw);
+      if (!parsed.success) throw new ProviderError("invalid_response", "traducción fuera de esquema");
+      return parsed.data;
+    },
+
+    async styleTurn(raw, ctx): Promise<StyleResult> {
+      // El streaming (onToken) se implementa en la tarea de API SSE; aquí la respuesta es completa.
+      const system =
+        `Reescribe la salida del juego en el idioma ${ctx.uiLanguage} con estilo cosmético. ` +
+        `Prohibido añadir o quitar hechos, objetos, personajes, lugares, estados, números o direcciones. ` +
+        `Devuelve también mappings con los términos del glosario usados.`;
+      const glossary = ctx.glossary.map((g) => `${g.source} -> ${g.target}`).join("\n");
+      const user = `Salida cruda:\n${raw}\nGlosario:\n${glossary}`;
+      const body = await call("styled_turn", STYLE_SCHEMA, system, user);
+      const parsed = StyleResultSchema.safeParse(body);
+      if (!parsed.success) throw new ProviderError("invalid_response", "estilización fuera de esquema");
+      return parsed.data;
+    },
+  };
+}
+
+function extractContent(body: unknown): string | null {
+  if (typeof body !== "object" || body === null) return null;
+  const choices = (body as { choices?: unknown }).choices;
+  if (!Array.isArray(choices)) return null;
+  const message = (choices[0] as { message?: { content?: unknown } } | undefined)?.message;
+  return typeof message?.content === "string" ? message.content : null;
+}
+
+function extractTotalTokens(body: unknown): number {
+  const usage = (body as { usage?: { total_tokens?: unknown } }).usage;
+  return typeof usage?.total_tokens === "number" ? usage.total_tokens : 0;
+}

@@ -1,0 +1,20 @@
+# Uso: docker compose up -d --build
+# Requiere un fichero .env en esta carpeta (copiado de .env.example).
+services:
+  app:
+    build: .
+    image: frotzia:local
+    restart: unless-stopped
+    env_file: .env
+    # Rutas dentro del contenedor (sobrescriben las del .env)
+    environment:
+      DFROTZ_PATH: /usr/local/bin/dfrotz
+      STORIES_DIR: /srv/stories
+      SAVE_TMP_DIR: /tmp/frotzia-saves
+    ports:
+      - "${PORT:-3000}:3000"
+    volumes:
+      # El ejecutable de dfrotz del host, solo lectura
+      - "${DFROTZ_PATH}:/usr/local/bin/dfrotz:ro"
+      # Carpeta de historias del host, solo lectura
+      - "${STORIES_DIR}:/srv/stories:ro"
