@@ -49,7 +49,7 @@ describe("orquestador de turno (integración)", () => {
   });
 
   afterAll(async () => {
-    await rm(saveDir, { recursive: true, force: true });
+    if (saveDir) await rm(saveDir, { recursive: true, force: true });
     await conn?.close();
     await repl?.stop();
   }, SETUP_TIMEOUT_MS);
