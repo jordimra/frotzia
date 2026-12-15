@@ -66,6 +66,12 @@ Variables principales (la lista completa está en `.env.example` y `server/src/c
 - **Límites de runtime**: `MAX_INPUT_CHARS`, `TURN_TIMEOUT_MS`, `MAX_PROCESSES_GLOBAL`,
   `MAX_PROCESSES_PER_USER`, entre otras.
 
+Obligatorias para arrancar el servidor (si están vacías, la app no inicia y lo indica en los logs):
+`OAUTH_GOOGLE_CLIENT_ID`, `OAUTH_GOOGLE_CLIENT_SECRET`, `OAUTH_GITHUB_CLIENT_ID`,
+`OAUTH_GITHUB_CLIENT_SECRET`, `LLM_BASE_URL` (debe empezar por `http://` o `https://`), `LLM_MODEL`
+y `LLM_API_KEY`. Si no tienes LLM, apunta `LLM_BASE_URL` a un endpoint que no responda: el juego
+funciona en crudo (`RAW`) con aviso.
+
 El fichero `.env` nunca se sube al repositorio. Las credenciales deben vivir solo en el servidor.
 
 ## Arranque con Docker
