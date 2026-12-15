@@ -12,7 +12,8 @@ services:
       STORIES_DIR: /srv/stories
       SAVE_TMP_DIR: /tmp/frotzia-saves
     ports:
-      - "${PORT:-3000}:3000"
+      # HOST_PORT: puerto expuesto fuera del servidor. PORT: puerto donde escucha la app dentro del contenedor.
+      - "${HOST_PORT:-3000}:${PORT:-3000}"
     volumes:
       # El ejecutable de dfrotz del host, solo lectura
       - "${DFROTZ_PATH}:/usr/local/bin/dfrotz:ro"
