@@ -4,6 +4,7 @@ import { Binary, type ClientSession, type Db, type Filter } from "mongodb";
 /** Repositorios sobre las colecciones de D4. Cada método acepta una sesión opcional para transacciones. */
 
 export interface UserDoc {
+  _id: string;
   provider: string;
   externalId: string;
   name?: string;
@@ -98,6 +99,16 @@ function sess(session?: ClientSession): { session?: ClientSession } {
   return session ? { session } : {};
 }
 
+interface BootstrapDoc {
+  _id: string;
+  userId: string;
+  claimedAt: Date;
+}
+
+function isDuplicateKey(err: unknown): boolean {
+  return typeof err === "object" && err !== null && (err as { code?: unknown }).code === 11000;
+}
+
 export function createRepositories(db: Db) {
   const users = db.collection<UserDoc>("users");
   const games = db.collection<GameDoc>("games");
@@ -107,6 +118,7 @@ export function createRepositories(db: Db) {
   const authSessions = db.collection<AuthSessionDoc>("authSessions");
   const oauthStates = db.collection<OAuthStateDoc>("oauthStates");
   const llmUsage = db.collection<LlmUsageDoc>("llmUsage");
+  const settings = db.collection<BootstrapDoc>("settings");
   const glossary = db.collection<{ playSessionId: string }>("glossary");
 
   return {
@@ -114,25 +126,44 @@ export function createRepositories(db: Db) {
       async findByIdentity(provider: string, externalId: string, session?: ClientSession) {
         return users.findOne({ provider, externalId }, sess(session));
       },
-      /** Alta o actualización por (proveedor, id externo). Nunca vincula por email. */
+      async findById(id: string, session?: ClientSession) {
+        return users.findOne({ _id: id }, sess(session));
+      },
+      /**
+       * Alta o actualización por (proveedor, id externo). Nunca vincula por email. El idioma de
+       * interfaz solo se fija en el alta: en logins posteriores lo decide el usuario (7.5).
+       */
       async upsertByIdentity(
         provider: string,
         externalId: string,
         fields: { name?: string; email?: string; uiLanguage: string },
         session?: ClientSession,
       ) {
+        const profile: { name?: string; email?: string } = {};
+        if (fields.name !== undefined) profile.name = fields.name;
+        if (fields.email !== undefined) profile.email = fields.email;
         const res = await users.findOneAndUpdate(
           { provider, externalId },
           {
-            $set: { ...fields },
-            $setOnInsert: { provider, externalId, isAdmin: false },
+            $set: profile,
+            $setOnInsert: { _id: randomUUID(), provider, externalId, isAdmin: false, uiLanguage: fields.uiLanguage },
           },
           { upsert: true, returnDocument: "after", ...sess(session) },
         );
         if (!res) throw new Error("upsert de usuario sin documento");
         return res;
       },
+      async setUiLanguage(id: string, uiLanguage: string, session?: ClientSession) {
+        await users.updateOne({ _id: id }, { $set: { uiLanguage } }, sess(session));
+      },
+      async setAdmin(id: string, isAdmin: boolean, session?: ClientSession) {
+        await users.updateOne({ _id: id }, { $set: { isAdmin } }, sess(session));
+      },
+      async count(session?: ClientSession) {
+        return users.countDocuments({}, sess(session));
+      },
     },
+
 
     games: {
       async upsert(game: GameDoc, session?: ClientSession) {
@@ -232,7 +263,28 @@ export function createRepositories(db: Db) {
       async deleteByTokenHash(tokenHash: string, session?: ClientSession) {
         await authSessions.deleteOne({ tokenHash }, sess(session));
       },
+      /** Renueva la caducidad de una sesión vigente. */
+      async renew(tokenHash: string, expiresAt: Date, session?: ClientSession) {
+        await authSessions.updateOne({ tokenHash }, { $set: { expiresAt } }, sess(session));
+      },
     },
+
+    settings: {
+      /**
+       * Reclama el primer administrador: inserta el documento `bootstrap` con clave fija. Solo una
+       * inserción gana; las demás reciben clave duplicada y devuelven false (7.6).
+       */
+      async claimBootstrap(userId: string): Promise<boolean> {
+        try {
+          await settings.insertOne({ _id: "bootstrap", userId, claimedAt: new Date() });
+          return true;
+        } catch (err) {
+          if (isDuplicateKey(err)) return false;
+          throw err;
+        }
+      },
+    },
+
 
     oauthStates: {
       async insert(doc: OAuthStateDoc, session?: ClientSession) {

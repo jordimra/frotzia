@@ -7,6 +7,9 @@ import type { DevCatalogEntry } from "./game/story-catalog.js";
 import { buildApp, type DevSession } from "./web/app.js";
 import { connectMongo } from "./store/mongo.js";
 import { ensureIndexes } from "./store/indexes.js";
+import { createRepositories } from "./store/repositories.js";
+import { createOAuthProviders } from "./auth/oauth.js";
+import { registerAuthRoutes } from "./web/auth-routes.js";
 
 /** Catálogo de desarrollo (2.2). Se sustituirá por el catálogo persistente (4.2). */
 const DEV_CATALOG: readonly DevCatalogEntry[] = [{ gameId: "advent", relativePath: "Advent.z5" }];
@@ -49,6 +52,14 @@ async function main(): Promise<void> {
     limits,
     pool,
     userId: "dev",
+  });
+
+  registerAuthRoutes(app, {
+    repos: createRepositories(mongo.db),
+    providers: createOAuthProviders(config),
+    admins: config.admins,
+    ttlDays: config.session.ttlDays,
+    publicOrigin: config.publicOrigin,
   });
 
   const sweeper = setInterval(() => {

@@ -45,12 +45,12 @@
 
 ## 7. Autenticación (user-auth)
 
-- [ ] 7.1 Implementar el login OAuth con arctic para Google y GitHub con `state` y PKCE en `oauthStates`; verificar con tests de integración (proveedor simulado) login correcto, `state` inválido o reutilizado y proveedor no soportado
-- [ ] 7.2 Implementar el alta/actualización de usuario por (proveedor, id externo) sin vinculación por email e inicialización de `uiLanguage` desde `Accept-Language`; verificar los escenarios de identidad y de idioma inicial
-- [ ] 7.3 Implementar sesiones con hash de token, cookie segura, caducidad, renovación y logout; verificar con tests las respuestas 401 y la invalidación tras logout
-- [ ] 7.4 Implementar el hook de autenticación que deriva `userId` solo de la sesión, la protección CSRF y la allowlist de administración; verificar con tests el `userId` inyectado, el 404 a recursos ajenos, el 403 por CSRF y el 403 de no administrador
-- [ ] 7.5 Implementar consulta y actualización de `uiLanguage` con validación contra la lista soportada; verificar el escenario de código inválido
-- [ ] 7.6 Implementar la asignación atómica del primer administrador (documento `bootstrap` en `settings`) y la allowlist opcional; verificar con tests el arranque en vacío, los usuarios posteriores y dos primeros logins simultáneos
+- [x] 7.1 Implementar el login OAuth con arctic para Google y GitHub con `state` y PKCE en `oauthStates`; verificar con tests de integración (proveedor simulado) login correcto, `state` inválido o reutilizado y proveedor no soportado
+- [x] 7.2 Implementar el alta/actualización de usuario por (proveedor, id externo) sin vinculación por email e inicialización de `uiLanguage` desde `Accept-Language`; verificar los escenarios de identidad y de idioma inicial
+- [x] 7.3 Implementar sesiones con hash de token, cookie segura, caducidad, renovación y logout; verificar con tests las respuestas 401 y la invalidación tras logout
+- [x] 7.4 Implementar el hook de autenticación que deriva `userId` solo de la sesión, la protección CSRF y la allowlist de administración; verificar con tests el `userId` inyectado, el 404 a recursos ajenos, el 403 por CSRF y el 403 de no administrador
+- [x] 7.5 Implementar consulta y actualización de `uiLanguage` con validación contra la lista soportada; verificar el escenario de código inválido
+- [x] 7.6 Implementar la asignación atómica del primer administrador (documento `bootstrap` en `settings`) y la allowlist opcional; verificar con tests el arranque en vacío, los usuarios posteriores y dos primeros logins simultáneos
 
 ## 8. Traducción de entrada (input-translation)
 
