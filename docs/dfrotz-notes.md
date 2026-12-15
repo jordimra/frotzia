@@ -25,8 +25,14 @@ Comando: `printf '...' | dfrotz -m -R /tmp/saves-test Advent.z5`
 
 **Conclusión para el diseño:** el juego confirma «Ok.» aunque el fichero no esté donde se esperaba. La aplicación no debe fiarse de esa respuesta: tras cada save debe comprobar que el fichero existe en el directorio de la partida, tiene cabecera Quetzal válida y valida el IFhd contra la historia antes de restaurar. Para evitar nombres inesperados, el diálogo de fichero debe responderse siempre con un nombre base controlado por la aplicación.
 
+## Acentos (historia en español `PuebloFantasma.z5`, serial 140305)
+
+- La salida es UTF-8: `é` aparece como `c3 a9`.
+- `-p` no cambia la salida de acentos: el número de líneas con bytes no ASCII es igual con y sin `-p` (2 en ambos casos).
+- Caso de error: al elegir restaurar sin el fichero en `-R`, el juego muestra «Fallo al restaurar». Es la ruta de error que deben manejar los tests de restauración.
+
 ## Pendiente de verificar (2.3 sigue abierta)
 
-- **Acentos**: no hay historia en español en `fixtures/`. Sin ella no se puede comprobar la salida con caracteres acentuados ni el efecto de `-p`.
-- **Cancelación del diálogo**: la prueba muestra que nombre vacío no cancela. Falta comprobar si existe otra forma de cancelar (por ejemplo, Esc o EOF en la entrada).
-- **Tests de integración** en `server/test/`: todavía no escritos para `-R`, `-L` y el diálogo.
+- **Cancelación del diálogo**: nombre vacío no cancela (usa el nombre por defecto). Falta comprobar si existe otra forma de cancelar (Esc o EOF en la entrada).
+- **`-L`**: no probado al arrancar.
+- **Tests de integración** en `server/test/` para `-R`, `-L`, el diálogo y los acentos: todavía no escritos.
