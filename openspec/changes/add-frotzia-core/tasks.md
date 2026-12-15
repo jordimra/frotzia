@@ -85,7 +85,7 @@
 ## 12. Integración
 
 - [x] 12.1 Ejecutar un test E2E con Playwright (proveedores OAuth y LLM simulados, dfrotz real): login, nueva partida, varios turnos traducidos, edición de un turno, `/deshacer`, reinicio del servidor y continuación desde el último save; verificar que pasa en `docker compose`
-- [ ] 12.2 Construir la imagen Docker de producción (servidor, dfrotz y cliente compilado, usuario sin privilegios) y `docker-compose.prod.yml` con volúmenes de datos e historias; verificar que una instalación limpia arranca y que el primer login crea al administrador
+- [x] 12.2 Construir la imagen Docker de producción (servidor, dfrotz y cliente compilado, usuario sin privilegios) y `docker-compose.prod.yml` con volúmenes de datos e historias; verificar que una instalación limpia arranca y que el primer login crea al administrador
 - [ ] 12.3 Redactar `README.md` con requisitos, configuración, arranque con Docker y ejecución de tests, y verificar siguiendo sus pasos desde un clon limpio
 - [x] 12.4 Ejecutar `openspec validate add-frotzia-core --strict` y verificar que no hay errores ni avisos
 
