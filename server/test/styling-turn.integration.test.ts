@@ -94,7 +94,7 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
     try {
       await repos.glossary.insertIfAbsent({ playSessionId: sid, uiLanguage: "es", source: "building", target: "edificio", category: "object", forms: [] });
       const styleTurn = vi.fn(async (r: string): Promise<StyleResult> => ({ text: toSpanishStyled(r), mappings: [] }));
-      expect({ violations: validateStyled(raw, toSpanishStyled(raw), [{ source: "building", target: "edificio", forms: [] }], { rawLang: "en", styledLang: "es" }).violations }).toEqual({ violations: [] });
+      expect(JSON.stringify({ raw, styled: toSpanishStyled(raw), v: validateStyled(raw, toSpanishStyled(raw), [{ source: "building", target: "edificio", forms: [] }], { rawLang: "en", styledLang: "es" }).violations })).toBe("");
       const zero = await startGame({ client: conn.client, repos, styling: styling(styleTurn) }, sid, live, raw);
       expect(zero).toMatchObject({ ok: true });
       expect(zero.fallbackReason).toBeNull();
