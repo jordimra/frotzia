@@ -110,6 +110,14 @@ export class ProcessPool<T extends PooledResource> {
     return expired.length;
   }
 
+  /** Termina todos los procesos que no estén en curso (apagado ordenado). */
+  async disposeAll(): Promise<void> {
+    for (const [id, e] of [...this.entries.entries()]) {
+      if (e.busy || e.creating) continue;
+      await this.evict(id);
+    }
+  }
+
   private async ensure(sessionId: string, userId: string, create: () => Promise<T>): Promise<Entry<T>> {
     const existing = this.entries.get(sessionId);
     if (existing) {

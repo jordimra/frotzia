@@ -151,4 +151,14 @@ describe("ProcessPool", () => {
       PoolBusyError,
     );
   });
+
+  it("disposeAll termina los procesos inactivos", async () => {
+    const { pool, use, procs } = setup();
+    await use("a", "u1");
+    await use("b", "u2");
+    await pool.disposeAll();
+    expect(procs.get("a")?.disposed).toBe(1);
+    expect(procs.get("b")?.disposed).toBe(1);
+    expect(pool.size).toBe(0);
+  });
 });
