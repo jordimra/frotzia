@@ -132,7 +132,7 @@ export class Interpreter {
       throw new InterpreterError("invalid_input", "la entrada debe ser una única línea");
     if (this.unsynced) {
       // Vacía la salida tardía del turno anterior (descartada) hasta su prompt antes de escribir.
-      const drained = await this.awaitTurn(null);
+      const drained = await this.awaitTurn(null, true);
       this.unsynced = drained.endReason === "quiescence";
     }
     return this.awaitTurn(line);
@@ -144,7 +144,11 @@ export class Interpreter {
     await this.exitPromise;
   }
 
-  private awaitTurn(line: string | null): Promise<TurnResult> {
+  /**
+   * Un turno. armAtStart arma la quiescencia desde el principio: se usa al vaciar salida tardía,
+   * porque si no llega nada el turno debe terminar y no esperar al timeout duro.
+   */
+  private awaitTurn(line: string | null, armAtStart = false): Promise<TurnResult> {
     return new Promise<TurnResult>((resolve, reject) => {
       const hardTimer = setTimeout(() => {
         const partial = this.partialText();
@@ -168,6 +172,7 @@ export class Interpreter {
         kept: 0,
         truncated: false,
       };
+      if (armAtStart) this.armQuiescence(this.pending);
       if (line !== null) this.proc.stdin.write(`${line}\n`);
     });
   }
