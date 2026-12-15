@@ -92,7 +92,7 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
     expect(raw).toContain("building");
     try {
       await repos.glossary.insertIfAbsent({ playSessionId: sid, uiLanguage: "es", source: "building", target: "edificio", category: "object", forms: [] });
-      const styleTurn = vi.fn(async (r: string): Promise<StyleResult> => ({ text: r.replace("building", "edificio"), mappings: [] }));
+      const styleTurn = vi.fn(async (r: string): Promise<StyleResult> => ({ text: toSpanishStyled(r), mappings: [] }));
       const zero = await startGame({ client: conn.client, repos, styling: styling(styleTurn) }, sid, live, raw);
       expect(zero).toMatchObject({ ok: true });
       expect(zero.fallbackReason).toBeNull();
@@ -176,4 +176,12 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
       await started.interpreter.kill();
     }
   });
-});
+});/** Traduce el término del glosario y las direcciones (el validador exige que coincidan con uiLanguage). */
+function toSpanishStyled(raw: string): string {
+  const dirs: Record<string, string> = { northeast: "noreste", northwest: "noroeste", southeast: "sureste", southwest: "suroeste", north: "norte", south: "sur", east: "este", west: "oeste", up: "arriba", down: "abajo" };
+  return raw
+    .replace(/\bbuilding\b/g, "edificio")
+    .replace(/\b(northeast|northwest|southeast|southwest|north|south|east|west|up|down)\b/g, (w) => dirs[w] ?? w);
+}
+
+
