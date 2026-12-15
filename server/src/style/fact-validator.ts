@@ -24,7 +24,7 @@ export interface ValidateOptions {
 
 const NUMBER_WORDS: Readonly<Record<string, readonly string[]>> = {
   en: ["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen","twenty"],
-  es: ["cero","dos","tres","cuatro","cinco","seis","siete","ocho","nueve","diez","once","doce","trece","catorce","quince","dieciseis","diecisiete","dieciocho","diecinueve","veinte"],
+  es: ["cero","uno","dos","tres","cuatro","cinco","seis","siete","ocho","nueve","diez","once","doce","trece","catorce","quince","dieciseis","diecisiete","dieciocho","diecinueve","veinte"],
 };
 
 const DIRECTIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {

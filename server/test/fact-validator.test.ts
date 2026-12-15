@@ -65,3 +65,10 @@ describe("validateStyled", () => {
     expect(a).toEqual(b);
   });
 });
+
+describe("números en español (tabla alineada con el índice)", () => {
+  it("\"tres\" en la salida estilizada equivale a \"three\" en la cruda", () => {
+    const r = validateStyled("three steps", "tres pasos", [], { rawLang: "en", styledLang: "es" });
+    expect(r.ok).toBe(true);
+  });
+});
