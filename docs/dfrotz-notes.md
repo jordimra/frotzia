@@ -31,8 +31,12 @@ Comando: `printf '...' | dfrotz -m -R /tmp/saves-test Advent.z5`
 - `-p` no cambia la salida de acentos: el número de líneas con bytes no ASCII es igual con y sin `-p` (2 en ambos casos).
 - Caso de error: al elegir restaurar sin el fichero en `-R`, el juego muestra «Fallo al restaurar». Es la ruta de error que deben manejar los tests de restauración.
 
+## Cancelación del diálogo de save (resultado)
+
+- Nombre vacío **no cancela**. Con línea vacía, frotz pregunta `Overwrite existing file?`; la siguiente línea vacía responde esa pregunta y el juego muestra `Save failed.`.
+- En la interfaz dumb no hay tecla de cancelación (Esc). **Consecuencia:** la aplicación debe enviar siempre un nombre base válido y tratar `Save failed.` como error de save, sin asumir cancelación.
+
 ## Pendiente de verificar (2.3 sigue abierta)
 
-- **Cancelación del diálogo**: nombre vacío no cancela (usa el nombre por defecto). Falta comprobar si existe otra forma de cancelar (Esc o EOF en la entrada).
-- **`-L`**: no probado al arrancar.
+- **`-L`**: la primera prueba no es concluyente. Hace falta ver la descripción de la sala tras cargar la partida, con un comando que el juego entienda.
 - **Tests de integración** en `server/test/` para `-R`, `-L`, el diálogo y los acentos: todavía no escritos.
