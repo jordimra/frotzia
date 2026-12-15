@@ -47,7 +47,7 @@
 ## 7. Integración
 
 - [x] 7.1 Añadir un smoke test E2E con Playwright en modo local (login de desarrollo, sin LLM ni OAuth): login, catálogo con las historias de `fixtures/stories/`, crear partida, un turno con aviso RAW; verificar que pasa contra `docker compose up` con el `.env.example` sin modificar
-- [ ] 7.2 Ejecutar `npm run build`, `npm run lint`, `npm test` y la E2E existente (fases 1 y 2) y verificar que siguen pasando
+- [x] 7.2 Ejecutar `npm run build`, `npm run lint`, `npm test` y la E2E existente (fases 1 y 2) y verificar que siguen pasando
 - [x] 7.3 Ejecutar `openspec validate add-local-dev-onboarding --strict` y verificar que no hay errores ni avisos
 
 ## Workflow follow-up
