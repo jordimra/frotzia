@@ -36,7 +36,7 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("save/restore por turno (real)",
 
     const name = uniqueSaveName("itest-cycle", 1);
     const started = await Interpreter.start(
-      { command: dfrotz as string, args: dfrotzSaveArgs(ADVENT, saveDir, undefined, 1) },
+      { command: dfrotz as string, args: dfrotzSaveArgs(ADVENT, undefined, 1), cwd: saveDir },
       LIMITS,
     );
     await started.interpreter.send("north");
@@ -49,8 +49,7 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("save/restore por turno (real)",
     });
     await started.interpreter.kill();
 
-    console.log("DBG", JSON.stringify({ wanted: name, dir: await readdir(saveDir), saved: saved.ok ? "ok" : saved.reason, out: saved.ok ? null : saved.output }));
-    expect(saved.ok ? "ok" : saved.reason).toBe("ok");
+    expect(saved.ok).toBe(true);
     if (!saved.ok) return;
     // El temporal se borra siempre: el directorio queda vacío tras el save.
     expect(await readdir(saveDir)).toEqual([]);
@@ -60,7 +59,7 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("save/restore por turno (real)",
     expect(Buffer.from(await readFile(path)).equals(Buffer.from(saved.bytes))).toBe(true);
 
     const restored = await Interpreter.start(
-      { command: dfrotz as string, args: dfrotzSaveArgs(ADVENT, saveDir, path, 1) },
+      { command: dfrotz as string, args: dfrotzSaveArgs(ADVENT, name, 1), cwd: saveDir },
       LIMITS,
     );
     const look = await restored.interpreter.send("look");

@@ -14,6 +14,8 @@ import { StringDecoder } from "node:string_decoder";
 export interface InterpreterSpec {
   readonly command: string;
   readonly args: readonly string[];
+  /** Directorio de trabajo del proceso (los saves usan "-R ." desde su propio directorio). */
+  readonly cwd?: string;
 }
 
 export interface InterpreterLimits {
@@ -103,6 +105,7 @@ export class Interpreter {
       const child = spawn(spec.command, [...spec.args], {
         shell: false,
         stdio: ["pipe", "pipe", "pipe"],
+        ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }),
       });
       child.once("spawn", () => resolve(child));
       child.once("error", (err) =>
@@ -254,16 +257,13 @@ export function dfrotzArgs(storyPath: string, width = 80, seed?: number): string
 }
 
 /**
- * Argumentos para el ciclo de save/restore (6.2): -q sin cabecera, -R restringe los ficheros a
- * saveDir y -L (ruta absoluta, resuelta desde el cwd, no desde -R) carga un save al arrancar.
+ * Argumentos para el ciclo de save/restore (6.2). El proceso debe lanzarse con cwd = directorio
+ * del save: "-R ." y "-L <nombre>" son relativos a ese directorio. Con -R absoluto y nombres
+ * largos dfrotz trunca el nombre del save (verificado en docs/dfrotz-notes.md).
  */
-export function dfrotzSaveArgs(
-  storyPath: string,
-  saveDir: string,
-  loadPath?: string,
-  seed?: number,
-): string[] {
-  const loadArgs = loadPath === undefined ? [] : ["-L", loadPath];
+export function dfrotzSaveArgs(storyPath: string, loadName?: string, seed?: number): string[] {
+  const loadArgs = loadName === undefined ? [] : ["-L", loadName];
   const seedArgs = seed === undefined ? [] : ["-s", String(seed)];
-  return ["-m", "-q", "-R", saveDir, ...seedArgs, ...loadArgs, storyPath];
+  return ["-m", "-q", "-R", ".", ...seedArgs, ...loadArgs, storyPath];
 }
+
