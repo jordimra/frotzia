@@ -252,3 +252,18 @@ export function dfrotzArgs(storyPath: string, width = 80, seed?: number): string
   const seedArgs = seed === undefined ? [] : ["-s", String(seed)];
   return ["-m", "-w", String(width), ...seedArgs, storyPath];
 }
+
+/**
+ * Argumentos para el ciclo de save/restore (6.2): -q sin cabecera, -R restringe los ficheros a
+ * saveDir y -L (ruta absoluta, resuelta desde el cwd, no desde -R) carga un save al arrancar.
+ */
+export function dfrotzSaveArgs(
+  storyPath: string,
+  saveDir: string,
+  loadPath?: string,
+  seed?: number,
+): string[] {
+  const loadArgs = loadPath === undefined ? [] : ["-L", loadPath];
+  const seedArgs = seed === undefined ? [] : ["-s", String(seed)];
+  return ["-m", "-q", "-R", saveDir, ...seedArgs, ...loadArgs, storyPath];
+}
