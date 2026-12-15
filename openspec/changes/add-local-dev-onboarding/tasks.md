@@ -41,7 +41,7 @@
 - [x] 6.1 Añadir la etapa `dfrotz-build` al `Dockerfile` con `FROTZ_VERSION` fijada y el objetivo `dumb` (D8), y fijar `DFROTZ_PATH` en la imagen; verificar con `docker build` y `docker run --rm frotzia:local dfrotz -v`
 - [x] 6.2 Quitar el montaje obligatorio de `dfrotz` de `docker-compose.yml` y `docker-compose.prod.yml`, y documentar el override para montar uno propio; verificar que `docker compose config` es válido sin `DFROTZ_PATH` en `.env`
 - [x] 6.3 Implementar `scripts/dev.mjs` y el script raíz `npm run dev` (D7), con `spawn` sin shell y cierre limpio de los procesos hijos; verificar manualmente que un cambio en `server/src` o en `client/src` se refleja sin reiniciar el comando
-- [ ] 6.4 Actualizar `.env.example` para el modo local (D9) y verificar que `cp .env.example .env && npm run check` termina con código 0 dentro del contenedor de desarrollo
+- [x] 6.4 Actualizar `.env.example` para el modo local (D9) y verificar que `cp .env.example .env && npm run check` termina con código 0 dentro del contenedor de desarrollo
 - [ ] 6.5 Reescribir en `README.md` la sección de primer arranque (modo local con Docker en Windows y Linux, `npm run dev`, `npm run check`, apps OAuth con sus URLs de callback, LLM opcional) y retirar la recomendación del endpoint LLM muerto; verificar siguiendo los pasos desde un clon limpio
 
 ## 7. Integración
