@@ -1,10 +1,15 @@
 import { createHash } from "node:crypto";
 import { LlmLimitError } from "../llm/quota.js";
+import { LlmUnavailableError } from "../llm/disabled-provider.js";
 import type { GlossaryMapping, LlmProvider, StyleResult } from "../llm/provider.js";
 import { containsTerm, normalize, validateStyled } from "./fact-validator.js";
 import type { LruCache } from "./lru.js";
 
-export type FallbackReason = "validation_failed" | "provider_unavailable" | "limit_reached";
+export type FallbackReason =
+  | "validation_failed"
+  | "provider_unavailable"
+  | "limit_reached"
+  | "llm_disabled";
 
 export interface StylerOptions {
   readonly provider: Pick<LlmProvider, "styleTurn">;
@@ -54,6 +59,7 @@ export async function styleRawOutput(
         opts.timeoutMs,
       );
     } catch (err) {
+      if (err instanceof LlmUnavailableError) return raw("llm_disabled");
       if (err instanceof LlmLimitError) return raw("limit_reached");
       return raw("provider_unavailable");
     }

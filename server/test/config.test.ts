@@ -90,3 +90,148 @@ describe("modo E2E y cliente estático", () => {
     expect(() => loadConfig({ ...base, CLIENT_DIST: "relativo/dist" })).toThrow(ConfigError);
   });
 });
+
+describe("validación por grupos (runtime-config)", () => {
+  const noLlm = (env: Record<string, string>): Record<string, string> => {
+    const out = { ...env };
+    delete out.LLM_BASE_URL;
+    delete out.LLM_MODEL;
+    delete out.LLM_API_KEY;
+    return out;
+  };
+
+  it("un par OAuth incompleto impide arrancar y nombra ambas variables", () => {
+    const env = { ...base, OAUTH_GOOGLE_CLIENT_SECRET: undefined } as Record<string, string>;
+    delete env.OAUTH_GOOGLE_CLIENT_SECRET;
+    try {
+      loadConfig(env);
+      expect.unreachable();
+    } catch (err) {
+      const e = err as ConfigError;
+      expect(e).toBeInstanceOf(ConfigError);
+      expect(e.issues.some((i) => i.startsWith("OAUTH_GOOGLE_CLIENT_SECRET"))).toBe(true);
+    }
+  });
+
+  it("solo GitHub configurado: arranca y el login de Google queda inactivo", () => {
+    const env = { ...base } as Record<string, string>;
+    delete env.OAUTH_GOOGLE_CLIENT_ID;
+    delete env.OAUTH_GOOGLE_CLIENT_SECRET;
+    const cfg = loadConfig(env);
+    expect(cfg.oauth.google).toBeUndefined();
+    expect(cfg.oauth.github).toBeDefined();
+    expect(cfg.loginMethods).toEqual(["github"]);
+  });
+
+  it("sin ningún método de login y sin DEV_LOGIN impide arrancar", () => {
+    const env = { ...base } as Record<string, string>;
+    for (const k of [
+      "OAUTH_GOOGLE_CLIENT_ID",
+      "OAUTH_GOOGLE_CLIENT_SECRET",
+      "OAUTH_GITHUB_CLIENT_ID",
+      "OAUTH_GITHUB_CLIENT_SECRET",
+    ]) {
+      delete env[k];
+    }
+    expect(() => loadConfig(env)).toThrow(/método de inicio de sesión/);
+  });
+
+  it("sin OAuth pero con DEV_LOGIN arranca y expone el método dev", () => {
+    const env = { ...base, DEV_LOGIN: "true" } as Record<string, string>;
+    for (const k of [
+      "OAUTH_GOOGLE_CLIENT_ID",
+      "OAUTH_GOOGLE_CLIENT_SECRET",
+      "OAUTH_GITHUB_CLIENT_ID",
+      "OAUTH_GITHUB_CLIENT_SECRET",
+    ]) {
+      delete env[k];
+    }
+    const cfg = loadConfig(env);
+    expect(cfg.devLogin).toBe(true);
+    expect(cfg.loginMethods).toEqual(["dev"]);
+  });
+
+  it("DEV_LOGIN con NODE_ENV=production impide arrancar", () => {
+    expect(() =>
+      loadConfig({ ...base, NODE_ENV: "production", DEV_LOGIN: "true" }),
+    ).toThrow(/DEV_LOGIN/);
+  });
+
+  it("LLM parcial impide arrancar y nombra la variable que falta", () => {
+    const env = noLlm(base);
+    env.LLM_BASE_URL = "https://llm.example/v1";
+    env.LLM_MODEL = "model-x";
+    try {
+      loadConfig(env);
+      expect.unreachable();
+    } catch (err) {
+      expect((err as ConfigError).issues.some((i) => i.startsWith("LLM_API_KEY"))).toBe(true);
+    }
+  });
+
+  it("sin LLM configurado arranca con llm null", () => {
+    const cfg = loadConfig(noLlm(base));
+    expect(cfg.llm).toBeNull();
+  });
+
+  it("con LLM completo expone la configuración del LLM", () => {
+    expect(loadConfig({ ...base }).llm?.model).toBe("model-x");
+  });
+
+  it("variables vacías cuentan como no definidas", () => {
+    const cfg = loadConfig({ ...base, LLM_BASE_URL: "", LLM_MODEL: "", LLM_API_KEY: "" });
+    expect(cfg.llm).toBeNull();
+  });
+
+  it("en desarrollo, STORIES_DIR por defecto es fixtures/stories", () => {
+    const env = { ...base } as Record<string, string>;
+    delete env.STORIES_DIR;
+    const cfg = loadConfig(env, "/repo/fixtures/stories");
+    expect(cfg.games.storiesDir).toBe("/repo/fixtures/stories");
+  });
+
+  it("fuera de desarrollo, STORIES_DIR es obligatoria", () => {
+    const env = { ...base, NODE_ENV: "production" } as Record<string, string>;
+    delete env.STORIES_DIR;
+    expect(() => loadConfig(env)).toThrow(/STORIES_DIR/);
+  });
+
+  it("informa de todas las incidencias en un único mensaje", () => {
+    try {
+      loadConfig({ ...base, MONGODB_URI: "", LLM_BASE_URL: "", OAUTH_GITHUB_CLIENT_SECRET: "" , STORIES_DIR: "relativa" });
+      expect.unreachable();
+    } catch (err) {
+      const e = err as ConfigError;
+      expect(e.details.length).toBeGreaterThanOrEqual(2);
+      expect(e.message.split("\n").filter((l) => l.startsWith("- ")).length).toBe(e.details.length);
+    }
+  });
+
+  it("nunca imprime el valor de un secreto en el mensaje de error", () => {
+    const secret = "valor-secreto-no-debe-salir-9f3a";
+    const env = { ...base, OAUTH_GITHUB_CLIENT_SECRET: secret } as Record<string, string>;
+    delete env.OAUTH_GITHUB_CLIENT_ID;
+    try {
+      loadConfig(env);
+      expect.unreachable();
+    } catch (err) {
+      const e = err as ConfigError;
+      expect(e.message).toContain("OAUTH_GITHUB_CLIENT_ID");
+      expect(e.message).not.toContain(secret);
+      expect(JSON.stringify(e.details)).not.toContain(secret);
+    }
+  });
+});
+
+describe("ADMIN_IDENTITIES con login de desarrollo (2.4)", () => {
+  it("acepta dev:<nombre> fuera de producción", () => {
+    const cfg = loadConfig({ ...base, ADMIN_IDENTITIES: "dev:ana", NODE_ENV: "development" });
+    expect(cfg.admins).toEqual([{ provider: "dev", externalId: "ana" }]);
+  });
+
+  it("rechaza dev:<nombre> con NODE_ENV=production", () => {
+    expect(() =>
+      loadConfig({ ...base, ADMIN_IDENTITIES: "dev:ana", NODE_ENV: "production" }),
+    ).toThrow(/dev:<nombre>/);
+  });
+});

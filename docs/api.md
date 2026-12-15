@@ -10,16 +10,33 @@ inexistente.
 
 ## Autenticación
 
+### GET /auth/providers
+
+Pública. Lista los métodos de inicio de sesión activos: `{ "methods": ["google", "github", "dev"] }`.
+Solo aparecen los proveedores con credenciales completas y `dev` si `DEV_LOGIN=true`. No incluye ids
+de cliente, secretos ni URLs de callback.
+
 ### GET /auth/:provider/login
 
-`provider` ∈ `google`, `github`. Otro valor responde 404 sin iniciar ningún flujo. Redirige (302) al
-proveedor y fija la cookie `frotzia_oauth` con el `state`.
+`provider` ∈ `google`, `github`. Otro valor, o un proveedor sin credenciales, responde 404 sin iniciar
+ningún flujo. Redirige (302) al proveedor y fija la cookie `frotzia_oauth` con el `state`.
 
 ### GET /auth/:provider/callback
 
 Parámetros `code` y `state`. Éxito: 302 a `PUBLIC_ORIGIN/` y cookie `frotzia_session` (httpOnly,
-SameSite=Lax, Secure si el origen es https). Errores: 400 `invalid_state` (state ausente, reutilizado
-o distinto del de la cookie), 502 `provider_error`.
+SameSite=Lax, Secure si el origen es https).
+
+Errores: 302 a `PUBLIC_ORIGIN/?authError=<código>`, sin crear sesión. La aplicación muestra un mensaje
+traducido y retira el código de la URL. Códigos: `invalid_state` (state ausente, reutilizado, caducado
+o distinto del de la cookie), `provider_error` (el proveedor no devolvió el perfil) y
+`provider_disabled` (proveedor sin credenciales). Un nombre de proveedor desconocido responde 404 JSON.
+
+### POST /auth/dev/login
+
+Solo existe con `DEV_LOGIN=true` (nunca en producción); si no, 404. Cuerpo: `{ "name": "ana" }`. El nombre
+se normaliza a minúsculas y admite de 1 a 32 caracteres `[a-z0-9_-]`. Éxito: 204 y cookie
+`frotzia_session`. Nombre no válido: 400 `invalid_name`. Requiere `Origin` igual a `PUBLIC_ORIGIN`
+(no hay sesión todavía, así que no hay token CSRF). El usuario es `(dev, nombre)`.
 
 ### POST /auth/logout · sesión
 
@@ -78,7 +95,7 @@ Partidas del usuario, la más reciente primero: `{ "sessions": [ { id, gameId, t
 ### GET /sessions/:id · sesión
 
 Detalle con los turnos en orden: `{ id, gameId, playerLanguage, stylingEnabled, activeTurn, turns: [ { number, input, rawOutput, styledOutput, fallbackReason } ] }`.
-`styledOutput` es null si se entregó la salida cruda; `fallbackReason` indica el motivo (`validation_failed`, `provider_unavailable`, `limit_reached`).
+`styledOutput` es null si se entregó la salida cruda; `fallbackReason` indica el motivo (`validation_failed`, `provider_unavailable`, `limit_reached`, `llm_disabled` si no hay LLM configurado).
 
 ### DELETE /sessions/:id · sesión
 

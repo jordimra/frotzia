@@ -18,9 +18,12 @@ export interface GameDoc {
   storyPath: string;
   title: string;
   header: { version: number; release: number; serial: string; checksum: number };
-  gameLanguage: { code: string; confidence: number; source: string };
+  /** code null = idioma aún no determinado (juego pendiente). */
+  gameLanguage: { code: string | null; confidence: number; source: string };
   status: string;
   saveVerb: string;
+  /** Salida cruda acumulada para detectar el idioma mientras esté pendiente (tope en game-language). */
+  detectionText?: string;
 }
 
 export interface PlaySessionDoc {
@@ -110,7 +113,7 @@ function sess(session?: ClientSession): { session?: ClientSession } {
 
 interface BootstrapDoc {
   _id: string;
-  userId: string;
+  userId?: string;
   claimedAt: Date;
 }
 
@@ -183,8 +186,64 @@ export function createRepositories(db: Db) {
       async upsert(game: GameDoc, session?: ClientSession) {
         await games.replaceOne({ _id: game._id }, game, { upsert: true, ...sess(session) });
       },
+      /**
+       * Migración única: el arranque anterior fijaba "en" manual en todos los juegos. Devuelve a
+       * pendiente los que tienen exactamente esa huella para que se detecte el idioma al jugar.
+       */
+      async resetFixedEnglish(session?: ClientSession) {
+        const res = await games.updateMany(
+          {
+            "gameLanguage.code": "en",
+            "gameLanguage.source": "manual",
+            "gameLanguage.confidence": 1,
+            status: "confirmed",
+          },
+          {
+            $set: {
+              gameLanguage: { code: null, confidence: 0, source: "auto" },
+              status: "pending",
+            },
+          },
+          sess(session),
+        );
+        return res.modifiedCount;
+      },
+      /**
+       * Sincroniza un juego del catálogo al arrancar (add-local-dev-onboarding, 4.3). Solo se
+       * actualizan ruta, título y cabecera. gameLanguage, status y saveVerb se fijan al insertar:
+       * en arranques posteriores nunca se sobrescriben (detección y correcciones manuales).
+       */
+      async syncFromCatalog(
+        game: Pick<GameDoc, "_id" | "storyPath" | "title" | "header">,
+        session?: ClientSession,
+      ) {
+        await games.updateOne(
+          { _id: game._id },
+          {
+            $set: { storyPath: game.storyPath, title: game.title, header: game.header },
+            $setOnInsert: {
+              gameLanguage: { code: null, confidence: 0, source: "auto" },
+              status: "pending",
+              saveVerb: "save",
+            },
+          },
+          { upsert: true, ...sess(session) },
+        );
+      },
       async findById(id: string, session?: ClientSession) {
         return games.findOne({ _id: id }, sess(session));
+      },
+      /** Actualiza la detección automática: texto acumulado, gameLanguage y estado. */
+      async setDetection(
+        id: string,
+        fields: { detectionText: string; gameLanguage: GameDoc["gameLanguage"]; status: string },
+        session?: ClientSession,
+      ) {
+        await games.updateOne(
+          { _id: id, "gameLanguage.source": "auto" },
+          { $set: fields },
+          sess(session),
+        );
       },
     },
 
@@ -312,6 +371,16 @@ export function createRepositories(db: Db) {
       async claimBootstrap(userId: string): Promise<boolean> {
         try {
           await settings.insertOne({ _id: "bootstrap", userId, claimedAt: new Date() });
+          return true;
+        } catch (err) {
+          if (isDuplicateKey(err)) return false;
+          throw err;
+        }
+      },
+      /** Marca una tarea de migración como hecha. Devuelve true solo la primera vez. */
+      async claimMigration(key: string): Promise<boolean> {
+        try {
+          await settings.insertOne({ _id: `migration:${key}`, claimedAt: new Date() });
           return true;
         } catch (err) {
           if (isDuplicateKey(err)) return false;

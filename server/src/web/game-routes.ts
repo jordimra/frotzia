@@ -13,6 +13,8 @@ import type { MongoClient } from "mongodb";
 import type { AuthDeps } from "../auth/login.js";
 import { isSupportedLanguage } from "../auth/languages.js";
 import type { CatalogGame } from "../game/catalog.js";
+import { observeGameOutput } from "../game/language-observer.js";
+import type { DetectionThresholds } from "../game/game-language.js";
 import {
   Interpreter,
   dfrotzSaveArgs,
@@ -53,6 +55,8 @@ export interface GameSlot {
 }
 
 export interface GameRouteDeps {
+  /** Umbrales de detección de gameLanguage (config: GAME_LANG_*). */
+  readonly languageThresholds?: DetectionThresholds;
   readonly client: MongoClient;
   readonly repos: Repositories;
   readonly pool: ProcessPool<GameSlot>;
@@ -238,6 +242,14 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         },
         async () => undefined,
       );
+      if (introTurn && introTurn.ok) {
+        await observeGameOutput(
+          deps.repos,
+          game.gameId,
+          introTurn.rawOutput,
+          languageThresholdsOf(deps),
+        );
+      }
       return reply.code(201).send({
         id: sid,
         gameId: game.gameId,
@@ -551,6 +563,9 @@ async function handleInput(r: InputRequest): Promise<Reply> {
       translation.command,
       slot.live,
     );
+    if (turn.ok) {
+      await observeGameOutput(deps.repos, game.gameId, turn.rawOutput, languageThresholdsOf(deps));
+    }
     const notes = [
       ...pending,
       ...translation.notices.map((code) => notice(code, "info", session.activeTurn)),
@@ -564,6 +579,12 @@ async function handleInput(r: InputRequest): Promise<Reply> {
 }
 
 /** Idioma del juego desde el documento de la partida; sin idioma conocido no hay traducción ni estilización. */
+const DEFAULT_LANGUAGE_THRESHOLDS: DetectionThresholds = { minTextChars: 400, confidence: 0.8 };
+
+function languageThresholdsOf(deps: GameRouteDeps): DetectionThresholds {
+  return deps.languageThresholds ?? DEFAULT_LANGUAGE_THRESHOLDS;
+}
+
 async function gameLanguageOf(deps: GameRouteDeps, gameId: string): Promise<string | null> {
   const doc = await deps.repos.games.findById(gameId);
   return doc?.gameLanguage.code ?? null;

@@ -1,6 +1,23 @@
 # syntax=docker/dockerfile:1
-# Imagen de producción: servidor + cliente compilado. dfrotz NO se compila aquí: se monta
-# desde el host (ver docker-compose.yml y docker-compose.prod.yml).
+# Imagen de producción y desarrollo: servidor, dfrotz compilado desde Frotz y cliente compilado.
+
+# Etapa 1: compila dfrotz (objetivo `dumb`) desde el código fuente de Frotz con versión fijada.
+# El SHA-256 comprueba que el tarball descargado es el esperado antes de compilarlo.
+FROM debian:bookworm-slim AS dfrotz-build
+ARG FROTZ_VERSION=2.54
+ARG FROTZ_SHA256=ba39c07bdd00968f411a281e33916f37cd21c804c45a7bfbdf962cef73c24eef
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends build-essential ca-certificates curl \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+RUN curl -fsSL -o frotz.tar.gz "https://gitlab.com/DavidGriffith/frotz/-/archive/${FROTZ_VERSION}/frotz-${FROTZ_VERSION}.tar.gz" \
+ && echo "${FROTZ_SHA256}  frotz.tar.gz" | sha256sum -c - \
+ && tar -xzf frotz.tar.gz \
+ && cd "frotz-${FROTZ_VERSION}" \
+ && make dumb \
+ && install -m 0755 dfrotz /usr/local/bin/dfrotz
+
+# Etapa 2: compila servidor y cliente.
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -13,11 +30,14 @@ RUN npm run build --workspace server \
  && npm run build --workspace client \
  && npm prune --omit=dev
 
+# Etapa 3 (final): solo runtime de Node, dfrotz y artefactos compilados.
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
+    DFROTZ_PATH=/usr/local/bin/dfrotz \
     CLIENT_DIST=/app/client/dist \
     SAVE_TMP_DIR=/tmp/frotzia-saves
 WORKDIR /app
+COPY --from=dfrotz-build /usr/local/bin/dfrotz /usr/local/bin/dfrotz
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/server/dist ./server/dist
 COPY --from=build /app/server/package.json ./server/package.json

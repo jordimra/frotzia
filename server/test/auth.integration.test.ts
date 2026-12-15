@@ -156,34 +156,38 @@ describe("autenticación (integración)", () => {
         url: `/auth/google/callback?code=c1&state=otro-state`,
         headers: { cookie: `${OAUTH_COOKIE}=${s.oauthCookie}` },
       });
-      expect(res.statusCode).toBe(400);
+      expect(res.statusCode).toBe(302);
+      expect(res.headers.location).toBe(`${ORIGIN}/?authError=invalid_state`);
       expect(await repos.users.count()).toBe(0);
       expect(res.headers["set-cookie"]).toBeUndefined();
     });
 
-    it("state reutilizado: el segundo callback con el mismo state recibe 400", async () => {
+    it("state reutilizado: el segundo callback redirige con invalid_state", async () => {
       profiles.set("google:c1", ana("g-1"));
       const app = buildApp();
       const s = await start(app, "google");
       expect((await finish(app, "google", "c1", s)).res.statusCode).toBe(302);
       const again = await finish(app, "google", "c1", s);
-      expect(again.res.statusCode).toBe(400);
+      expect(again.res.statusCode).toBe(302);
+      expect(again.res.headers.location).toBe(`${ORIGIN}/?authError=invalid_state`);
       expect(again.token).toBeUndefined();
     });
 
-    it("state de otro proveedor no sirve: rechazado con 400", async () => {
+    it("state de otro proveedor no sirve: redirige con invalid_state", async () => {
       profiles.set("github:c9", { externalId: "42" });
       const app = buildApp();
       const s = await start(app, "google");
       const res = await finish(app, "github", "c9", s);
-      expect(res.res.statusCode).toBe(400);
+      expect(res.res.statusCode).toBe(302);
+      expect(res.res.headers.location).toBe(`${ORIGIN}/?authError=invalid_state`);
       expect(await repos.users.count()).toBe(0);
     });
 
-    it("error del proveedor al intercambiar el código: 502 sin crear sesión", async () => {
+    it("error del proveedor al intercambiar el código: redirige con provider_error sin crear sesión", async () => {
       const app = buildApp();
       const { res, token } = await login(app, "google", "codigo-malo");
-      expect(res.statusCode).toBe(502);
+      expect(res.statusCode).toBe(302);
+      expect(res.headers.location).toBe(`${ORIGIN}/?authError=provider_error`);
       expect(token).toBeUndefined();
       expect(await repos.users.count()).toBe(0);
     });

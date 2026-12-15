@@ -83,3 +83,21 @@ describe("GameList (11.1)", () => {
     expect(onDelete).toHaveBeenCalledWith("new");
   });
 });
+
+describe("GameList: catálogo vacío (5.4)", () => {
+  it("sin historias muestra el aviso y no ofrece crear partida", () => {
+    render(
+      <GameList
+        dict={dict}
+        sessions={[]}
+        games={[]}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("There are no stories available on the server.")).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "New game" })).toBeNull();
+  });
+});

@@ -25,6 +25,9 @@ export function GameList({ dict, sessions, games, onOpen, onCreate, onDelete }: 
   return (
     <section>
       <h2>{dict.games}</h2>
+      {games.length === 0 ? (
+        <p>{dict.noStoriesAvailable}</p>
+      ) : (
       <div className="new-game">
         <label>
           {dict.newGame}
@@ -40,6 +43,7 @@ export function GameList({ dict, sessions, games, onOpen, onCreate, onDelete }: 
           {dict.newGame}
         </button>
       </div>
+      )}
       {sessions.length === 0 ? (
         <p>{dict.noGames}</p>
       ) : (

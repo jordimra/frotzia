@@ -2,6 +2,7 @@ import type { TranslateContext, TranslationResult, LlmProvider } from "../llm/pr
 import { TranslationResultSchema } from "../llm/provider.js";
 import { sanitizeCommand, type SanitizeError } from "./input.js";
 import { LlmLimitError, type LlmLimitReason } from "../llm/quota.js";
+import { LlmUnavailableError } from "../llm/disabled-provider.js";
 
 export interface GameLanguageState {
   /** Código ISO del idioma del juego, o null si aún no se conoce. */
@@ -62,6 +63,10 @@ export async function resolveInput(opts: ResolveInputOptions): Promise<ResolveIn
     if (!parsed.success) return { kind: "rejected", error: "translation_invalid" };
     translation = parsed.data;
   } catch (err) {
+    // Sin LLM configurado la entrada se envía tal cual (runtime-config): no hay traducción posible.
+    if (err instanceof LlmUnavailableError) {
+      return { kind: "send", command: sanitized.command, notices: [] };
+    }
     if (err instanceof LlmLimitError) {
       return { kind: "rejected", error: "llm_limited", limit: err.reason };
     }

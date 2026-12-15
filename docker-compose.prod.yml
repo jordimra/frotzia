@@ -50,8 +50,8 @@ services:
     ports:
       - "${HOST_PORT:-3000}:${PORT:-3000}"
     volumes:
-      - "${DFROTZ_PATH}:/usr/local/bin/dfrotz:ro"
-      - "${STORIES_DIR}:/srv/stories:ro"
+      # dfrotz viene compilado en la imagen. Para usar otro binario, ver el override en README.md.
+      - "${STORIES_DIR:?Define STORIES_DIR en .env}:/srv/stories:ro"
     healthcheck:
       test:
         - CMD

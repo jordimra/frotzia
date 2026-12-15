@@ -12,6 +12,15 @@ export interface Dict {
   readonly games: string;
   readonly newGame: string;
   readonly noGames: string;
+  readonly loginNoMethods: string;
+  readonly loginDevLabel: string;
+  readonly loginDevSubmit: string;
+  readonly authErrorInvalidState: string;
+  readonly authErrorProviderError: string;
+  readonly authErrorProviderDisabled: string;
+  readonly serverUnavailable: string;
+  readonly retry: string;
+  readonly noStoriesAvailable: string;
   readonly lastActivity: string;
   readonly untitled: string;
   readonly open: string;
@@ -46,6 +55,15 @@ const EN: Dict = {
   games: "Your games",
   newGame: "New game",
   noGames: "You have no games yet.",
+  loginNoMethods: "No sign-in method is configured on this server.",
+  loginDevLabel: "Name (development login)",
+  loginDevSubmit: "Enter",
+  authErrorInvalidState: "The sign-in expired or was already used. Please try again.",
+  authErrorProviderError: "The sign-in provider did not answer. Please try again.",
+  authErrorProviderDisabled: "That sign-in method is not configured on the server.",
+  serverUnavailable: "The server cannot be reached right now.",
+  retry: "Retry",
+  noStoriesAvailable: "There are no stories available on the server.",
   lastActivity: "Last activity",
   untitled: "Untitled",
   open: "Open",
@@ -82,6 +100,15 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Tus partidas",
     newGame: "Nueva partida",
     noGames: "Aún no tienes partidas.",
+    loginNoMethods: "Este servidor no tiene ningún método de inicio de sesión configurado.",
+    loginDevLabel: "Nombre (login de desarrollo)",
+    loginDevSubmit: "Entrar",
+    authErrorInvalidState: "El inicio de sesión caducó o ya se usó. Inténtalo de nuevo.",
+    authErrorProviderError: "El proveedor de inicio de sesión no respondió. Inténtalo de nuevo.",
+    authErrorProviderDisabled: "Ese método de inicio de sesión no está configurado en el servidor.",
+    serverUnavailable: "No se puede contactar con el servidor en este momento.",
+    retry: "Reintentar",
+    noStoriesAvailable: "No hay historias disponibles en el servidor.",
     lastActivity: "Última actividad",
     untitled: "Sin título",
     open: "Abrir",
@@ -115,6 +142,15 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Deine Spiele",
     newGame: "Neues Spiel",
     noGames: "Du hast noch keine Spiele.",
+    loginNoMethods: "Auf diesem Server ist keine Anmeldemethode eingerichtet.",
+    loginDevLabel: "Name (Entwicklungs-Login)",
+    loginDevSubmit: "Anmelden",
+    authErrorInvalidState: "Die Anmeldung ist abgelaufen oder wurde bereits verwendet. Bitte versuche es erneut.",
+    authErrorProviderError: "Der Anmeldedienst hat nicht geantwortet. Bitte versuche es erneut.",
+    authErrorProviderDisabled: "Diese Anmeldemethode ist auf dem Server nicht eingerichtet.",
+    serverUnavailable: "Der Server ist gerade nicht erreichbar.",
+    retry: "Erneut versuchen",
+    noStoriesAvailable: "Auf dem Server sind keine Geschichten verfügbar.",
     lastActivity: "Letzte Aktivität",
     untitled: "Ohne Titel",
     open: "Öffnen",
@@ -148,6 +184,15 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Tes parties",
     newGame: "Nouvelle partie",
     noGames: "Tu n’as encore aucune partie.",
+    loginNoMethods: "Aucune méthode de connexion n’est configurée sur ce serveur.",
+    loginDevLabel: "Nom (connexion de développement)",
+    loginDevSubmit: "Entrer",
+    authErrorInvalidState: "La connexion a expiré ou a déjà été utilisée. Réessaie.",
+    authErrorProviderError: "Le fournisseur de connexion n’a pas répondu. Réessaie.",
+    authErrorProviderDisabled: "Cette méthode de connexion n’est pas configurée sur le serveur.",
+    serverUnavailable: "Le serveur est injoignable pour le moment.",
+    retry: "Réessayer",
+    noStoriesAvailable: "Aucune histoire n’est disponible sur le serveur.",
     lastActivity: "Dernière activité",
     untitled: "Sans titre",
     open: "Ouvrir",
@@ -181,6 +226,15 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Le tue partite",
     newGame: "Nuova partita",
     noGames: "Non hai ancora partite.",
+    loginNoMethods: "Nessun metodo di accesso è configurato su questo server.",
+    loginDevLabel: "Nome (accesso di sviluppo)",
+    loginDevSubmit: "Entra",
+    authErrorInvalidState: "L’accesso è scaduto o è già stato usato. Riprova.",
+    authErrorProviderError: "Il fornitore di accesso non ha risposto. Riprova.",
+    authErrorProviderDisabled: "Questo metodo di accesso non è configurato sul server.",
+    serverUnavailable: "Il server non è raggiungibile al momento.",
+    retry: "Riprova",
+    noStoriesAvailable: "Nessuna storia è disponibile sul server.",
     lastActivity: "Ultima attività",
     untitled: "Senza titolo",
     open: "Apri",
@@ -215,6 +269,15 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Os teus jogos",
     newGame: "Novo jogo",
     noGames: "Ainda não tens jogos.",
+    loginNoMethods: "Nenhum método de início de sessão está configurado neste servidor.",
+    loginDevLabel: "Nome (início de sessão de desenvolvimento)",
+    loginDevSubmit: "Entrar",
+    authErrorInvalidState: "O início de sessão expirou ou já foi usado. Tenta de novo.",
+    authErrorProviderError: "O fornecedor de início de sessão não respondeu. Tenta de novo.",
+    authErrorProviderDisabled: "Este método de início de sessão não está configurado no servidor.",
+    serverUnavailable: "Não é possível contactar o servidor neste momento.",
+    retry: "Tentar de novo",
+    noStoriesAvailable: "Não há histórias disponíveis no servidor.",
     lastActivity: "Última atividade",
     untitled: "Sem título",
     open: "Abrir",

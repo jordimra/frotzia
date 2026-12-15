@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import {
   beginLogin,
+  completeDevLogin,
   completeLogin,
   isAdminUser,
   type AuthDeps,
@@ -16,6 +17,7 @@ import {
   revokeSession,
   serializeCookie,
 } from "../auth/sessions.js";
+import type { LoginMethod } from "../config.js";
 import type { UserDoc } from "../store/repositories.js";
 
 export interface AuthContext {
@@ -30,6 +32,10 @@ declare module "fastify" {
     auth?: AuthContext;
   }
 }
+
+/** Códigos de error del flujo de login que el cliente traduce (add-local-dev-onboarding, D4). */
+export const AUTH_ERROR_CODES = ["invalid_state", "provider_error", "provider_disabled"] as const;
+export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number];
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const DAY_SEC = 86_400;
@@ -77,23 +83,41 @@ export function ownedBy(userId: string, ownerId: string | undefined): boolean {
   return ownerId !== undefined && ownerId === userId;
 }
 
-export function registerAuthRoutes(
-  app: FastifyInstance,
-  deps: AuthDeps & { publicOrigin: string },
-): void {
+export interface AuthRouteDeps extends AuthDeps {
+  readonly publicOrigin: string;
+  /** Métodos activos. Por defecto, los proveedores con credenciales. */
+  readonly loginMethods?: readonly LoginMethod[];
+  /** Login de desarrollo (POST /auth/dev/login). Solo se registra si es true. */
+  readonly devLogin?: boolean;
+}
+
+/** Redirige a la aplicación con el código de error del login; el cliente lo traduce y lo retira. */
+function redirectWithAuthError(publicOrigin: string, code: AuthErrorCode, reply: FastifyReply) {
+  return reply.redirect(`${publicOrigin}/?authError=${encodeURIComponent(code)}`);
+}
+
+export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): void {
   const secure = deps.publicOrigin.startsWith("https://");
   const auth = authenticate(deps);
+  const methods: readonly LoginMethod[] =
+    deps.loginMethods ?? (Object.keys(deps.providers) as ProviderName[]);
+
+  // Métodos de inicio de sesión activos. Pública: sin secretos ni ids de cliente (add-local-dev-onboarding).
+  app.get("/auth/providers", async () => ({ methods: [...methods] }));
 
   app.get<{ Params: { provider: string } }>("/auth/:provider/login", async (req, reply) => {
     if (!isProviderName(req.params.provider)) {
       return reply.code(404).send({ error: "unknown_provider", message: "proveedor no soportado" });
     }
-    const { url, state } = await beginLogin(deps, req.params.provider);
+    const started = await beginLogin(deps, req.params.provider);
+    if (!started) {
+      return reply.code(404).send({ error: "unknown_provider", message: "proveedor no soportado" });
+    }
     reply.header(
       "set-cookie",
-      serializeCookie(OAUTH_COOKIE, state, { maxAgeSec: STATE_TTL_MS / 1000, secure }),
+      serializeCookie(OAUTH_COOKIE, started.state, { maxAgeSec: STATE_TTL_MS / 1000, secure }),
     );
-    return reply.redirect(url);
+    return reply.redirect(started.url);
   });
 
   app.get<{ Params: { provider: string }; Querystring: { code?: string; state?: string } }>(
@@ -106,7 +130,7 @@ export function registerAuthRoutes(
       }
       const { code, state } = req.query;
       if (!code || !state) {
-        return reply.code(400).send({ error: "invalid_state", message: "callback incompleto" });
+        return redirectWithAuthError(deps.publicOrigin, "invalid_state", reply);
       }
       const cookieState = parseCookies(req.headers.cookie)[OAUTH_COOKIE];
       const result = await completeLogin(deps, req.params.provider as ProviderName, {
@@ -116,12 +140,7 @@ export function registerAuthRoutes(
         acceptLanguage: req.headers["accept-language"],
       });
       if (!result.ok) {
-        if (result.reason === "provider_error") {
-          return reply
-            .code(502)
-            .send({ error: "provider_error", message: "el proveedor no respondió" });
-        }
-        return reply.code(400).send({ error: "invalid_state", message: "state inválido" });
+        return redirectWithAuthError(deps.publicOrigin, result.reason, reply);
       }
       reply.header("set-cookie", [
         serializeCookie(SESSION_COOKIE, result.session.token, {
@@ -133,6 +152,35 @@ export function registerAuthRoutes(
       return reply.redirect(deps.publicOrigin + "/");
     },
   );
+
+  // Login de desarrollo: solo existe con DEV_LOGIN=true (nunca en producción, ver config).
+  if (deps.devLogin === true) {
+    app.post<{ Body: { name?: unknown } }>("/auth/dev/login", async (req, reply) => {
+      // Sin sesión todavía: la protección CSRF se reduce a exigir el Origin propio.
+      if (req.headers.origin !== deps.publicOrigin) {
+        return reply.code(403).send({ error: "csrf", message: "petición rechazada" });
+      }
+      const name = req.body?.name;
+      if (typeof name !== "string") {
+        return reply.code(400).send({ error: "invalid_name", message: "nombre no válido" });
+      }
+      const result = await completeDevLogin(deps, {
+        name,
+        acceptLanguage: req.headers["accept-language"],
+      });
+      if (!result.ok) {
+        return reply.code(400).send({ error: "invalid_name", message: "nombre no válido" });
+      }
+      reply.header(
+        "set-cookie",
+        serializeCookie(SESSION_COOKIE, result.session.token, {
+          maxAgeSec: deps.ttlDays * DAY_SEC,
+          secure,
+        }),
+      );
+      return reply.code(204).send();
+    });
+  }
 
   app.post("/auth/logout", { preHandler: auth }, async (req, reply) => {
     await revokeSession(deps.repos, parseCookies(req.headers.cookie)[SESSION_COOKIE]);

@@ -128,24 +128,31 @@ export function createFakeProvider(name: ProviderName, publicOrigin: string): OA
   };
 }
 
-export function createOAuthProviders(config: AppConfig): Record<ProviderName, OAuthProviderPort> {
+/** Solo devuelve los proveedores activos: un proveedor sin credenciales no existe para el login. */
+export function createOAuthProviders(
+  config: AppConfig,
+): Partial<Record<ProviderName, OAuthProviderPort>> {
   if (config.e2eFakeProviders) {
     return {
-      google: createFakeProvider("google", config.publicOrigin),
-      github: createFakeProvider("github", config.publicOrigin),
+      ...(config.oauth.google ? { google: createFakeProvider("google", config.publicOrigin) } : {}),
+      ...(config.oauth.github ? { github: createFakeProvider("github", config.publicOrigin) } : {}),
     };
   }
   const redirect = (name: ProviderName) => `${config.publicOrigin}/auth/${name}/callback`;
-  return {
-    google: createGoogleProvider(
+  const providers: Partial<Record<ProviderName, OAuthProviderPort>> = {};
+  if (config.oauth.google) {
+    providers.google = createGoogleProvider(
       config.oauth.google.clientId,
       config.oauth.google.clientSecret,
       redirect("google"),
-    ),
-    github: createGitHubProvider(
+    );
+  }
+  if (config.oauth.github) {
+    providers.github = createGitHubProvider(
       config.oauth.github.clientId,
       config.oauth.github.clientSecret,
       redirect("github"),
-    ),
-  };
+    );
+  }
+  return providers;
 }

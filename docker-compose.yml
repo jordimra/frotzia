@@ -49,10 +49,9 @@ services:
       # HOST_PORT: puerto expuesto fuera del servidor. PORT: puerto donde escucha la app dentro del contenedor.
       - "${HOST_PORT:-3000}:${PORT:-3000}"
     volumes:
-      # El ejecutable de dfrotz del host, solo lectura
-      - "${DFROTZ_PATH}:/usr/local/bin/dfrotz:ro"
-      # Carpeta de historias del host, solo lectura
-      - "${STORIES_DIR}:/srv/stories:ro"
+      # dfrotz viene compilado en la imagen. Para usar otro binario, ver el override en README.md.
+      # Carpeta de historias del host, solo lectura (por defecto, las de fixtures/ del repositorio)
+      - "${STORIES_DIR:-./fixtures/stories}:/srv/stories:ro"
 
 volumes:
   mongo-data:

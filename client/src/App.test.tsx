@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, setCsrfToken } from "./api.js";
+import { api, ApiError, setCsrfToken } from "./api.js";
 import { App } from "./App.js";
 
 vi.mock("./api.js", async () => {
@@ -16,6 +16,8 @@ vi.mock("./api.js", async () => {
       listSessions: vi.fn(),
       createSession: vi.fn(),
       deleteSession: vi.fn(),
+      authProviders: vi.fn(),
+      devLogin: vi.fn(),
     },
   };
 });
@@ -59,10 +61,56 @@ describe("App: idioma de la interfaz (11.5)", () => {
 });
 
 describe("App: sesión", () => {
-  it("sin sesión muestra el acceso con los proveedores OAuth", async () => {
-    vi.mocked(api.me).mockRejectedValue(new Error("401"));
+  it("sin sesión muestra solo los métodos que el servidor declara activos", async () => {
+    vi.mocked(api.me).mockRejectedValue(new ApiError(401, "unauthorized"));
+    vi.mocked(api.authProviders).mockResolvedValue({ methods: ["google"] });
     render(<App />);
     const link = await screen.findByRole("link", { name: "Sign in with Google" });
     expect(link.getAttribute("href")).toBe("/auth/google/login");
+    expect(screen.queryByRole("link", { name: "Sign in with GitHub" })).toBeNull();
+  });
+
+  it("si el servidor no responde muestra el aviso y reintenta, sin botones de proveedor", async () => {
+    vi.mocked(api.me).mockRejectedValue(new TypeError("Failed to fetch"));
+    render(<App />);
+    expect(await screen.findByText("The server cannot be reached right now.")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Sign in with Google" })).toBeNull();
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Auf dem Server sind keine Geschichten verfügbar.")).toBeTruthy();
+  });
+
+  it("un error 5xx del servidor también cuenta como servidor no disponible", async () => {
+    vi.mocked(api.me).mockRejectedValue(new ApiError(502, "http_error"));
+    render(<App />);
+    expect(await screen.findByText("The server cannot be reached right now.")).toBeTruthy();
+  });
+
+  it("el login de desarrollo envía el nombre y entra", async () => {
+    vi.mocked(api.me)
+      .mockRejectedValueOnce(new ApiError(401, "unauthorized"))
+      .mockResolvedValue(me);
+    vi.mocked(api.authProviders).mockResolvedValue({ methods: ["dev"] });
+    vi.mocked(api.devLogin).mockResolvedValue(undefined);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [{ id: "advent", title: "Advent" }] });
+    render(<App />);
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "ana" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enter" }));
+    await waitFor(() => expect(api.devLogin).toHaveBeenCalledWith("ana"));
+    expect(await screen.findByText("Du hast noch keine Spiele.")).toBeTruthy();
+  });
+
+  it("muestra el error de login de ?authError= y lo retira de la URL", async () => {
+    window.history.replaceState(null, "", "/?authError=invalid_state");
+    vi.mocked(api.me).mockRejectedValue(new ApiError(401, "unauthorized"));
+    vi.mocked(api.authProviders).mockResolvedValue({ methods: ["google"] });
+    render(<App />);
+    expect(
+      await screen.findByText("The sign-in expired or was already used. Please try again."),
+    ).toBeTruthy();
+    expect(window.location.search).toBe("");
   });
 });

@@ -1,9 +1,11 @@
 import { join } from "node:path";
-import { loadConfig, loadDotEnvFile } from "./config.js";
+import { loadConfig, loadDotEnvFile, formatConfigIssues, ConfigError } from "./config.js";
+import { findRepoRoot } from "./paths.js";
 import { loadCatalog } from "./game/catalog.js";
+import { discoverStories } from "./game/discovery.js";
+import { syncCatalogToStore } from "./game/catalog-sync.js";
 import { dfrotzArgs, type InterpreterLimits } from "./game/interpreter.js";
 import { ProcessPool } from "./game/process-pool.js";
-import type { DevCatalogEntry } from "./game/story-catalog.js";
 import { buildApp, type DevSession } from "./web/app.js";
 import { connectMongo } from "./store/mongo.js";
 import { ensureIndexes } from "./store/indexes.js";
@@ -13,27 +15,44 @@ import { registerAuthRoutes } from "./web/auth-routes.js";
 import { registerGameRoutes, type GameSlot } from "./web/game-routes.js";
 import { registerClient } from "./web/static.js";
 import { createOpenAiCompatibleProvider } from "./llm/openai-compatible.js";
+import { DisabledLlmProvider } from "./llm/disabled-provider.js";
 import { LlmQuota } from "./llm/quota.js";
+import type { LlmProvider } from "./llm/provider.js";
 import { LruCache } from "./style/lru.js";
 import type { StyleResult } from "./llm/provider.js";
+import { checkDependencies } from "./check.js";
+import { startupNotices } from "./startup-notices.js";
 
-/** Catálogo de desarrollo (2.2). Se sustituirá por el catálogo persistente (4.2). */
-const DEV_CATALOG: readonly DevCatalogEntry[] = [{ gameId: "advent", relativePath: "Advent.z5" }];
 const SWEEP_INTERVAL_MS = 60_000;
 const STYLE_CACHE_ENTRIES = 500;
 
 async function main(): Promise<void> {
-  loadDotEnvFile(join(process.cwd(), ".env"));
+  // El .env se busca en la raíz del repositorio (FROTZIA_ENV_FILE lo puede sustituir), no en cwd.
+  loadDotEnvFile(process.env.FROTZIA_ENV_FILE ?? join(findRepoRoot(), ".env"));
   const config = loadConfig();
 
-  const mongo = await connectMongo(config.mongo.uri, config.mongo.dbName);
+  // Dependencias antes de aceptar nada: dfrotz y el directorio de historias (MongoDB abajo).
+  const deps = await checkDependencies(config, { mongo: false });
+  if (deps.issues.length > 0) throw new ConfigError(deps.issues);
+  for (const w of deps.warnings) console.warn(`aviso: ${w}`);
+
+  let mongo: Awaited<ReturnType<typeof connectMongo>>;
+  try {
+    mongo = await connectMongo(config.mongo.uri, config.mongo.dbName);
+  } catch (err) {
+    throw new ConfigError([
+      {
+        variable: "MONGODB_URI",
+        problem: err instanceof Error ? err.message : "no se pudo conectar",
+        hint: "arranca MongoDB en replica set: `rs.initiate()` (con docker compose lo hace el servicio mongo-init).",
+      },
+    ]);
+  }
   await ensureIndexes(mongo.db);
   const repos = createRepositories(mongo.db);
 
-  const loaded = await loadCatalog(
-    config.games.storiesDir,
-    DEV_CATALOG.map((e) => ({ ...e, title: e.gameId })),
-  );
+  const discovered = await discoverStories(config.games.storiesDir);
+  const loaded = await loadCatalog(config.games.storiesDir, discovered.entries);
   for (const r of loaded.rejected) {
     console.warn(`catálogo: entrada ${r.gameId} excluida (${r.reason})`);
   }
@@ -51,22 +70,28 @@ async function main(): Promise<void> {
   const pool = new ProcessPool<DevSession>(poolLimits);
   const gamePool = new ProcessPool<GameSlot>(poolLimits);
 
-  // LLM: cupo por usuario (requests y tokens reales vía onUsage) y estilización con caché compartida.
-  const quota = new LlmQuota({
-    requestsPerMinute: config.llm.requestsPerMinute,
-    dailyTokenBudget: config.llm.dailyTokenBudget,
-    usage: repos.llmUsage,
-  });
-  const llmFor = (userId: string) =>
-    createOpenAiCompatibleProvider({
-      baseUrl: config.llm.baseUrl,
-      apiKey: config.llm.apiKey,
-      model: config.llm.model,
-      timeoutMs: config.llm.timeoutMs,
+  // LLM opcional (runtime-config): sin configuración, la traducción y la estilización se desactivan.
+  const llm = config.llm;
+  for (const notice of startupNotices(config)) console.warn(`aviso: ${notice}`);
+  const quota = llm
+    ? new LlmQuota({
+        requestsPerMinute: llm.requestsPerMinute,
+        dailyTokenBudget: llm.dailyTokenBudget,
+        usage: repos.llmUsage,
+      })
+    : null;
+  const llmFor = (userId: string): LlmProvider => {
+    if (!llm) return new DisabledLlmProvider();
+    return createOpenAiCompatibleProvider({
+      baseUrl: llm.baseUrl,
+      apiKey: llm.apiKey,
+      model: llm.model,
+      timeoutMs: llm.timeoutMs,
       onUsage: (tokens) => {
-        if (tokens > 0) void quota.recordTokens(userId, tokens).catch(() => undefined);
+        if (tokens > 0 && quota) void quota.recordTokens(userId, tokens).catch(() => undefined);
       },
     });
+  };
   const styleCache = new LruCache<string, StyleResult>(STYLE_CACHE_ENTRIES);
 
   const app = buildApp({
@@ -76,28 +101,16 @@ async function main(): Promise<void> {
       command: config.games.dfrotzPath,
       args: dfrotzArgs(storyPath),
     }),
-    catalog: DEV_CATALOG,
+    catalog: discovered.entries.map((e) => ({ gameId: e.gameId, relativePath: e.relativePath })),
     limits,
     pool,
     userId: "dev",
   });
 
-  // Juego de desarrollo con idioma fijado a mano (source manual, confirmado) hasta el catálogo persistente.
-  for (const g of loaded.games) {
-    await repos.games.upsert({
-      _id: g.gameId,
-      storyPath: g.absolutePath,
-      title: g.title,
-      header: {
-        version: g.header.version,
-        release: g.header.release,
-        serial: g.header.serial,
-        checksum: g.header.checksum,
-      },
-      gameLanguage: { code: "en", confidence: 1, source: "manual" },
-      status: "confirmed",
-      saveVerb: "save",
-    });
+  // Catálogo a MongoDB sin sobrescribir correcciones manuales (4.3).
+  const synced = await syncCatalogToStore(repos, loaded.games);
+  if (synced.migrated > 0) {
+    console.warn(`migración: ${synced.migrated} juego(s) devueltos a idioma pendiente`);
   }
 
   const authDeps = {
@@ -108,7 +121,6 @@ async function main(): Promise<void> {
     publicOrigin: config.publicOrigin,
   };
   if (config.e2eFakeProviders) {
-    console.warn("AVISO: E2E_FAKE_PROVIDERS activo: OAuth simulado (no usar en producción)");
     app.get("/e2e/oauth/authorize", async (req, reply) => {
       const q = req.query as { provider?: string; state?: string };
       if (q.provider !== "google" && q.provider !== "github")
@@ -119,7 +131,11 @@ async function main(): Promise<void> {
       );
     });
   }
-  registerAuthRoutes(app, authDeps);
+  registerAuthRoutes(app, {
+    ...authDeps,
+    loginMethods: config.loginMethods,
+    devLogin: config.devLogin,
+  });
   registerGameRoutes(app, {
     client: mongo.client,
     repos,
@@ -130,10 +146,14 @@ async function main(): Promise<void> {
     limits,
     maxInputChars: config.limits.maxInputChars,
     confidenceThreshold: config.thresholds.inputTranslationConfidence,
-    translatorFor: (userId) => quota.guard(userId, llmFor(userId)),
+    languageThresholds: {
+      minTextChars: config.thresholds.gameLangMinTextChars,
+      confidence: config.thresholds.gameLangConfidence,
+    },
+    translatorFor: (userId) => (quota ? quota.guard(userId, llmFor(userId)) : llmFor(userId)),
     stylingFor: (userId) => ({
-      provider: quota.guardStyle(userId, llmFor(userId)),
-      timeoutMs: config.llm.timeoutMs,
+      provider: quota ? quota.guardStyle(userId, llmFor(userId)) : llmFor(userId),
+      timeoutMs: llm?.timeoutMs ?? 15_000,
       cache: styleCache,
     }),
     auth: authDeps,
@@ -160,9 +180,14 @@ async function main(): Promise<void> {
 
   await app.listen({ port: config.port, host: "0.0.0.0" });
   console.log(`frotzia escuchando en el puerto ${config.port} (${config.env})`);
+  console.log(`métodos de inicio de sesión: ${config.loginMethods.join(", ")}`);
 }
 
 main().catch((err: unknown) => {
-  console.error(err instanceof Error ? err.message : err);
+  if (err instanceof ConfigError) {
+    console.error(formatConfigIssues(err.details));
+  } else {
+    console.error(err instanceof Error ? err.message : err);
+  }
   process.exit(1);
 });

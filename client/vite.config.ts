@@ -12,6 +12,8 @@ export default defineConfig({
       "/games": "http://localhost:3000",
       "/sessions": "http://localhost:3000",
       "/admin": "http://localhost:3000",
+      "/health": "http://localhost:3000",
+      "/dev": "http://localhost:3000",
     },
   },
   test: { environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"] },

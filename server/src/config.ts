@@ -2,15 +2,66 @@ import { existsSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { tmpdir } from "node:os";
 import { z } from "zod";
+import { findRepoRoot } from "./paths.js";
+
+/** Una incidencia de configuración: variable afectada, problema y cómo corregirlo. Nunca un valor. */
+export interface ConfigIssue {
+  readonly variable: string;
+  readonly problem: string;
+  readonly hint: string;
+}
 
 export class ConfigError extends Error {
+  /** Una línea por incidencia, con el formato `VARIABLE: problema`. */
   readonly issues: readonly string[];
+  readonly details: readonly ConfigIssue[];
 
-  constructor(issues: readonly string[]) {
-    super(`Configuración inválida:\n- ${issues.join("\n- ")}`);
+  constructor(details: readonly ConfigIssue[]) {
+    const lines = details.map((d) => `${d.variable}: ${d.problem}`);
+    super(formatConfigIssues(details));
     this.name = "ConfigError";
-    this.issues = issues;
+    this.issues = lines;
+    this.details = details;
   }
+}
+
+/** Mensaje legible para consola: una entrada por incidencia, con la pista de corrección. */
+export function formatConfigIssues(details: readonly ConfigIssue[]): string {
+  const header = `Configuración inválida (${details.length} ${details.length === 1 ? "incidencia" : "incidencias"}):`;
+  const body = details.map((d) => `- ${d.variable}: ${d.problem}.\n  Cómo corregirlo: ${d.hint}`);
+  return [header, ...body].join("\n");
+}
+
+const HINTS: Readonly<Record<string, string>> = {
+  NODE_ENV: "usa development, production o test (en .env.example viene development).",
+  PUBLIC_ORIGIN: "URL exacta desde la que abres la app, p. ej. http://localhost:3000.",
+  MONGODB_URI:
+    "mongodb://localhost:27017/?replicaSet=rs0 en local, o mongodb://mongodb:27017/?replicaSet=rs0 dentro de docker compose.",
+  STORIES_DIR:
+    "ruta absoluta a la carpeta con las historias (.z1 a .z8). En desarrollo, si se omite, se usa fixtures/stories.",
+  DFROTZ_PATH:
+    "ruta absoluta al ejecutable dfrotz. Con docker compose la imagen ya lo incluye en /usr/local/bin/dfrotz.",
+  CLIENT_DIST: "ruta absoluta a client/dist, o déjala vacía para no servir el cliente desde el servidor.",
+  OAUTH_GOOGLE_CLIENT_ID:
+    "crea una aplicación OAuth en Google Cloud con la URL de callback <PUBLIC_ORIGIN>/auth/google/callback, o deja ambas variables de Google vacías.",
+  OAUTH_GOOGLE_CLIENT_SECRET:
+    "copia el secreto de la misma aplicación OAuth de Google, o deja ambas variables de Google vacías.",
+  OAUTH_GITHUB_CLIENT_ID:
+    "crea una OAuth App en GitHub con la URL de callback <PUBLIC_ORIGIN>/auth/github/callback, o deja ambas variables de GitHub vacías.",
+  OAUTH_GITHUB_CLIENT_SECRET:
+    "copia el secreto de la misma OAuth App de GitHub, o deja ambas variables de GitHub vacías.",
+  DEV_LOGIN:
+    "configura un par OAUTH_* de Google o GitHub, o pon DEV_LOGIN=true (solo desarrollo, nunca en producción).",
+  LLM_BASE_URL:
+    "endpoint compatible con OpenAI que empiece por http:// o https://. Si no usas LLM, deja vacías LLM_BASE_URL, LLM_MODEL y LLM_API_KEY.",
+  LLM_MODEL: "nombre del modelo del endpoint. Si no usas LLM, deja vacías las tres variables LLM_*.",
+  LLM_API_KEY: "clave del endpoint. Si no usas LLM, deja vacías las tres variables LLM_*.",
+  SESSION_TTL_DAYS: "número entero de días mayor que cero, p. ej. 30.",
+  ADMIN_IDENTITIES: "lista separada por comas de provider:externalId, p. ej. google:123,github:456.",
+};
+
+function hintFor(variable: string): string {
+  return HINTS[variable] ?? "revisa el valor en .env.example.";
 }
 
 const positiveInt = z.coerce.number().int().positive();
@@ -30,7 +81,7 @@ const httpUrl = z
 
 const adminIdentity = z
   .string()
-  .regex(/^(google|github):[^:,\s]+$/, "formato esperado provider:externalId");
+  .regex(/^(google|github|dev):[^:,\s]+$/, "formato esperado provider:externalId");
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
@@ -40,18 +91,21 @@ const envSchema = z.object({
   MONGODB_URI: z.string().min(1),
   MONGODB_DB: z.string().min(1).default("frotzia"),
 
-  STORIES_DIR: absolutePath,
+  /** Obligatoria fuera de desarrollo; en desarrollo se usa fixtures/stories si se omite. */
+  STORIES_DIR: absolutePath.optional(),
   DFROTZ_PATH: absolutePath,
   /** Directorio con el cliente compilado (client/dist). Si se omite, el servidor no sirve el cliente. */
   CLIENT_DIST: absolutePath.optional(),
   /** Solo pruebas E2E: OAuth simulado. Rechazado con NODE_ENV=production. */
   E2E_FAKE_PROVIDERS: z.enum(["true", "false"]).default("false"),
+  /** Solo desarrollo: login sin proveedor externo. Rechazado con NODE_ENV=production. */
+  DEV_LOGIN: z.enum(["true", "false"]).default("false"),
   SAVE_TMP_DIR: absolutePath.default(join(tmpdir(), "frotzia-saves")),
 
-  OAUTH_GOOGLE_CLIENT_ID: z.string().min(1),
-  OAUTH_GOOGLE_CLIENT_SECRET: z.string().min(1),
-  OAUTH_GITHUB_CLIENT_ID: z.string().min(1),
-  OAUTH_GITHUB_CLIENT_SECRET: z.string().min(1),
+  OAUTH_GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  OAUTH_GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+  OAUTH_GITHUB_CLIENT_ID: z.string().min(1).optional(),
+  OAUTH_GITHUB_CLIENT_SECRET: z.string().min(1).optional(),
   SESSION_TTL_DAYS: positiveInt.default(30),
   ADMIN_IDENTITIES: z
     .string()
@@ -64,9 +118,9 @@ const envSchema = z.object({
     )
     .pipe(z.array(adminIdentity)),
 
-  LLM_BASE_URL: httpUrl,
-  LLM_MODEL: z.string().min(1),
-  LLM_API_KEY: z.string().min(1),
+  LLM_BASE_URL: httpUrl.optional(),
+  LLM_MODEL: z.string().min(1).optional(),
+  LLM_API_KEY: z.string().min(1).optional(),
   LLM_TIMEOUT_MS: positiveInt.default(15_000),
   LLM_REQUESTS_PER_MINUTE: positiveInt.default(20),
   LLM_DAILY_TOKEN_BUDGET: positiveInt.default(1_000_000),
@@ -84,9 +138,27 @@ const envSchema = z.object({
   MAX_PROCESSES_PER_USER: positiveInt.default(2),
 });
 
+export type LoginMethod = "google" | "github" | "dev";
+export type OAuthProvider = "google" | "github";
+
 export interface AdminIdentity {
-  readonly provider: "google" | "github";
+  /** "dev" solo es válido fuera de producción (login de desarrollo). */
+  readonly provider: "google" | "github" | "dev";
   readonly externalId: string;
+}
+
+export interface OAuthCredentials {
+  readonly clientId: string;
+  readonly clientSecret: string;
+}
+
+export interface LlmConfig {
+  readonly baseUrl: string;
+  readonly model: string;
+  readonly apiKey: string;
+  readonly timeoutMs: number;
+  readonly requestsPerMinute: number;
+  readonly dailyTokenBudget: number;
 }
 
 export interface AppConfig {
@@ -101,20 +173,18 @@ export interface AppConfig {
     readonly clientDist: string | undefined;
   };
   readonly e2eFakeProviders: boolean;
+  readonly devLogin: boolean;
+  /** Solo los proveedores con credenciales completas. Ausente = proveedor inactivo. */
   readonly oauth: {
-    readonly google: { readonly clientId: string; readonly clientSecret: string };
-    readonly github: { readonly clientId: string; readonly clientSecret: string };
+    readonly google?: OAuthCredentials;
+    readonly github?: OAuthCredentials;
   };
+  /** Métodos de inicio de sesión activos, en el orden en que los muestra la pantalla de login. */
+  readonly loginMethods: readonly LoginMethod[];
   readonly session: { readonly ttlDays: number };
   readonly admins: readonly AdminIdentity[];
-  readonly llm: {
-    readonly baseUrl: string;
-    readonly model: string;
-    readonly apiKey: string;
-    readonly timeoutMs: number;
-    readonly requestsPerMinute: number;
-    readonly dailyTokenBudget: number;
-  };
+  /** null: sin LLM configurado. La traducción y la estilización quedan desactivadas. */
+  readonly llm: LlmConfig | null;
   readonly thresholds: {
     readonly gameLangMinTextChars: number;
     readonly gameLangConfidence: number;
@@ -131,49 +201,173 @@ export interface AppConfig {
   };
 }
 
+/** Las variables vacías se tratan como no definidas (así `.env` con `VAR=` cuenta como ausente). */
+function withoutEmpty(env: NodeJS.ProcessEnv): Record<string, string | undefined> {
+  const out: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(env)) {
+    out[key] = value === undefined || value === "" ? undefined : value;
+  }
+  return out;
+}
+
+function zodIssueToConfigIssue(path: PropertyKey[], code: string, message: string): ConfigIssue {
+  const variable = String(path[0] ?? "(raíz)");
+  const problem = code === "invalid_type" ? "falta o está vacía" : message;
+  return { variable, problem, hint: hintFor(variable) };
+}
+
+/**
+ * Reglas que dependen de varias variables a la vez: pares OAuth, grupo LLM, métodos de login y
+ * restricciones de producción. Devuelve todas las incidencias, no solo la primera.
+ */
+function groupIssues(e: z.infer<typeof envSchema>): ConfigIssue[] {
+  const issues: ConfigIssue[] = [];
+
+  for (const provider of ["GOOGLE", "GITHUB"] as const) {
+    const id = e[`OAUTH_${provider}_CLIENT_ID`];
+    const secret = e[`OAUTH_${provider}_CLIENT_SECRET`];
+    if ((id === undefined) !== (secret === undefined)) {
+      const missing = id === undefined ? `OAUTH_${provider}_CLIENT_ID` : `OAUTH_${provider}_CLIENT_SECRET`;
+      const present = id === undefined ? `OAUTH_${provider}_CLIENT_SECRET` : `OAUTH_${provider}_CLIENT_ID`;
+      issues.push({
+        variable: missing,
+        problem: `falta, pero ${present} está definida; el par de ${provider === "GOOGLE" ? "Google" : "GitHub"} debe estar completo o vacío`,
+        hint: hintFor(missing),
+      });
+    }
+  }
+
+  const llmVars = ["LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY"] as const;
+  const llmSet = llmVars.filter((v) => e[v] !== undefined);
+  if (llmSet.length > 0) {
+    for (const v of llmVars) {
+      if (e[v] === undefined) {
+        issues.push({
+          variable: v,
+          problem: `falta; LLM_BASE_URL, LLM_MODEL y LLM_API_KEY deben estar completas o vacías a la vez`,
+          hint: hintFor(v),
+        });
+      }
+    }
+  }
+
+  const hasOAuth = e.OAUTH_GOOGLE_CLIENT_ID !== undefined || e.OAUTH_GITHUB_CLIENT_ID !== undefined;
+  if (!hasOAuth && e.DEV_LOGIN !== "true") {
+    issues.push({
+      variable: "DEV_LOGIN",
+      problem: "no hay ningún método de inicio de sesión activo",
+      hint: hintFor("DEV_LOGIN"),
+    });
+  }
+
+  if (e.NODE_ENV === "production") {
+    if (e.DEV_LOGIN === "true") {
+      issues.push({
+        variable: "DEV_LOGIN",
+        problem: "no permitido con NODE_ENV=production",
+        hint: "pon DEV_LOGIN=false o elimina la variable en producción.",
+      });
+    }
+    if (e.ADMIN_IDENTITIES.some((s) => s.startsWith("dev:"))) {
+      issues.push({
+        variable: "ADMIN_IDENTITIES",
+        problem: "dev:<nombre> no permitido con NODE_ENV=production",
+        hint: hintFor("ADMIN_IDENTITIES"),
+      });
+    }
+    if (e.E2E_FAKE_PROVIDERS === "true") {
+      issues.push({
+        variable: "E2E_FAKE_PROVIDERS",
+        problem: "no permitido con NODE_ENV=production",
+        hint: "elimina E2E_FAKE_PROVIDERS en producción; solo lo usan las pruebas E2E.",
+      });
+    }
+  }
+
+  if (e.STORIES_DIR === undefined && e.NODE_ENV !== "development") {
+    issues.push({
+      variable: "STORIES_DIR",
+      problem: `obligatoria con NODE_ENV=${e.NODE_ENV}`,
+      hint: hintFor("STORIES_DIR"),
+    });
+  }
+
+  return issues;
+}
+
+function loginMethodsFor(
+  oauth: AppConfig["oauth"],
+  devLogin: boolean,
+): readonly LoginMethod[] {
+  const methods: LoginMethod[] = [];
+  if (oauth.google) methods.push("google");
+  if (oauth.github) methods.push("github");
+  if (devLogin) methods.push("dev");
+  return methods;
+}
+
 /**
  * Carga y valida la configuración desde variables de entorno.
  * Lanza ConfigError con todas las incidencias si algo falta o es inválido.
+ * `storiesDirFallback` se usa en desarrollo cuando STORIES_DIR no se define.
  */
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const parsed = envSchema.safeParse(env);
+export function loadConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  storiesDirFallback: string = join(findRepoRoot(), "fixtures", "stories"),
+): AppConfig {
+  const raw = withoutEmpty(env);
+  const parsed = envSchema.safeParse(raw);
   if (!parsed.success) {
-    const issues = parsed.error.issues.map((i) => `${i.path.join(".") || "(raíz)"}: ${i.message}`);
-    throw new ConfigError(issues);
+    throw new ConfigError(
+      parsed.error.issues.map((i) => zodIssueToConfigIssue(i.path, i.code, i.message)),
+    );
   }
   const e = parsed.data;
-  if (e.E2E_FAKE_PROVIDERS === "true" && e.NODE_ENV === "production") {
-    throw new ConfigError(["E2E_FAKE_PROVIDERS: no permitido con NODE_ENV=production"]);
+  const issues = groupIssues(e);
+  if (issues.length > 0) throw new ConfigError(issues);
+
+  const oauth: { google?: OAuthCredentials; github?: OAuthCredentials } = {};
+  if (e.OAUTH_GOOGLE_CLIENT_ID && e.OAUTH_GOOGLE_CLIENT_SECRET) {
+    oauth.google = { clientId: e.OAUTH_GOOGLE_CLIENT_ID, clientSecret: e.OAUTH_GOOGLE_CLIENT_SECRET };
   }
+  if (e.OAUTH_GITHUB_CLIENT_ID && e.OAUTH_GITHUB_CLIENT_SECRET) {
+    oauth.github = { clientId: e.OAUTH_GITHUB_CLIENT_ID, clientSecret: e.OAUTH_GITHUB_CLIENT_SECRET };
+  }
+  const devLogin = e.DEV_LOGIN === "true";
+
+  const llm: LlmConfig | null =
+    e.LLM_BASE_URL && e.LLM_MODEL && e.LLM_API_KEY
+      ? {
+          baseUrl: e.LLM_BASE_URL.replace(/\/+$/, ""),
+          model: e.LLM_MODEL,
+          apiKey: e.LLM_API_KEY,
+          timeoutMs: e.LLM_TIMEOUT_MS,
+          requestsPerMinute: e.LLM_REQUESTS_PER_MINUTE,
+          dailyTokenBudget: e.LLM_DAILY_TOKEN_BUDGET,
+        }
+      : null;
+
   return {
     env: e.NODE_ENV,
     port: e.PORT,
     publicOrigin: e.PUBLIC_ORIGIN.replace(/\/+$/, ""),
     mongo: { uri: e.MONGODB_URI, dbName: e.MONGODB_DB },
     games: {
-      storiesDir: e.STORIES_DIR,
+      storiesDir: e.STORIES_DIR ?? storiesDirFallback,
       dfrotzPath: e.DFROTZ_PATH,
       saveTmpDir: e.SAVE_TMP_DIR,
       clientDist: e.CLIENT_DIST,
     },
     e2eFakeProviders: e.E2E_FAKE_PROVIDERS === "true",
-    oauth: {
-      google: { clientId: e.OAUTH_GOOGLE_CLIENT_ID, clientSecret: e.OAUTH_GOOGLE_CLIENT_SECRET },
-      github: { clientId: e.OAUTH_GITHUB_CLIENT_ID, clientSecret: e.OAUTH_GITHUB_CLIENT_SECRET },
-    },
+    devLogin,
+    oauth,
+    loginMethods: loginMethodsFor(oauth, devLogin),
     session: { ttlDays: e.SESSION_TTL_DAYS },
     admins: e.ADMIN_IDENTITIES.map((s) => {
-      const [provider, externalId] = s.split(":") as ["google" | "github", string];
+      const [provider, externalId] = s.split(":") as [AdminIdentity["provider"], string];
       return { provider, externalId };
     }),
-    llm: {
-      baseUrl: e.LLM_BASE_URL.replace(/\/+$/, ""),
-      model: e.LLM_MODEL,
-      apiKey: e.LLM_API_KEY,
-      timeoutMs: e.LLM_TIMEOUT_MS,
-      requestsPerMinute: e.LLM_REQUESTS_PER_MINUTE,
-      dailyTokenBudget: e.LLM_DAILY_TOKEN_BUDGET,
-    },
+    llm,
     thresholds: {
       gameLangMinTextChars: e.GAME_LANG_MIN_TEXT_CHARS,
       gameLangConfidence: e.GAME_LANG_CONFIDENCE,

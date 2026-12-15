@@ -102,6 +102,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const api = {
   me: () => request<Me>("GET", "/me"),
+  /** Métodos de inicio de sesión activos (pública). */
+  authProviders: () => request<{ methods: string[] }>("GET", "/auth/providers"),
+  /** Login de desarrollo: solo existe si el servidor tiene DEV_LOGIN=true. */
+  devLogin: (name: string) => request<void>("POST", "/auth/dev/login", { name }),
   setUiLanguage: (uiLanguage: string) =>
     request<{ uiLanguage: string }>("PATCH", "/me/language", { uiLanguage }),
   logout: () => request<void>("POST", "/auth/logout"),

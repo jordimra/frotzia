@@ -23,12 +23,14 @@ describe("docs/api.md (10.3)", () => {
   // Las dependencias no se usan al registrar: solo se comprueba la tabla de rutas.
   const stub = {} as never;
   const app = Fastify({ logger: false });
+  // devLogin activo para comprobar también la ruta condicional POST /auth/dev/login.
   registerAuthRoutes(app, {
     repos: stub,
     providers: stub,
     admins: [],
     ttlDays: 30,
     publicOrigin: "http://localhost:3000",
+    devLogin: true,
   });
   registerGameRoutes(app, {
     client: stub,
