@@ -75,12 +75,12 @@
 
 ## 11. Cliente web de chat (chat-interface)
 
-- [ ] 11.1 Crear la aplicación Vite + React con login, listado de partidas y creación desde el catálogo; verificar con tests de componentes el listado ordenado y la nueva conversación
-- [ ] 11.2 Implementar la vista de conversación con historial, marca de fallback, envío bloqueado durante operaciones y manejo de 409; verificar con tests de componentes
-- [ ] 11.3 Implementar la lectura de SSE con sustitución del texto provisional por el final; verificar con tests de componentes ambos escenarios de streaming
-- [ ] 11.4 Implementar la edición de mensajes con advertencia, la confirmación de `/reiniciar` y la selección de alternativas de desambiguación; verificar con tests de componentes
-- [ ] 11.5 Implementar los ajustes de `uiLanguage`, `playerLanguage` y estilización con diccionarios de interfaz para los idiomas soportados y renderizado como texto plano; verificar con tests el cambio de idioma y el escenario de `<script>`
-- [ ] 11.6 Implementar el borrado de conversaciones con confirmación y la visualización diferenciada de avisos, incluido el de salida RAW; verificar con tests de componentes los escenarios de borrado y avisos
+- [x] 11.1 Crear la aplicación Vite + React con login, listado de partidas y creación desde el catálogo; verificar con tests de componentes el listado ordenado y la nueva conversación
+- [x] 11.2 Implementar la vista de conversación con historial, marca de fallback, envío bloqueado durante operaciones y manejo de 409; verificar con tests de componentes
+- [x] 11.3 Implementar la lectura de SSE con sustitución del texto provisional por el final; verificar con tests de componentes ambos escenarios de streaming
+- [x] 11.4 Implementar la edición de mensajes con advertencia, la confirmación de `/reiniciar` y la selección de alternativas de desambiguación; verificar con tests de componentes
+- [x] 11.5 Implementar los ajustes de `uiLanguage`, `playerLanguage` y estilización con diccionarios de interfaz para los idiomas soportados y renderizado como texto plano; verificar con tests el cambio de idioma y el escenario de `<script>`
+- [x] 11.6 Implementar el borrado de conversaciones con confirmación y la visualización diferenciada de avisos, incluido el de salida RAW; verificar con tests de componentes los escenarios de borrado y avisos
 
 ## 12. Integración
 

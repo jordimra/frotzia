@@ -1,0 +1,281 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api, ApiError, streamTurn, type SessionDetail } from "../api.js";
+import { dictFor } from "../i18n.js";
+import { Conversation } from "./Conversation.js";
+
+vi.mock("../api.js", async () => {
+  const actual = await vi.importActual<typeof import("../api.js")>("../api.js");
+  return {
+    ...actual,
+    api: { getSession: vi.fn(), postTurn: vi.fn(), editTurn: vi.fn(), updateSettings: vi.fn() },
+    streamTurn: vi.fn(),
+  };
+});
+
+const dict = dictFor("en");
+
+function detailWith(turns: SessionDetail["turns"]): SessionDetail {
+  return {
+    id: "s1",
+    gameId: "advent",
+    playerLanguage: "auto",
+    stylingEnabled: false,
+    activeTurn: turns.length - 1,
+    turns,
+  };
+}
+
+const base: SessionDetail["turns"] = [
+  { number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null },
+  { number: 1, input: "north", rawOutput: "Forest", styledOutput: "Bosque", fallbackReason: null },
+  {
+    number: 2,
+    input: "look",
+    rawOutput: "<script>alert(1)</script>",
+    styledOutput: null,
+    fallbackReason: "validation_failed",
+  },
+];
+
+beforeEach(() => {
+  vi.mocked(api.getSession).mockResolvedValue(detailWith(base));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+async function open(): Promise<void> {
+  render(<Conversation dict={dict} sessionId="s1" onBack={vi.fn()} />);
+  await screen.findByRole("button", { name: "Back" });
+}
+
+function typeAndSend(text: string): void {
+  fireEvent.change(screen.getByRole("textbox", { name: dict.inputPlaceholder }), {
+    target: { value: text },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+}
+
+describe("Conversation: historial y render seguro (11.2, 11.5)", () => {
+  it("muestra la salida estilizada y el aviso RAW en el turno con fallback", async () => {
+    await open();
+    expect(screen.getByText("Bosque")).toBeTruthy();
+    expect(screen.getByText(dict.rawNotice)).toBeTruthy();
+  });
+
+  it("renderiza <script> como texto literal y no ejecuta nada", async () => {
+    await open();
+    expect(screen.getByText("<script>alert(1)</script>")).toBeTruthy();
+    expect(document.querySelector("script")).toBeNull();
+  });
+});
+
+describe("Conversation: envío (11.2)", () => {
+  it("bloquea la entrada mientras la operación está en curso", async () => {
+    vi.mocked(api.postTurn).mockReturnValue(new Promise(() => {}));
+    await open();
+    typeAndSend("take lamp");
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: dict.inputPlaceholder })).toHaveProperty(
+        "disabled",
+        true,
+      ),
+    );
+    expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true);
+  });
+
+  it("un 409 informa de la operación en curso y conserva el texto escrito", async () => {
+    vi.mocked(api.postTurn).mockRejectedValue(new ApiError(409, "busy"));
+    await open();
+    typeAndSend("take lamp");
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", dict.busy);
+    expect(
+      (screen.getByRole("textbox", { name: dict.inputPlaceholder }) as HTMLInputElement).value,
+    ).toBe("take lamp");
+  });
+
+  it("la desambiguación muestra alternativas y al elegir una la envía sin añadir turno", async () => {
+    vi.mocked(api.postTurn)
+      .mockResolvedValueOnce({ kind: "clarify", alternatives: ["take lamp", "take lantern"] })
+      .mockResolvedValueOnce({
+        kind: "turn",
+        ok: true,
+        turnNumber: 3,
+        rawOutput: "Taken.",
+        styledOutput: null,
+        fallbackReason: null,
+        notices: [],
+      });
+    await open();
+    typeAndSend("take l");
+    const group = await screen.findByRole("group", { name: dict.alternatives });
+    expect(vi.mocked(api.getSession)).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(group).getByRole("button", { name: "take lamp" }));
+    await waitFor(() => expect(api.postTurn).toHaveBeenLastCalledWith("s1", "take lamp", false));
+  });
+});
+
+describe("Conversation: streaming (11.3)", () => {
+  it("el texto provisional se sustituye por la salida validada final", async () => {
+    vi.mocked(streamTurn).mockImplementation(async (_id, _input, h) => {
+      h.onToken("Hel");
+      h.onToken("lo");
+      h.onFinal({
+        kind: "turn",
+        ok: true,
+        turnNumber: 3,
+        rawOutput: "Hello",
+        styledOutput: "Hola",
+        fallbackReason: null,
+        notices: [],
+      });
+    });
+    vi.mocked(api.getSession)
+      .mockResolvedValueOnce(detailWith(base))
+      .mockResolvedValue(
+        detailWith([
+          ...base,
+          {
+            number: 3,
+            input: "look",
+            rawOutput: "Hello",
+            styledOutput: "Hola",
+            fallbackReason: null,
+          },
+        ]),
+      );
+    await open();
+    fireEvent.click(screen.getByRole("checkbox", { name: dict.streaming }));
+    typeAndSend("look");
+    expect(await screen.findByText("Hola")).toBeTruthy();
+    expect(screen.queryByText("Hel")).toBeNull();
+    expect(document.querySelector(".provisional")).toBeNull();
+  });
+
+  it("con fallback el provisional se reemplaza por la salida cruda con aviso RAW", async () => {
+    vi.mocked(streamTurn).mockImplementation(async (_id, _input, h) => {
+      h.onToken("Hel");
+      h.onFinal({
+        kind: "turn",
+        ok: true,
+        turnNumber: 3,
+        rawOutput: "Hello",
+        styledOutput: null,
+        fallbackReason: "provider_unavailable",
+        notices: [],
+      });
+    });
+    vi.mocked(api.getSession)
+      .mockResolvedValueOnce(detailWith(base))
+      .mockResolvedValue(
+        detailWith([
+          ...base,
+          {
+            number: 3,
+            input: "look",
+            rawOutput: "Hello",
+            styledOutput: null,
+            fallbackReason: "provider_unavailable",
+          },
+        ]),
+      );
+    await open();
+    fireEvent.click(screen.getByRole("checkbox", { name: dict.streaming }));
+    typeAndSend("look");
+    await waitFor(() => expect(screen.getAllByText(dict.rawNotice).length).toBeGreaterThan(0));
+    expect(screen.getByText("Hello")).toBeTruthy();
+    expect(screen.queryByText("Hel")).toBeNull();
+  });
+});
+
+describe("Conversation: edición (11.4)", () => {
+  it("cancelar la advertencia no cambia la conversación", async () => {
+    await open();
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]!);
+    const form = screen.getByRole("form", { name: "Edit 2" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Edit" }), {
+      target: { value: "south" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Send" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(api.editTurn).not.toHaveBeenCalled();
+    expect(screen.getByText("look")).toBeTruthy();
+  });
+
+  it("confirmar envía la edición del turno", async () => {
+    vi.mocked(api.editTurn).mockResolvedValue({
+      turn: {
+        kind: "turn",
+        ok: true,
+        turnNumber: 2,
+        rawOutput: "",
+        styledOutput: null,
+        fallbackReason: null,
+        notices: [],
+      },
+    });
+    await open();
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]!);
+    const form = screen.getByRole("form", { name: "Edit 2" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Edit" }), {
+      target: { value: "south" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Send" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(api.editTurn).toHaveBeenCalledWith("s1", 2, "south"));
+  });
+});
+
+describe("Conversation: reinicio (11.4)", () => {
+  it("/reiniciar pide confirmación y no llama al servidor si se cancela", async () => {
+    await open();
+    typeAndSend("/reiniciar");
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(api.postTurn).not.toHaveBeenCalled();
+  });
+
+  it("/reiniciar confirmado envía la confirmación al servidor", async () => {
+    vi.mocked(api.postTurn).mockResolvedValue({ kind: "meta", command: "restart" });
+    await open();
+    typeAndSend("/reiniciar");
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Confirm" }),
+    );
+    await waitFor(() => expect(api.postTurn).toHaveBeenCalledWith("s1", "/reiniciar", true));
+  });
+});
+
+describe("Conversation: ajustes (11.5)", () => {
+  it("cambiar playerLanguage llama a PATCH de ajustes", async () => {
+    vi.mocked(api.updateSettings).mockResolvedValue({});
+    await open();
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "en" } });
+    await waitFor(() =>
+      expect(api.updateSettings).toHaveBeenCalledWith("s1", { playerLanguage: "en" }),
+    );
+  });
+});
+
+describe("Conversation: avisos (11.6)", () => {
+  it("un aviso de contratiempo se muestra diferenciado y refleja el turno indicado", async () => {
+    vi.mocked(api.postTurn).mockResolvedValue({
+      kind: "turn",
+      ok: true,
+      turnNumber: 3,
+      rawOutput: "Back.",
+      styledOutput: "Volviste.",
+      fallbackReason: null,
+      notices: [{ code: "resumed_from_turn", severity: "warning", activeTurn: 2 }],
+    });
+    await open();
+    typeAndSend("look");
+    const notice = await screen.findByText(/resumed_from_turn/);
+    expect(notice.className).toContain("notice-warning");
+    expect(notice.textContent).toContain("(2)");
+  });
+});
