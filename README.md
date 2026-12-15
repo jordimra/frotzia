@@ -23,13 +23,14 @@ poder reanudar, editar o deshacer.
 
 ## Requisitos
 
-- **Node.js** `>= 22` y npm (desarrollo local).
-- **Docker** y **Docker Compose** (MongoDB en replica set y despliegue).
-- **`dfrotz`** para Linux en el host. La imagen no lo compila: se monta desde el host.
-- Una o varias historias Z-machine en un directorio (`STORIES_DIR`). Para pruebas, `npm run fixtures`
-  descarga las de [fixtures/stories/](fixtures/stories/) con comprobación de hash.
-- Credenciales OAuth de Google y/o GitHub.
-- Endpoint y clave de una API compatible con OpenAI.
+- **Docker** y **Docker Compose** (MongoDB en replica set y servidor). La imagen compila `dfrotz`
+  (Frotz 2.54, objetivo `dumb`), así que con Docker no hace falta nada más.
+- Para el modo local sin Docker: **Node.js** `>= 22`, npm, una MongoDB en replica set y un `dfrotz`
+  ejecutable en el host (`DFROTZ_PATH`).
+- Historias Z-machine (`.z1` a `.z8`) en un directorio (`STORIES_DIR`). Para pruebas,
+  `npm run fixtures` descarga las de [fixtures/stories/](fixtures/stories/) con comprobación de hash.
+- Para iniciar sesión, **una** de estas opciones: un par OAuth completo (Google o GitHub) o
+  `DEV_LOGIN=true` (solo fuera de producción; ver más abajo). El LLM es opcional.
 
 ## Estructura
 
@@ -66,13 +67,43 @@ Variables principales (la lista completa está en `.env.example` y `server/src/c
 - **Límites de runtime**: `MAX_INPUT_CHARS`, `TURN_TIMEOUT_MS`, `MAX_PROCESSES_GLOBAL`,
   `MAX_PROCESSES_PER_USER`, entre otras.
 
-Obligatorias para arrancar el servidor (si están vacías, la app no inicia y lo indica en los logs):
-`OAUTH_GOOGLE_CLIENT_ID`, `OAUTH_GOOGLE_CLIENT_SECRET`, `OAUTH_GITHUB_CLIENT_ID`,
-`OAUTH_GITHUB_CLIENT_SECRET`, `LLM_BASE_URL` (debe empezar por `http://` o `https://`), `LLM_MODEL`
-y `LLM_API_KEY`. Si no tienes LLM, apunta `LLM_BASE_URL` a un endpoint que no responda: el juego
-funciona en crudo (`RAW`) con aviso.
+Obligatorio para arrancar el servidor (si falta, la app no inicia y el log indica la variable y cómo
+corregirla):
+
+- **Inicio de sesión**: un par completo `OAUTH_GOOGLE_CLIENT_ID/SECRET` o
+  `OAUTH_GITHUB_CLIENT_ID/SECRET`, o `DEV_LOGIN=true` fuera de producción. Un par a medias se rechaza.
+- **`PUBLIC_ORIGIN`**: la dirección exacta que escribes en el navegador (con protocolo y puerto).
+- **`STORIES_DIR`** fuera de desarrollo. En modo local sin definirla se usa `fixtures/stories`.
+- **`DFROTZ_PATH`** en modo local (en Docker lo fija la imagen).
+
+Opcional: la capa LLM. Si `LLM_BASE_URL`, `LLM_MODEL` y `LLM_API_KEY` están vacías, los comandos se
+envían tal cual y la salida llega en crudo (`RAW`) con un aviso. No hace falta ningún endpoint.
 
 El fichero `.env` nunca se sube al repositorio. Las credenciales deben vivir solo en el servidor.
+
+### Primer arranque (modo local con Docker)
+
+1. `cp .env.example .env`
+2. Deja `DEV_LOGIN=true` y `NODE_ENV=development`. No pongas `NODE_ENV=production` con login de desarrollo.
+3. `docker compose up -d --build`
+4. Abre `http://localhost:3000` y entra con cualquier nombre (`[a-z0-9_-]`, hasta 32 caracteres).
+   El primer usuario que inicia sesión queda como administrador.
+
+Para comprobar la configuración sin arrancar el servidor: `npm run check` (requiere `npm install` y
+una `DFROTZ_PATH` válida).
+
+### OAuth: crear las aplicaciones
+
+Usa `PUBLIC_ORIGIN` como base de las URLs de callback:
+
+- **GitHub** (Settings → Developer settings → OAuth Apps): callback
+  `${PUBLIC_ORIGIN}/auth/github/callback`.
+- **Google** (Google Cloud Console → Credenciales → ID de cliente OAuth, tipo "Aplicación web"):
+  redirect `${PUBLIC_ORIGIN}/auth/google/callback`. Google solo acepta `http://` en `localhost`; en
+  otra dirección necesitas HTTPS.
+
+Copia el Client ID y el secreto en `.env`. Mientras la app de Google esté en modo "Pruebas", solo
+entran los usuarios de prueba.
 
 ## Arranque con Docker
 
@@ -87,6 +118,16 @@ docker compose exec app dfrotz -v
 Abre `http://localhost:${HOST_PORT:-3000}`. En desarrollo (`NODE_ENV=development`) también existen
 rutas `/dev` sin autenticación; no se activan en producción.
 
+**Usar tu propio `dfrotz`:** crea `docker-compose.override.yml` junto al compose (Docker lo carga
+solo) con el montaje del binario del host:
+
+```yaml
+services:
+  app:
+    volumes:
+      - /ruta/a/tu/dfrotz:/usr/local/bin/dfrotz:ro
+```
+
 ### Producción
 
 ```bash
@@ -95,8 +136,8 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 - Usa el `.env` de producción. `NODE_ENV=production` se fuerza en el compose.
 - MongoDB no publica ningún puerto; solo es accesible desde la red interna de compose.
-- Los datos viven en el volumen `mongo-data`. Las historias y `dfrotz` se montan en solo lectura
-  desde `STORIES_DIR` y `DFROTZ_PATH`.
+- Los datos viven en el volumen `mongo-data`. Las historias se montan en solo lectura desde
+  `STORIES_DIR` (obligatoria). `dfrotz` va dentro de la imagen.
 - El primer usuario que inicie sesión en una instalación limpia queda como administrador.
 
 Comprobaciones tras el arranque:
@@ -111,14 +152,18 @@ curl -fsS http://localhost:${HOST_PORT:-3000}/health
 ```bash
 npm install
 npm run fixtures          # historias de prueba en fixtures/stories/
-npm run build             # servidor y cliente
+npm run check             # comprueba configuración, dfrotz, historias y MongoDB sin arrancar
+npm run dev               # compila, vigila servidor y cliente, y arranca en http://localhost:3000
 npm run lint
-npm run format:check      # hoy falla en openspec/ (9 ficheros sin formatear, deuda conocida)
+npm run format:check      # hoy falla en openspec/ (ficheros sin formatear, deuda conocida)
 ```
 
-El servidor necesita una MongoDB en replica set accesible en `MONGODB_URI`, y `dfrotz` en
-`DFROTZ_PATH`. Para compilar el cliente servido por el propio servidor, define `CLIENT_DIST` con la
-ruta absoluta de `client/dist`.
+`npm run dev` necesita en `.env` (o en `FROTZIA_ENV_FILE`) una `MONGODB_URI` con replica set, una
+`DFROTZ_PATH` válida y un método de inicio de sesión (`DEV_LOGIN=true` o un par OAuth). Los cambios
+en `server/src` reinician el servidor; los de `client/src` se recompilan y basta con recargar.
+Para HMR del cliente, con `npm run dev` ya en marcha, ejecuta en otra terminal
+`npm run dev --workspace client` con `PUBLIC_ORIGIN=http://localhost:5173` en `.env`; Vite reenvía
+la API al servidor del puerto 3000.
 
 ## Tests
 
