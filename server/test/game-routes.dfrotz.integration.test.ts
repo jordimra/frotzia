@@ -88,7 +88,7 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("partidas por HTTP con dfrotz (i
     app.inject({
       method,
       url,
-      headers: { cookie, origin: ORIGIN, "x-csrf-token": csrf, "content-type": "application/json" },
+      headers: { cookie, origin: ORIGIN, "x-csrf-token": csrf, ...(payload !== undefined ? { "content-type": "application/json" } : {}) },
       ...(payload !== undefined ? { payload: payload as Record<string, unknown> } : {}),
     });
 
