@@ -15,7 +15,7 @@
 
 ## 3. Persistencia base
 
-- [ ] 3.1 Implementar la conexión a MongoDB, la comprobación de replica set al arrancar y la creación idempotente de índices de D4; verificar con un test que arrancar dos veces no falla y que los índices únicos existen
+- [x] 3.1 Implementar la conexión a MongoDB, la comprobación de replica set al arrancar y la creación idempotente de índices de D4; verificar con un test que arrancar dos veces no falla y que los índices únicos existen
 - [ ] 3.2 Implementar repositorios de `users`, `games`, `playSessions`, `turns`, `saves`, `glossary`, `authSessions`, `oauthStates` y `llmUsage` con un helper de transacciones; verificar con tests de integración que un abort de transacción no deja escrituras parciales
 
 ## 4. Catálogo de juegos (game-catalog)

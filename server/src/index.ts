@@ -5,6 +5,8 @@ import { dfrotzArgs, type InterpreterLimits } from "./game/interpreter.js";
 import { ProcessPool } from "./game/process-pool.js";
 import type { DevCatalogEntry } from "./game/story-catalog.js";
 import { buildApp, type DevSession } from "./web/app.js";
+import { connectMongo } from "./store/mongo.js";
+import { ensureIndexes } from "./store/indexes.js";
 
 /** Catálogo de desarrollo (2.2). Se sustituirá por el catálogo persistente (4.2). */
 const DEV_CATALOG: readonly DevCatalogEntry[] = [{ gameId: "advent", relativePath: "Advent.z5" }];
@@ -13,6 +15,9 @@ const SWEEP_INTERVAL_MS = 60_000;
 async function main(): Promise<void> {
   loadDotEnvFile(join(process.cwd(), ".env"));
   const config = loadConfig();
+
+  const mongo = await connectMongo(config.mongo.uri, config.mongo.dbName);
+  await ensureIndexes(mongo.db);
 
   const loaded = await loadCatalog(
     config.games.storiesDir,
@@ -55,6 +60,7 @@ async function main(): Promise<void> {
     clearInterval(sweeper);
     await app.close();
     await pool.disposeAll();
+    await mongo.close();
     process.exit(0);
   };
   process.once("SIGTERM", () => void shutdown("SIGTERM"));
