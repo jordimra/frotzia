@@ -204,6 +204,20 @@ docker compose -p frotzia-e2e -f docker-compose.e2e.yml down -v
 
 Los puertos y la historia pueden cambiarse con `E2E_PORT`, `E2E_STORIES` y `E2E_DFROTZ`.
 
+#### Smoke de modo local (`@smoke`)
+
+Comprueba el modo local con la pila normal (`docker compose up`) y el `.env.example` sin modificar:
+login de desarrollo, catálogo, nueva partida y un turno con aviso RAW (sin LLM). `BASE_URL` debe
+coincidir con `PUBLIC_ORIGIN`, porque el servidor rechaza con 403 (`csrf`) las peticiones de login
+cuyo `Origin` no coincide. Con el `.env.example` (`PUBLIC_ORIGIN=http://localhost:3000`) hay que usar
+la red del host:
+
+```bash
+docker run --rm --network host -e BASE_URL=http://localhost:3000 \
+  -v "$PWD:/work" -w /work mcr.microsoft.com/playwright:v1.49.1-noble \
+  sh -c "npm ci --no-audit --no-fund && npx playwright test -c e2e/playwright.config.ts --grep @smoke"
+```
+
 ## Validación OpenSpec
 
 ```bash
