@@ -1,8 +1,8 @@
-# Pila E2E autocontenida: MongoDB en replica set, servidor con OAuth y LLM simulados, y dfrotz real.
-# No usa .env: todos los valores son de prueba. Ejecutar con:
+# Pila E2E autocontenida: MongoDB en replica set, servidor con OAuth y LLM simulados, y dfrotz de la
+# imagen (/usr/local/bin/dfrotz, fijado en el Dockerfile). No usa .env: todos los valores son de prueba.
+# Ejecutar con:
 #   docker compose -p frotzia-e2e -f docker-compose.e2e.yml up -d --build
-# Variables opcionales: E2E_STORIES (carpeta de historias del host), E2E_DFROTZ (ejecutable
-# dfrotz del host), E2E_PORT (puerto publicado del servidor).
+# Variables opcionales: E2E_STORIES (carpeta de historias del host), E2E_PORT (puerto publicado).
 services:
   mongodb:
     image: mongo:8.0
@@ -75,5 +75,4 @@ services:
     ports:
       - "${E2E_PORT:-3100}:3000"
     volumes:
-      - "${E2E_DFROTZ:-/usr/games/dfrotz}:/usr/local/bin/dfrotz:ro"
       - "${E2E_STORIES:-./fixtures/stories}:/srv/stories:ro"

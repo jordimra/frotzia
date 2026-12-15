@@ -202,7 +202,8 @@ docker run --rm --network frotzia-e2e_default -e BASE_URL=http://app:3000 \
 docker compose -p frotzia-e2e -f docker-compose.e2e.yml down -v
 ```
 
-Los puertos y la historia pueden cambiarse con `E2E_PORT`, `E2E_STORIES` y `E2E_DFROTZ`.
+Los puertos y la carpeta de historias pueden cambiarse con `E2E_PORT` y `E2E_STORIES`. El `dfrotz`
+que usa la pila es el de la imagen; no se monta ningún ejecutable del host.
 
 #### Smoke de modo local (`@smoke`)
 
