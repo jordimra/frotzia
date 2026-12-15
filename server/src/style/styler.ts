@@ -9,6 +9,8 @@ export type FallbackReason = "validation_failed" | "provider_unavailable" | "lim
 export interface StylerOptions {
   readonly provider: Pick<LlmProvider, "styleTurn">;
   readonly timeoutMs: number;
+  /** Deltas provisionales del proveedor (streaming). No son la salida final: esa se valida al terminar. */
+  readonly onToken?: (token: string) => void;
   /** Resultados ya validados, por (gameLanguage, uiLanguage, salida cruda). */
   readonly cache: LruCache<string, StyleResult>;
 }
@@ -41,11 +43,11 @@ export async function styleRawOutput(req: StylingRequest, opts: StylerOptions): 
   if (!result) {
     try {
       result = await withTimeout(
-        opts.provider.styleTurn(req.raw, {
-          uiLanguage: req.uiLanguage,
-          gameLanguage: req.gameLanguage,
-          glossary: req.glossary,
-        }),
+        opts.provider.styleTurn(
+          req.raw,
+          { uiLanguage: req.uiLanguage, gameLanguage: req.gameLanguage, glossary: req.glossary },
+          opts.onToken,
+        ),
         opts.timeoutMs,
       );
     } catch (err) {

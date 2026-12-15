@@ -81,6 +81,50 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
     };
   }
 
+  it("turno estilizado válido: salida validada y término del glosario aplicado (9.3)", async () => {
+    const sid = await createSession(true);
+    const started = await Interpreter.start(
+      { command: dfrotz as string, args: dfrotzSaveArgs(ADVENT, undefined, 1), cwd: saveDir },
+      LIMITS,
+    );
+    const live: LiveGame = { interpreter: started.interpreter, story, saveVerb: "save", saveDir };
+    const raw = started.intro.output;
+    expect(raw).toContain("building");
+    try {
+      await repos.glossary.insertIfAbsent({ playSessionId: sid, uiLanguage: "es", source: "building", target: "edificio", category: "object", forms: [] });
+      const styleTurn = vi.fn(async (r: string): Promise<StyleResult> => ({ text: r.replace("building", "edificio"), mappings: [] }));
+      const zero = await startGame({ client: conn.client, repos, styling: styling(styleTurn) }, sid, live, raw);
+      expect(zero).toMatchObject({ ok: true, fallbackReason: null, notices: [] });
+      const turn = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 0 });
+      expect(turn?.["styledOutput"]).toContain("edificio");
+      expect(turn?.["fallbackReason"]).toBeUndefined();
+    } finally {
+      await started.interpreter.kill();
+    }
+  });
+
+  it("validación fallida en el turno: RAW con motivo validation_failed y aviso (9.3)", async () => {
+    const sid = await createSession(true);
+    const started = await Interpreter.start(
+      { command: dfrotz as string, args: dfrotzSaveArgs(ADVENT, undefined, 1), cwd: saveDir },
+      LIMITS,
+    );
+    const live: LiveGame = { interpreter: started.interpreter, story, saveVerb: "save", saveDir };
+    try {
+      await repos.glossary.insertIfAbsent({ playSessionId: sid, uiLanguage: "es", source: "building", target: "edificio", category: "object", forms: [] });
+      // Omite la traducción del término del glosario presente en la salida cruda.
+      const styleTurn = async (r: string): Promise<StyleResult> => ({ text: r, mappings: [] });
+      const zero = await startGame({ client: conn.client, repos, styling: styling(styleTurn) }, sid, live, started.intro.output);
+      expect(zero).toMatchObject({ ok: true, fallbackReason: "validation_failed", notices: [{ code: "raw_output", severity: "warning" }] });
+      const turn = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 0 });
+      expect(turn?.["styledOutput"]).toBeUndefined();
+      expect(turn?.["fallbackReason"]).toBe("validation_failed");
+      expect(turn?.["rawOutput"]).toBe(started.intro.output);
+    } finally {
+      await started.interpreter.kill();
+    }
+  });
+
   it("con la estilización desactivada no se llama al proveedor (9.4)", async () => {
     const sid = await createSession(false);
     const styleTurn = vi.fn(async (): Promise<StyleResult> => ({ text: "x", mappings: [] }));

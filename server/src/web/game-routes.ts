@@ -60,6 +60,9 @@ const settingsBody = z.object({ playerLanguage: languageOrAuto.optional(), styli
 const turnBody = z.object({ input: z.string().min(1), stream: z.boolean().optional(), confirmed: z.boolean().optional() });
 const editBody = z.object({ input: z.string().min(1) });
 
+/** Juego del catálogo con su verbo de guardar vigente (configurable por administración). */
+type RouteGame = CatalogGame & { readonly saveVerb: string };
+
 const FATAL_CODES = new Set(["timeout", "exited", "closed"]);
 
 type Reply = { status: number; body: Record<string, unknown> };
@@ -68,15 +71,14 @@ type Use<R> = (slot: GameSlot, pending: Notice[]) => Promise<R>;
 export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): void {
   const auth = authenticate(deps.auth);
   const gameById = new Map(deps.catalog.map((g) => [g.gameId, g]));
+  /** Juego con los datos vigentes en BD (saveVerb, administrable). Undefined si no está en el catálogo. */
+  const routeGame = async (gameId: string): Promise<RouteGame | undefined> => {
+    const catalogGame = gameById.get(gameId);
+    if (!catalogGame) return undefined;
+    const doc = await deps.repos.games.findById(gameId);
+    return { ...catalogGame, saveVerb: doc?.saveVerb ?? SAVE_VERB };
+  };
   const saveDirOf = (sid: string) => join(deps.saveTmpDir, sid);
-  const restoreOpts = (game: CatalogGame, sid: string): RestoreOptions => ({
-    story: game.header,
-    storyPath: game.absolutePath,
-    dfrotzPath: deps.dfrotzPath,
-    saveDir: saveDirOf(sid),
-    saveVerb: SAVE_VERB,
-    limits: deps.limits,
-  });
 
   /** Partida del usuario autenticado o null (se responde 404 para ajenas e inexistentes). */
   async function ownedSession(req: FastifyRequest, reply: FastifyReply): Promise<PlaySessionDoc | null> {
@@ -104,18 +106,27 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
   }
 
   // Administración: fijar gameLanguage manual (source manual, confirmado; la detección no lo sobrescribe).
-  const gameAdminBody = z.object({ gameLanguage: z.string().regex(/^[a-z]{2}$/, "código ISO 639-1") });
+  const gameAdminBody = z
+    .object({
+      gameLanguage: z.string().regex(/^[a-z]{2}$/, "código ISO 639-1").optional(),
+      saveVerb: z.string().regex(/^[a-z]{2,20}$/, "verbo de guardar en minúsculas").optional(),
+    })
+    .refine((b) => b.gameLanguage !== undefined || b.saveVerb !== undefined, "nada que cambiar");
   app.patch<{ Params: { gameId: string } }>("/admin/games/:gameId/language", { preHandler: [auth, requireAdmin] }, async (req, reply) => {
     const body = gameAdminBody.safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: "invalid_request", message: "idioma no válido" });
     const doc = await deps.repos.games.findById(req.params.gameId);
     if (!doc) return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+    const gameLanguage = body.data.gameLanguage !== undefined
+      ? { code: body.data.gameLanguage, confidence: 1, source: "manual" as const }
+      : doc.gameLanguage;
     await deps.repos.games.upsert({
       ...doc,
-      gameLanguage: { code: body.data.gameLanguage, confidence: 1, source: "manual" },
-      status: "confirmed",
+      gameLanguage,
+      saveVerb: body.data.saveVerb ?? doc.saveVerb,
+      status: body.data.gameLanguage !== undefined ? "confirmed" : doc.status,
     });
-    return reply.send({ gameId: doc._id, gameLanguage: { code: body.data.gameLanguage, source: "manual" } });
+    return reply.send({ gameId: doc._id, gameLanguage, saveVerb: body.data.saveVerb ?? doc.saveVerb });
   });
 
   app.get("/games", { preHandler: auth }, async () => ({
@@ -125,7 +136,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
   app.post("/sessions", { preHandler: auth }, async (req, reply) => {
     const body = createBody.safeParse(req.body);
     if (!body.success) return reply.code(400).send({ error: "invalid_request", message: "petición no válida" });
-    const game = gameById.get(body.data.gameId);
+    const game = await routeGame(body.data.gameId);
     if (!game) return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
 
     const ctx = req.auth as AuthContext;
@@ -154,7 +165,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
             { command: deps.dfrotzPath, args: dfrotzSaveArgs(game.absolutePath), cwd: saveDir },
             deps.limits,
           );
-          const live: LiveGame = { interpreter: started.interpreter, story: game.header, saveVerb: SAVE_VERB, saveDir };
+          const live: LiveGame = { interpreter: started.interpreter, story: game.header, saveVerb: game.saveVerb, saveDir };
           const turn = await startGame(turnDepsOf(deps, ctx, gameLanguage), sid, live, started.intro.output);
           if (!turn.ok) {
             await started.interpreter.kill();
@@ -242,15 +253,30 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     if (!body.success || body.data.input.length > deps.maxInputChars) {
       return reply.code(400).send({ error: "invalid_input", message: "entrada no válida" });
     }
-    const game = gameById.get(session.gameId);
+    const game = await routeGame(session.gameId);
     if (!game) return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
 
     const gameLanguage = await gameLanguageOf(deps, game.gameId);
-    const result = await guarded(session, () =>
-      handleInput({ deps, session, game, ctx: req.auth as AuthContext, gameLanguage, input: body.data.input, confirmed: body.data.confirmed === true }),
-    );
-    if (body.data.stream === true && result.status === 200) return sendSse(reply, result.body);
-    return reply.code(result.status).send(result.body);
+    const request = { deps, session, game, ctx: req.auth as AuthContext, gameLanguage, input: body.data.input, confirmed: body.data.confirmed === true };
+    if (body.data.stream !== true) {
+      const result = await guarded(session, () => handleInput(request));
+      return reply.code(result.status).send(result.body);
+    }
+    // SSE (10.2): token mientras se estiliza; al terminar, turn + final (validado o RAW) o error.
+    const sse = startSse(reply);
+    try {
+      const result = await guarded(session, () => handleInput({ ...request, onToken: (text) => sse.send("token", { text }) }));
+      if (result.status === 200) {
+        sse.send("turn", result.body);
+        sse.send("final", result.body);
+      } else {
+        sse.send("error", result.body);
+      }
+    } catch {
+      sse.send("error", { error: "internal", message: "error interno" });
+    }
+    sse.end();
+    return reply;
   });
 
   app.post<{ Params: { id: string; n: string } }>("/sessions/:id/turns/:n/edit", { preHandler: auth }, async (req, reply) => {
@@ -261,11 +287,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     if (!Number.isInteger(n) || n < 1 || !body.success || body.data.input.length > deps.maxInputChars) {
       return reply.code(400).send({ error: "invalid_request", message: "edición no válida" });
     }
-    const game = gameById.get(session.gameId);
+    const game = await routeGame(session.gameId);
     if (!game) return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
     const result = await guarded(session, () =>
       withSlot(deps, session, game, async (slot, pending) => {
-        const edited = await editTurn({ client: deps.client, repos: deps.repos }, session._id, n, body.data.input, slot.live, restoreOpts(game, session._id));
+        const edited = await editTurn({ client: deps.client, repos: deps.repos }, session._id, n, body.data.input, slot.live, restoreOptsOf(deps, game, session._id));
         if (!edited.ok) {
           return { status: editStatus(edited.reason), body: { error: edited.reason, notices: [...pending, ...edited.notices] } };
         }
@@ -279,7 +305,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
 }
 
 /** Ejecuta `use` con el slot de la partida; si no hay proceso, lo reconstruye desde el último save. */
-function withSlot<R>(deps: GameRouteDeps, session: PlaySessionDoc, game: CatalogGame, use: Use<R>): Promise<R> {
+function withSlot<R>(deps: GameRouteDeps, session: PlaySessionDoc, game: RouteGame, use: Use<R>): Promise<R> {
   return deps.pool.run(
     session._id,
     session.userId,
@@ -295,12 +321,14 @@ function withSlot<R>(deps: GameRouteDeps, session: PlaySessionDoc, game: Catalog
 interface InputRequest {
   readonly deps: GameRouteDeps;
   readonly session: PlaySessionDoc;
-  readonly game: CatalogGame;
+  readonly game: RouteGame;
   readonly ctx: AuthContext;
   /** Idioma del juego si ya se conoce; null hace que la entrada se envíe sin traducir. */
   readonly gameLanguage: string | null;
   readonly input: string;
   readonly confirmed: boolean;
+  /** Deltas de estilización en streaming (solo con stream: true). */
+  readonly onToken?: (text: string) => void;
 }
 
 /** Entrada del usuario: meta-comando, traducción con cupo, desambiguación o turno. */
@@ -351,7 +379,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
   }
 
   return withSlot(deps, session, game, async (slot, pending) => {
-    const turn = await runTurn(turnDepsOf(deps, ctx, r.gameLanguage), session._id, translation.command, slot.live);
+    const turn = await runTurn(turnDepsOf(deps, ctx, r.gameLanguage, r.onToken), session._id, translation.command, slot.live);
     const notes = [
       ...pending,
       ...translation.notices.map((code) => notice(code, "info", session.activeTurn)),
@@ -367,19 +395,21 @@ async function gameLanguageOf(deps: GameRouteDeps, gameId: string): Promise<stri
   return doc?.gameLanguage.code ?? null;
 }
 
-function turnDepsOf(deps: GameRouteDeps, ctx: AuthContext, gameLanguage: string | null): TurnDeps {
+function turnDepsOf(deps: GameRouteDeps, ctx: AuthContext, gameLanguage: string | null, onToken?: (text: string) => void): TurnDeps {
   const base = deps.stylingFor?.(ctx.userId);
-  const styling = base && gameLanguage ? { ...base, uiLanguage: ctx.user.uiLanguage, gameLanguage } : undefined;
+  const styling = base && gameLanguage
+    ? { ...base, uiLanguage: ctx.user.uiLanguage, gameLanguage, ...(onToken ? { onToken } : {}) }
+    : undefined;
   return { client: deps.client, repos: deps.repos, ...(styling ? { styling } : {}) };
 }
 
-function restoreOptsOf(deps: GameRouteDeps, game: CatalogGame, sid: string): RestoreOptions {
+function restoreOptsOf(deps: GameRouteDeps, game: RouteGame, sid: string): RestoreOptions {
   return {
     story: game.header,
     storyPath: game.absolutePath,
     dfrotzPath: deps.dfrotzPath,
     saveDir: join(deps.saveTmpDir, sid),
-    saveVerb: SAVE_VERB,
+    saveVerb: game.saveVerb,
     limits: deps.limits,
   };
 }
@@ -435,12 +465,16 @@ function turnResult(turn: TurnOutcome) {
   };
 }
 
-/** SSE (10.2): `turn` con la salida entregada y `final` con el resultado. Sin eventos `token` aún. */
-function sendSse(reply: FastifyReply, body: Record<string, unknown>) {
+/** Abre una respuesta text/event-stream y devuelve el emisor de eventos. */
+function startSse(reply: FastifyReply) {
   reply.hijack();
   reply.raw.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
-  reply.raw.write(`event: turn\ndata: ${JSON.stringify(body)}\n\n`);
-  reply.raw.write(`event: final\ndata: ${JSON.stringify(body)}\n\n`);
-  reply.raw.end();
-  return reply;
+  return {
+    send(event: string, data: unknown) {
+      reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    },
+    end() {
+      reply.raw.end();
+    },
+  };
 }

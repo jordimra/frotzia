@@ -18,6 +18,8 @@ import { ProcessPool } from "../src/game/process-pool.js";
 import { registerGameRoutes, type GameSlot } from "../src/web/game-routes.js";
 import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
 import type { CatalogGame } from "../src/game/catalog.js";
+import { LruCache } from "../src/style/lru.js";
+import type { StyleResult } from "../src/llm/provider.js";
 
 const SETUP_TIMEOUT_MS = 180_000;
 const ORIGIN = "http://localhost:3000";
@@ -35,6 +37,7 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("partidas por HTTP con dfrotz (i
   let cookie: string;
   let csrf: string;
   let userId: string;
+  let styleFails = false;
 
   beforeAll(async () => {
     repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
@@ -73,6 +76,17 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("partidas por HTTP con dfrotz (i
       maxInputChars: 300,
       confidenceThreshold: 0.7,
       translatorFor: () => ({ translate: async () => { throw new Error("no usado"); } }),
+      stylingFor: () => ({
+        provider: {
+          styleTurn: async (raw: string, _ctx, onToken) => {
+            if (styleFails) throw new Error("HTTP 503");
+            onToken?.("…");
+            return { text: raw, mappings: [] };
+          },
+        },
+        timeoutMs: 5000,
+        cache: new LruCache<string, StyleResult>(10),
+      }),
       auth: { repos, providers: {} as never, admins: [], ttlDays: 30, publicOrigin: ORIGIN },
     });
   }, SETUP_TIMEOUT_MS);
@@ -118,6 +132,24 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("partidas por HTTP con dfrotz (i
     expect(res.headers["content-type"]).toContain("text/event-stream");
     expect(res.body).toContain("event: turn");
     expect(res.body).toContain("event: final");
+  });
+
+  it("SSE con estilización válida: token, turn y final con la salida validada", async () => {
+    styleFails = false;
+    const res = await call("POST", `/sessions/${sid}/turns`, { input: "look", stream: true });
+    expect(res.headers["content-type"]).toContain("text/event-stream");
+    expect(res.body).toContain("event: token");
+    expect(res.body).toContain("event: final");
+    expect(res.body).not.toContain("event: error");
+    expect(res.body).toContain("\"styledOutput\"");
+  });
+
+  it("SSE con proveedor caído: final en RAW con motivo provider_unavailable y aviso", async () => {
+    styleFails = true;
+    const res = await call("POST", `/sessions/${sid}/turns`, { input: "look", stream: true });
+    styleFails = false;
+    expect(res.body).toContain("provider_unavailable");
+    expect(res.body).toContain("raw_output");
   });
 
   it("/deshacer vuelve al turno anterior con su save", async () => {

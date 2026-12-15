@@ -66,7 +66,8 @@ export function createOpenAiCompatibleProvider(opts: OpenAiCompatibleOptions): L
   const fetchImpl = opts.fetchImpl ?? fetch;
   const url = `${opts.baseUrl.replace(/\/+$/, "")}/chat/completions`;
 
-  async function call(name: string, schema: object, system: string, user: string): Promise<unknown> {
+  async function call(name: string, schema: object, system: string, user: string, onDelta?: (text: string) => void): Promise<unknown> {
+    const streaming = onDelta !== undefined;
     let res: Response;
     try {
       res = await fetchImpl(url, {
@@ -83,6 +84,7 @@ export function createOpenAiCompatibleProvider(opts: OpenAiCompatibleOptions): L
           ],
           response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
           temperature: 0,
+          ...(streaming ? { stream: true, stream_options: { include_usage: true } } : {}),
         }),
         signal: AbortSignal.timeout(opts.timeoutMs),
       });
@@ -94,6 +96,17 @@ export function createOpenAiCompatibleProvider(opts: OpenAiCompatibleOptions): L
     }
     if (!res.ok) {
       throw new ProviderError("http_error", `el proveedor respondió HTTP ${res.status}`);
+    }
+    if (streaming) {
+      const streamed = await readDeltas(res, onDelta).catch(() => {
+        throw new ProviderError("invalid_response", "flujo del proveedor interrumpido");
+      });
+      if (opts.onUsage) opts.onUsage(streamed.totalTokens);
+      try {
+        return JSON.parse(streamed.content) as unknown;
+      } catch {
+        throw new ProviderError("invalid_response", "el contenido estructurado no es JSON");
+      }
     }
     let body: unknown;
     try {
@@ -128,15 +141,15 @@ export function createOpenAiCompatibleProvider(opts: OpenAiCompatibleOptions): L
       return parsed.data;
     },
 
-    async styleTurn(raw, ctx): Promise<StyleResult> {
-      // El streaming (onToken) se implementa en la tarea de API SSE; aquí la respuesta es completa.
+    async styleTurn(raw, ctx, onToken): Promise<StyleResult> {
       const system =
         `Reescribe la salida del juego en el idioma ${ctx.uiLanguage} con estilo cosmético. ` +
         `Prohibido añadir o quitar hechos, objetos, personajes, lugares, estados, números o direcciones. ` +
         `Devuelve también mappings con los términos del glosario usados.`;
       const glossary = ctx.glossary.map((g) => `${g.source} -> ${g.target}`).join("\n");
       const user = `Salida cruda:\n${raw}\nGlosario:\n${glossary}`;
-      const body = await call("styled_turn", STYLE_SCHEMA, system, user);
+      const body = await call("styled_turn", STYLE_SCHEMA, system, user, onToken);
+
       const parsed = StyleResultSchema.safeParse(body);
       if (!parsed.success) throw new ProviderError("invalid_response", "estilización fuera de esquema");
       return parsed.data;
@@ -155,4 +168,38 @@ function extractContent(body: unknown): string | null {
 function extractTotalTokens(body: unknown): number {
   const usage = (body as { usage?: { total_tokens?: unknown } }).usage;
   return typeof usage?.total_tokens === "number" ? usage.total_tokens : 0;
+}
+
+/**
+ * Lee un flujo SSE de chat/completions: emite cada delta de contenido y acumula el texto y el
+ * total de tokens (chunk final con usage, si el proveedor lo envía).
+ */
+async function readDeltas(res: Response, onDelta: (text: string) => void): Promise<{ content: string; totalTokens: number }> {
+  if (!res.body) throw new Error("respuesta sin cuerpo");
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let content = "";
+  let totalTokens = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let idx: number;
+    while ((idx = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, idx).trim();
+      buffer = buffer.slice(idx + 1);
+      if (!line.startsWith("data:")) continue;
+      const payload = line.slice(5).trim();
+      if (payload === "[DONE]") return { content, totalTokens };
+      const chunk = JSON.parse(payload) as { choices?: Array<{ delta?: { content?: unknown } }>; usage?: { total_tokens?: unknown } };
+      const delta = chunk.choices?.[0]?.delta?.content;
+      if (typeof delta === "string" && delta.length > 0) {
+        content += delta;
+        onDelta(delta);
+      }
+      if (typeof chunk.usage?.total_tokens === "number") totalTokens = chunk.usage.total_tokens;
+    }
+  }
+  return { content, totalTokens };
 }

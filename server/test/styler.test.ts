@@ -11,10 +11,11 @@ const GOOD: StyleResult = {
   mappings: [],
 };
 
-function opts(over: Partial<StylerOptions> & { styleTurn?: () => Promise<StyleResult> } = {}): StylerOptions {
+function opts(over: Partial<StylerOptions> & { styleTurn?: (raw: string, ctx: unknown, onToken?: (t: string) => void) => Promise<StyleResult> } = {}): StylerOptions {
   const { styleTurn, ...rest } = over;
   return {
     provider: { styleTurn: styleTurn ?? (async () => GOOD) },
+    ...(over.onToken ? { onToken: over.onToken } : {}),
     timeoutMs: 1000,
     cache: new LruCache<string, StyleResult>(10),
     ...rest,
@@ -104,6 +105,25 @@ describe("styleRawOutput (9.3)", () => {
       }),
     );
     expect(out.admitted.map((m) => m.source)).toEqual(["door"]);
+  });
+});
+
+describe("streaming de estilización", () => {
+  it("pasa onToken al proveedor y los deltas llegan antes que la validación", async () => {
+    const tokens: string[] = [];
+    const out = await styleRawOutput(
+      req(),
+      opts({
+        styleTurn: async (_raw, _ctx, onToken) => {
+          onToken?.("Estás ");
+          onToken?.("en una habitación oscura.");
+          return GOOD;
+        },
+        onToken: (t) => tokens.push(t),
+      }),
+    );
+    expect(tokens).toEqual(["Estás ", "en una habitación oscura."]);
+    expect(out.styled).toBe(GOOD.text);
   });
 });
 
