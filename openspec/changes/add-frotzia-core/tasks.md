@@ -65,7 +65,7 @@
 - [x] 9.1 Implementar el validador de hechos puro con normalización, glosario, números y direcciones por idioma; verificar con tests unitarios todos los escenarios del validador, incluido el determinismo
 - [x] 9.2 Implementar el glosario por partida y `uiLanguage` con alta controlada y sin sobrescritura; verificar con tests término nuevo, inventado y existente
 - [ ] 9.3 Integrar `styleTurn`, validación, fallback con motivo, actualización del turno y caché LRU en el orquestador; verificar con tests de integración el turno estilizado, la validación fallida, el proveedor no disponible y el acierto de caché
-- [ ] 9.4 Implementar la desactivación de la estilización por partida y verificar que no se llama al proveedor
+- [x] 9.4 Implementar la desactivación de la estilización por partida y verificar que no se llama al proveedor
 
 ## 10. API HTTP y streaming (chat-interface)
 
