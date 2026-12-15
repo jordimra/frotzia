@@ -71,11 +71,11 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
     return id;
   }
 
-  function styling(styleTurn: () => Promise<StyleResult>): TurnStyling {
+  function styling(styleTurn: () => Promise<StyleResult>, cache = new LruCache<string, StyleResult>(10)): TurnStyling {
     return {
       provider: { styleTurn },
       timeoutMs: 2000,
-      cache: new LruCache<string, StyleResult>(10),
+      cache,
       uiLanguage: "es",
       gameLanguage: "en",
     };
@@ -103,6 +103,27 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
     } finally {
       await started.interpreter.kill();
     }
+  });
+
+  it("acierto de caché en el orquestador: el segundo turno con la misma salida no llama al proveedor (9.3)", async () => {
+    const cache = new LruCache<string, StyleResult>(10);
+    const styleTurn = vi.fn(async (r: string): Promise<StyleResult> => ({ text: toSpanishStyled(r), mappings: [] }));
+    const sids = [await createSession(true), await createSession(true)];
+    for (const sid of sids) {
+      const started = await Interpreter.start(
+        { command: dfrotz as string, args: dfrotzSaveArgs(ADVENT, undefined, 1), cwd: saveDir },
+        LIMITS,
+      );
+      const live: LiveGame = { interpreter: started.interpreter, story, saveVerb: "save", saveDir };
+      try {
+        await repos.glossary.insertIfAbsent({ playSessionId: sid, uiLanguage: "es", source: "building", target: "edificio", category: "object", forms: [] });
+        const zero = await startGame({ client: conn.client, repos, styling: styling(styleTurn, cache) }, sid, live, started.intro.output);
+        expect(zero.fallbackReason).toBeNull();
+      } finally {
+        await started.interpreter.kill();
+      }
+    }
+    expect(styleTurn).toHaveBeenCalledTimes(1);
   });
 
   it("validación fallida en el turno: RAW con motivo validation_failed y aviso (9.3)", async () => {

@@ -311,6 +311,29 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect(doc?.status).toBe("confirmed");
   });
 
+  it("fijar saveVerb: admin lo cambia, valida el formato y no toca gameLanguage", async () => {
+    const app = buildApp();
+    const a = await userWithSession("sv");
+    await conn.db.collection("users").updateOne({ _id: a.id } as never, { $set: { isAdmin: true } });
+    await repos.games.upsert({
+      _id: "advent",
+      storyPath: "x",
+      title: "Advent",
+      header: { version: 5, release: 1, serial: "1", checksum: 1 },
+      gameLanguage: { code: "en", confidence: 1, source: "manual" },
+      status: "confirmed",
+      saveVerb: "save",
+    });
+    const headers = { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf, "content-type": "application/json" };
+    const bad = await app.inject({ method: "PATCH", url: "/admin/games/advent/language", headers, payload: { saveVerb: "SAVE!" } });
+    expect(bad.statusCode).toBe(400);
+    const ok = await app.inject({ method: "PATCH", url: "/admin/games/advent/language", headers, payload: { saveVerb: "guardar" } });
+    expect(ok.statusCode).toBe(200);
+    const doc = await repos.games.findById("advent");
+    expect(doc?.saveVerb).toBe("guardar");
+    expect(doc?.gameLanguage).toEqual({ code: "en", confidence: 1, source: "manual" });
+  });
+
   it("POST sin token CSRF responde 403 y no borra nada", async () => {
     const app = buildApp();
     const a = await userWithSession("a");
