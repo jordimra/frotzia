@@ -49,11 +49,8 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("save/restore por turno (real)",
     });
     await started.interpreter.kill();
 
-    expect(
-      saved.ok
-        ? "ok"
-        : `${saved.reason}: ${JSON.stringify(saved.output)} dir=${(await readdir(saveDir)).join("|")} wanted=${name}`,
-    ).toBe("ok");
+    console.log("DBG", JSON.stringify({ wanted: name, dir: await readdir(saveDir), saved: saved.ok ? "ok" : saved.reason, out: saved.ok ? null : saved.output }));
+    expect(saved.ok ? "ok" : saved.reason).toBe("ok");
     if (!saved.ok) return;
     // El temporal se borra siempre: el directorio queda vacío tras el save.
     expect(await readdir(saveDir)).toEqual([]);
