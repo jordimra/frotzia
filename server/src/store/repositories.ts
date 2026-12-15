@@ -184,6 +184,13 @@ export function createRepositories(db: Db) {
     },
 
     playSessions: {
+      /** Partidas de un usuario, la más reciente primero (listado de la conversación). */
+      async listByUser(userId: string, session?: ClientSession) {
+        return playSessions.find({ userId }, sess(session)).sort({ lastActivityAt: -1 }).toArray();
+      },
+      async setPlayerLanguage(id: string, playerLanguage: string, session?: ClientSession) {
+        await playSessions.updateOne({ _id: id }, { $set: { playerLanguage } }, sess(session));
+      },
       /** Activa o desactiva la estilización de la partida (9.4). */
       async setStyling(id: string, stylingEnabled: boolean, session?: ClientSession) {
         await playSessions.updateOne({ _id: id }, { $set: { stylingEnabled } }, sess(session));

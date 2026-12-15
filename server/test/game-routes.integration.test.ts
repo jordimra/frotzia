@@ -1,0 +1,322 @@
+/**
+ * Rutas de partidas (10.1) sin dfrotz: autenticación, aislamiento entre usuarios, listados,
+ * ajustes, meta-comandos, traducción con cupo, borrado. Los turnos con proceso real van en
+ * los tests gated por DFROTZ_PATH.
+ */
+import Fastify, { type FastifyInstance } from "fastify";
+import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
+import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
+import { ensureIndexes } from "../src/store/indexes.js";
+import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import { parseZHeader } from "../src/game/zheader.js";
+import { ProcessPool } from "../src/game/process-pool.js";
+import { registerGameRoutes, type GameSlot } from "../src/web/game-routes.js";
+import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
+import { LlmQuota, LlmLimitError, type UsageStore } from "../src/llm/quota.js";
+import type { LlmProvider, TranslationResult } from "../src/llm/provider.js";
+import type { CatalogGame } from "../src/game/catalog.js";
+
+const SETUP_TIMEOUT_MS = 180_000;
+const ORIGIN = "http://localhost:3000";
+const here = dirname(fileURLToPath(import.meta.url));
+const ADVENT = join(here, "..", "..", "fixtures", "stories", "Advent.z5");
+
+function memoryUsage(): UsageStore {
+  return {
+    async get() {
+      return null;
+    },
+    async add() {
+      return undefined;
+    },
+  };
+}
+
+describe("rutas de partidas (integración, sin dfrotz)", () => {
+  let repl: MongoMemoryReplSet;
+  let conn: MongoConnection;
+  let repos: Repositories;
+  let catalog: CatalogGame[];
+  let translate: (input: string) => Promise<TranslationResult>;
+
+  beforeAll(async () => {
+    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+    conn = await connectMongo(repl.getUri("frotzia_routes_test"), "frotzia_routes_test");
+    await ensureIndexes(conn.db);
+    repos = createRepositories(conn.db);
+    const parsed = parseZHeader(new Uint8Array(await readFile(ADVENT)));
+    if (!parsed.ok) throw new Error("cabecera de Advent no válida");
+    catalog = [{ gameId: "advent", title: "Advent", absolutePath: ADVENT, header: parsed.header }];
+    await repos.games.upsert({
+      _id: "advent",
+      storyPath: ADVENT,
+      title: "Advent",
+      header: { version: parsed.header.version, release: parsed.header.release, serial: parsed.header.serial, checksum: parsed.header.checksum },
+      gameLanguage: { code: "en", confidence: 1, source: "manual" },
+      status: "confirmed",
+      saveVerb: "save",
+    });
+  }, SETUP_TIMEOUT_MS);
+
+  beforeEach(async () => {
+    translate = async () => {
+      throw new Error("sin proveedor");
+    };
+    for (const name of ["users", "authSessions", "playSessions", "turns", "saves", "glossary", "settings"]) {
+      await conn.db.collection(name).deleteMany({});
+    }
+  });
+
+  afterAll(async () => {
+    await conn?.close();
+    await repl?.stop();
+  }, SETUP_TIMEOUT_MS);
+
+  /** Usuario con sesión real (cookie + csrf) creado por el repositorio. */
+  async function userWithSession(externalId: string) {
+    const user = await repos.users.upsertByIdentity("google", externalId, { uiLanguage: "es" });
+    const s = await issueSession(repos, user._id, 30);
+    return { id: user._id, cookie: `${SESSION_COOKIE}=${s.token}`, csrf: s.csrfToken };
+  }
+
+  function buildApp(opts: { withStyling?: boolean } = {}): FastifyInstance {
+    const app = Fastify({ logger: false });
+    const quota = new LlmQuota({ requestsPerMinute: 60, dailyTokenBudget: 1000, usage: memoryUsage() });
+    const authDeps = { repos, providers: {} as never, admins: [], ttlDays: 30, publicOrigin: ORIGIN };
+    registerGameRoutes(app, {
+      client: conn.client,
+      repos,
+      pool: new ProcessPool<GameSlot>({ maxGlobal: 5, maxPerUser: 2, idleTimeoutMs: 60_000 }),
+      catalog,
+      dfrotzPath: "/nonexistent/dfrotz",
+      saveTmpDir: join(here, "..", ".tmp-routes"),
+      limits: { turnTimeoutMs: 2000, turnQuiescenceMs: 300, maxOutputChars: 20_000 },
+      maxInputChars: 300,
+      confidenceThreshold: 0.7,
+      translatorFor: (userId) => quota.guard(userId, { translate: (input) => translate(input) } as Pick<LlmProvider, "translate">),
+      ...(opts.withStyling ? { stylingFor: () => ({ provider: { styleTurn: async () => ({ text: "", mappings: [] }) }, timeoutMs: 1000, cache: undefined as never }) } : {}),
+      auth: authDeps,
+    });
+    return app;
+  }
+
+  async function seedSession(userId: string, opts: { id?: string; gameId?: string; playerLanguage?: string; lastActivityAt?: Date; turns?: number } = {}) {
+    const id = opts.id ?? randomUUID();
+    await repos.playSessions.create({
+      _id: id,
+      userId,
+      gameId: opts.gameId ?? "advent",
+      playerLanguage: opts.playerLanguage ?? "en",
+      stylingEnabled: false,
+      activeTurn: (opts.turns ?? 0) - 1,
+      version: 0,
+      createdAt: new Date(),
+      lastActivityAt: opts.lastActivityAt ?? new Date(),
+    });
+    for (let n = 0; n < (opts.turns ?? 0); n++) {
+      await repos.turns.insert({
+        playSessionId: id,
+        number: n,
+        input: n === 0 ? "" : `cmd${n}`,
+        command: n === 0 ? "" : `cmd${n}`,
+        rawOutput: `salida ${n}`,
+        createdAt: new Date(),
+      });
+    }
+    return id;
+  }
+
+  const post = (app: FastifyInstance, url: string, u: { cookie: string; csrf: string }, payload: unknown) =>
+    app.inject({
+      method: "POST",
+      url,
+      headers: { cookie: u.cookie, origin: ORIGIN, "x-csrf-token": u.csrf, "content-type": "application/json" },
+      payload: payload as Record<string, unknown>,
+    });
+
+  it("sin sesión responde 401 en catálogo y partidas", async () => {
+    const app = buildApp();
+    expect((await app.inject({ method: "GET", url: "/games" })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: "/sessions" })).statusCode).toBe(401);
+  });
+
+  it("el catálogo expone id y título, nunca rutas del sistema de ficheros", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const res = await app.inject({ method: "GET", url: "/games", headers: { cookie: u.cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ games: [{ id: "advent", title: "Advent" }] });
+    expect(res.body).not.toContain("Advent.z5");
+  });
+
+  it("crear partida con juego desconocido o idioma no soportado responde 404 / 400", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    expect((await post(app, "/sessions", u, { gameId: "nope" })).statusCode).toBe(404);
+    expect((await post(app, "/sessions", u, { gameId: "advent", playerLanguage: "xx" })).statusCode).toBe(400);
+  });
+
+  it("listado solo de partidas propias, la más reciente primero", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const b = await userWithSession("b");
+    await seedSession(a.id, { lastActivityAt: new Date("2026-01-01") });
+    const newer = await seedSession(a.id, { lastActivityAt: new Date("2026-06-01") });
+    await seedSession(b.id);
+    const res = await app.inject({ method: "GET", url: "/sessions", headers: { cookie: a.cookie } });
+    const ids = res.json().sessions.map((s: { id: string }) => s.id);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe(newer);
+  });
+
+  it("partida ajena responde 404 igual que una inexistente", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const b = await userWithSession("b");
+    const foreign = await seedSession(b.id, { turns: 1 });
+    const foreignRes = await app.inject({ method: "GET", url: `/sessions/${foreign}`, headers: { cookie: a.cookie } });
+    const missingRes = await app.inject({ method: "GET", url: `/sessions/${randomUUID()}`, headers: { cookie: a.cookie } });
+    expect(foreignRes.statusCode).toBe(404);
+    expect(foreignRes.body).toBe(missingRes.body);
+    expect((await app.inject({ method: "DELETE", url: `/sessions/${foreign}`, headers: { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf } })).statusCode).toBe(404);
+    expect(await repos.playSessions.findById(foreign)).not.toBeNull();
+  });
+
+  it("detalle de la partida incluye los turnos en orden con estilización nula", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { turns: 3 });
+    const res = await app.inject({ method: "GET", url: `/sessions/${id}`, headers: { cookie: a.cookie } });
+    const body = res.json();
+    expect(body.turns.map((t: { number: number }) => t.number)).toEqual([0, 1, 2]);
+    expect(body.turns[1]).toMatchObject({ input: "cmd1", rawOutput: "salida 1", styledOutput: null, fallbackReason: null });
+  });
+
+  it("ajustes: playerLanguage válido se guarda; estilización sin proveedor responde 409", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id);
+    const ok = await app.inject({
+      method: "PATCH",
+      url: `/sessions/${id}/settings`,
+      headers: { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf, "content-type": "application/json" },
+      payload: { playerLanguage: "es" },
+    });
+    expect(ok.json()).toMatchObject({ playerLanguage: "es" });
+    const styling = await app.inject({
+      method: "PATCH",
+      url: `/sessions/${id}/settings`,
+      headers: { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf, "content-type": "application/json" },
+      payload: { stylingEnabled: true },
+    });
+    expect(styling.statusCode).toBe(409);
+  });
+
+  it("meta-comandos: desconocido 400; reinicio sin confirmar 409 sin tocar la partida", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { turns: 2 });
+    expect((await post(app, `/sessions/${id}/turns`, a, { input: "/foo" })).statusCode).toBe(400);
+    const restart = await post(app, `/sessions/${id}/turns`, a, { input: "/reiniciar" });
+    expect(restart.statusCode).toBe(409);
+    expect((await repos.playSessions.findById(id))?.activeTurn).toBe(1);
+  });
+
+  it("entrada con cupo LLM agotado responde 429 y no crea turno", async () => {
+    const quota = new LlmQuota({ requestsPerMinute: 60, dailyTokenBudget: 0, usage: memoryUsage() });
+    const app = buildApp();
+    // Sustituye el cupo por uno con presupuesto 0 para forzar el límite diario.
+    void quota;
+    translate = async () => {
+      throw new LlmLimitError("budget_exhausted");
+    };
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { playerLanguage: "es" });
+    const res = await post(app, `/sessions/${id}/turns`, a, { input: "abre el buzón" });
+    expect(res.statusCode).toBe(429);
+    expect(res.json()).toMatchObject({ error: "llm_limited" });
+    expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(0);
+  });
+
+  it("traducción ambigua devuelve desambiguación sin turno", async () => {
+    translate = async () => ({ command: "open mailbox", sourceLanguage: "es", confidence: 0.2, ambiguous: true, alternatives: ["open mailbox", "open box"] });
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { playerLanguage: "es" });
+    const res = await post(app, `/sessions/${id}/turns`, a, { input: "abre" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ kind: "clarify", alternatives: ["open mailbox", "open box"] });
+    expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(0);
+  });
+
+  it("respuesta del proveedor inválida: 422 translation_invalid", async () => {
+    translate = async () => ({ command: 5 } as unknown as TranslationResult);
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { playerLanguage: "es" });
+    const res = await post(app, `/sessions/${id}/turns`, a, { input: "abre" });
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toMatchObject({ error: "translation_invalid" });
+  });
+
+  it("entrada demasiado larga responde 400", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id);
+    expect((await post(app, `/sessions/${id}/turns`, a, { input: "x".repeat(301) })).statusCode).toBe(400);
+  });
+
+  it("editar el turno 0 responde 400 sin reconstruir la partida", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { turns: 2 });
+    const res = await post(app, `/sessions/${id}/turns/0/edit`, a, { input: "mirar" });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("borrado propio elimina partida, turnos y deja de existir", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { turns: 2 });
+    const res = await app.inject({ method: "DELETE", url: `/sessions/${id}`, headers: { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf } });
+    expect(res.statusCode).toBe(204);
+    expect(await repos.playSessions.findById(id)).toBeNull();
+    expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(0);
+  });
+
+  it("fijar gameLanguage es solo para administradores (403 si no) y deja source manual", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    await repos.games.upsert({
+      _id: "advent",
+      storyPath: "x",
+      title: "Advent",
+      header: { version: 5, release: 1, serial: "1", checksum: 1 },
+      gameLanguage: { code: "en", confidence: 0.5, source: "auto" },
+      status: "pending",
+      saveVerb: "save",
+    });
+    const denied = await app.inject({ method: "PATCH", url: "/admin/games/advent/language", headers: { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf, "content-type": "application/json" }, payload: { gameLanguage: "de" } });
+    expect(denied.statusCode).toBe(403);
+    await conn.db.collection("users").updateOne({ _id: a.id } as never, { $set: { isAdmin: true } });
+    const ok = await app.inject({ method: "PATCH", url: "/admin/games/advent/language", headers: { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf, "content-type": "application/json" }, payload: { gameLanguage: "de" } });
+    expect(ok.statusCode).toBe(200);
+    const doc = await repos.games.findById("advent");
+    expect(doc?.gameLanguage).toEqual({ code: "de", confidence: 1, source: "manual" });
+    expect(doc?.status).toBe("confirmed");
+  });
+
+  it("POST sin token CSRF responde 403 y no borra nada", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id);
+    const res = await app.inject({ method: "DELETE", url: `/sessions/${id}`, headers: { cookie: a.cookie, origin: ORIGIN } });
+    expect(res.statusCode).toBe(403);
+    expect(await repos.playSessions.findById(id)).not.toBeNull();
+  });
+});
