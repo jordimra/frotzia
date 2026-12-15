@@ -37,7 +37,7 @@ services:
     working_dir: /srv
     command: ["node", "/srv/fake-llm/server.mjs"]
     volumes:
-      - ./e2e:/srv/fake-llm:ro
+      - ./e2e/fake-llm:/srv/fake-llm:ro
     environment:
       PORT: "4010"
 
