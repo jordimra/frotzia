@@ -36,7 +36,12 @@ Comando: `printf '...' | dfrotz -m -R /tmp/saves-test Advent.z5`
 - Nombre vacío **no cancela**. Con línea vacía, frotz pregunta `Overwrite existing file?`; la siguiente línea vacía responde esa pregunta y el juego muestra `Save failed.`.
 - En la interfaz dumb no hay tecla de cancelación (Esc). **Consecuencia:** la aplicación debe enviar siempre un nombre base válido y tratar `Save failed.` como error de save, sin asumir cancelación.
 
+## `-L` (verificado)
+
+- `-L <ruta>` carga la partida al arrancar. Sin `Ok.` ni mensajes de arranque con `-q`.
+- La ruta se resuelve desde el directorio actual, **no** desde `-R`: `-L norte` falla con `Error reading save file`; hay que pasar la ruta completa (`-L /tmp/saves-test/norte`).
+- Prueba: guardar tras `north`, arrancar con `-L` y ejecutar `look` → describe el bosque, no la carretera inicial.
+
 ## Pendiente de verificar (2.3 sigue abierta)
 
-- **`-L`**: la primera prueba no es concluyente. Hace falta ver la descripción de la sala tras cargar la partida, con un comando que el juego entienda.
 - **Tests de integración** en `server/test/` para `-R`, `-L`, el diálogo y los acentos: todavía no escritos.
