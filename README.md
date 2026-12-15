@@ -107,7 +107,7 @@ npm install
 npm run fixtures          # historias de prueba en fixtures/stories/
 npm run build             # servidor y cliente
 npm run lint
-npm run format:check
+npm run format:check      # hoy falla en openspec/ (9 ficheros sin formatear, deuda conocida)
 ```
 
 El servidor necesita una MongoDB en replica set accesible en `MONGODB_URI`, y `dfrotz` en
