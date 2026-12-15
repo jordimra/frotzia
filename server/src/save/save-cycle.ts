@@ -69,7 +69,7 @@ export async function saveGame(opts: SaveOptions): Promise<SaveResult> {
 
     let bytes: Uint8Array;
     try {
-      bytes = new Uint8Array(await readFile(path));
+      bytes = await readWhenWritten(path);
     } catch {
       return { ok: false, reason: "not_written", output: answered.output };
     }
@@ -78,6 +78,27 @@ export async function saveGame(opts: SaveOptions): Promise<SaveResult> {
     return { ok: true, bytes };
   } finally {
     await rm(path, { force: true });
+  }
+}
+
+/** Tiempo máximo que se espera a que dfrotz cierre el fichero tras imprimir "Ok.". */
+const WRITE_WAIT_MS = 2000;
+const WRITE_POLL_MS = 50;
+
+/**
+ * Lee el fichero del save. dfrotz imprime "Ok." antes de cerrar el fichero, así que el turno
+ * puede resolverse un instante antes de que los bytes estén completos en disco: se sondea hasta
+ * WRITE_WAIT_MS. Si nunca aparece, se lanza el error de lectura.
+ */
+async function readWhenWritten(path: string): Promise<Uint8Array> {
+  const deadline = Date.now() + WRITE_WAIT_MS;
+  for (;;) {
+    try {
+      return new Uint8Array(await readFile(path));
+    } catch (err) {
+      if (Date.now() >= deadline) throw err;
+      await new Promise((resolve) => setTimeout(resolve, WRITE_POLL_MS));
+    }
   }
 }
 
