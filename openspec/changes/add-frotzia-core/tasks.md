@@ -3,7 +3,7 @@
 ## 1. Andamiaje del proyecto
 
 - [x] 1.1 Crear el monorepo con `server/` y `client/` (workspaces npm, TypeScript estricto, ESLint, Prettier, Vitest) y verificar que `npm run build`, `npm run lint` y `npm test` terminan sin errores
-- [ ] 1.2 Añadir `docker-compose.yml` con MongoDB en replica set de un nodo y `Dockerfile` del servidor que compila dfrotz desde Frotz con versión fijada; verificar que `docker compose up` arranca y que `rs.status()` y `dfrotz -v` responden
+- [x] 1.2 Añadir `docker-compose.yml` con MongoDB en replica set de un nodo y `Dockerfile` del servidor que compila dfrotz desde Frotz con versión fijada; verificar que `docker compose up` arranca y que `rs.status()` y `dfrotz -v` responden
 - [x] 1.3 Añadir el script de descarga de la historia de prueba desde el IF Archive con verificación de hash y verificar que el fichero queda en `fixtures/stories/` con el hash esperado
 - [x] 1.4 Implementar la carga de configuración validada con Zod (rutas, umbrales, límites, proveedor LLM, OAuth, allowlist) y verificar con tests que una configuración incompleta impide arrancar
 
