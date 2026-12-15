@@ -266,4 +266,3 @@ export function dfrotzSaveArgs(storyPath: string, loadName?: string, seed?: numb
   const seedArgs = seed === undefined ? [] : ["-s", String(seed)];
   return ["-m", "-q", "-R", ".", ...seedArgs, ...loadArgs, storyPath];
 }
-

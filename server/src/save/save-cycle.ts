@@ -31,15 +31,10 @@ export interface SavePort {
   send(line: string): Promise<{ output: string }>;
 }
 
-export type SaveFailure =
-  | "no_dialog"
-  | "overwrite"
-  | "not_written"
-  | "invalid_save";
+export type SaveFailure = "no_dialog" | "overwrite" | "not_written" | "invalid_save";
 
 export type SaveResult =
-  | { ok: true; bytes: Uint8Array }
-  | { ok: false; reason: SaveFailure; output: string };
+  { ok: true; bytes: Uint8Array } | { ok: false; reason: SaveFailure; output: string };
 
 export interface SaveOptions {
   port: SavePort;

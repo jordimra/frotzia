@@ -5,14 +5,14 @@ Historia de prueba: `Advent.z5` (Inform 6, release 9, serial 060321).
 
 ## Flags confirmadas con `dfrotz -h`
 
-| Flag | Uso en frotzia |
-|------|----------------|
-| `-m` | Desactiva los prompts MORE. En uso. |
-| `-w <n>` | Anchura de pantalla. En uso (80). |
-| `-q` | Sin mensajes de arranque («Using normal formatting», «Loading ...»). **Pendiente de añadir al wrapper.** |
-| `-R <path>` | Restringe lectura/escritura de ficheros a `<path>`. **Obligatorio en la configuración.** |
-| `-L <file>` | Carga un save al arrancar. Sin uso todavía. |
-| `-p` | Salida ASCII plana. No probada con acentos. |
+| Flag        | Uso en frotzia                                                                                           |
+| ----------- | -------------------------------------------------------------------------------------------------------- |
+| `-m`        | Desactiva los prompts MORE. En uso.                                                                      |
+| `-w <n>`    | Anchura de pantalla. En uso (80).                                                                        |
+| `-q`        | Sin mensajes de arranque («Using normal formatting», «Loading ...»). **Pendiente de añadir al wrapper.** |
+| `-R <path>` | Restringe lectura/escritura de ficheros a `<path>`. **Obligatorio en la configuración.**                 |
+| `-L <file>` | Carga un save al arrancar. Sin uso todavía.                                                              |
+| `-p`        | Salida ASCII plana. No probada con acentos.                                                              |
 
 ## Comportamiento de save/restore observado
 

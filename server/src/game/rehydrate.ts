@@ -53,7 +53,12 @@ export interface RehydrateDeps {
 }
 
 export type RehydrateOutcome =
-  | { readonly ok: true; readonly live: LiveGame; readonly turnNumber: number; readonly notices: readonly Notice[] }
+  | {
+      readonly ok: true;
+      readonly live: LiveGame;
+      readonly turnNumber: number;
+      readonly notices: readonly Notice[];
+    }
   | { readonly ok: false; readonly reason: "not_found" | "unrecoverable" };
 
 export async function rehydrate(

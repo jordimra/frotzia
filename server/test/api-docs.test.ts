@@ -23,7 +23,13 @@ describe("docs/api.md (10.3)", () => {
   // Las dependencias no se usan al registrar: solo se comprueba la tabla de rutas.
   const stub = {} as never;
   const app = Fastify({ logger: false });
-  registerAuthRoutes(app, { repos: stub, providers: stub, admins: [], ttlDays: 30, publicOrigin: "http://localhost:3000" });
+  registerAuthRoutes(app, {
+    repos: stub,
+    providers: stub,
+    admins: [],
+    ttlDays: 30,
+    publicOrigin: "http://localhost:3000",
+  });
   registerGameRoutes(app, {
     client: stub,
     repos: stub,
@@ -35,7 +41,13 @@ describe("docs/api.md (10.3)", () => {
     maxInputChars: 300,
     confidenceThreshold: 0.7,
     translatorFor: () => stub,
-    auth: { repos: stub, providers: stub, admins: [], ttlDays: 30, publicOrigin: "http://localhost:3000" },
+    auth: {
+      repos: stub,
+      providers: stub,
+      admins: [],
+      ttlDays: 30,
+      publicOrigin: "http://localhost:3000",
+    },
   });
 
   it("documenta al menos las rutas de auth, usuario, partidas y turnos", () => {
@@ -55,7 +67,12 @@ describe("docs/api.md (10.3)", () => {
     const registered = app.printRoutes({ commonPrefix: false });
     expect(registered.length).toBeGreaterThan(0);
     // Rutas que el servidor expone y el cliente usará: deben estar documentadas.
-    for (const key of ["GET /me", "POST /sessions", "POST /sessions/:id/turns", "DELETE /sessions/:id"]) {
+    for (const key of [
+      "GET /me",
+      "POST /sessions",
+      "POST /sessions/:id/turns",
+      "DELETE /sessions/:id",
+    ]) {
       expect(docKeys.has(key)).toBe(true);
     }
   });

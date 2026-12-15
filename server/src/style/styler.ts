@@ -34,7 +34,10 @@ export interface StylingOutcome {
  * Estiliza la salida cruda de un turno (9.3). Nunca lanza: cualquier problema se convierte en
  * fallback con motivo, y el llamador entrega la salida cruda con aviso.
  */
-export async function styleRawOutput(req: StylingRequest, opts: StylerOptions): Promise<StylingOutcome> {
+export async function styleRawOutput(
+  req: StylingRequest,
+  opts: StylerOptions,
+): Promise<StylingOutcome> {
   const key = createHash("sha256")
     .update(`${req.gameLanguage}\u0000${req.uiLanguage}\u0000${req.raw}`)
     .digest("hex");

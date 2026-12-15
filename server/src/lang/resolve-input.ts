@@ -20,7 +20,11 @@ export interface ResolveInputOptions {
 }
 
 export type ResolveInputResult =
-  | { readonly kind: "send"; readonly command: string; readonly notices: readonly ("game_language_unknown")[] }
+  | {
+      readonly kind: "send";
+      readonly command: string;
+      readonly notices: readonly "game_language_unknown"[];
+    }
   | { readonly kind: "clarify"; readonly alternatives: readonly string[] }
   | {
       readonly kind: "rejected";

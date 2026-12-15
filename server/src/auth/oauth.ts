@@ -45,12 +45,18 @@ function str(value: unknown): string | undefined {
 /**
  * Google (OpenID Connect) con PKCE nativo de arctic. El perfil se lee de userinfo.
  */
-export function createGoogleProvider(clientId: string, clientSecret: string, redirectUri: string): OAuthProviderPort {
+export function createGoogleProvider(
+  clientId: string,
+  clientSecret: string,
+  redirectUri: string,
+): OAuthProviderPort {
   const client = new Google(clientId, clientSecret, redirectUri);
   return {
     name: "google",
     authorizationUrl(state, codeVerifier) {
-      return client.createAuthorizationURL(state, codeVerifier, ["openid", "profile", "email"]).toString();
+      return client
+        .createAuthorizationURL(state, codeVerifier, ["openid", "profile", "email"])
+        .toString();
     },
     async fetchProfile(code, codeVerifier) {
       const tokens = await client.validateAuthorizationCode(code, codeVerifier);
@@ -73,7 +79,11 @@ export function createGoogleProvider(clientId: string, clientSecret: string, red
  * GitHub. arctic no implementa PKCE para GitHub: el verificador se genera y se guarda con el
  * state (de un solo uso), pero no viaja al proveedor. El state sigue siendo de un solo uso.
  */
-export function createGitHubProvider(clientId: string, clientSecret: string, redirectUri: string): OAuthProviderPort {
+export function createGitHubProvider(
+  clientId: string,
+  clientSecret: string,
+  redirectUri: string,
+): OAuthProviderPort {
   const client = new GitHub(clientId, clientSecret, redirectUri);
   return {
     name: "github",
@@ -88,7 +98,8 @@ export function createGitHubProvider(clientId: string, clientSecret: string, red
         "User-Agent": "frotzia",
       })) as Record<string, unknown>;
       const id = info["id"];
-      if (typeof id !== "number" && typeof id !== "string") throw new ProviderError("perfil sin id");
+      if (typeof id !== "number" && typeof id !== "string")
+        throw new ProviderError("perfil sin id");
       const profile: ExternalProfile = { externalId: String(id) };
       const name = str(info["name"]);
       const email = str(info["email"]);
@@ -102,7 +113,15 @@ export function createGitHubProvider(clientId: string, clientSecret: string, red
 export function createOAuthProviders(config: AppConfig): Record<ProviderName, OAuthProviderPort> {
   const redirect = (name: ProviderName) => `${config.publicOrigin}/auth/${name}/callback`;
   return {
-    google: createGoogleProvider(config.oauth.google.clientId, config.oauth.google.clientSecret, redirect("google")),
-    github: createGitHubProvider(config.oauth.github.clientId, config.oauth.github.clientSecret, redirect("github")),
+    google: createGoogleProvider(
+      config.oauth.google.clientId,
+      config.oauth.google.clientSecret,
+      redirect("google"),
+    ),
+    github: createGitHubProvider(
+      config.oauth.github.clientId,
+      config.oauth.github.clientSecret,
+      redirect("github"),
+    ),
   };
 }

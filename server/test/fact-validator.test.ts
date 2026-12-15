@@ -41,7 +41,11 @@ describe("validateStyled", () => {
 
   it("falla si cambia una dirección entre idiomas", () => {
     const res = validateStyled("Go north.", "Ve al sur.", [], esFromEn);
-    expect(res.violations).toContainEqual({ kind: "direction_mismatch", expected: ["N"], found: ["S"] });
+    expect(res.violations).toContainEqual({
+      kind: "direction_mismatch",
+      expected: ["N"],
+      found: ["S"],
+    });
   });
 
   it("supera una dirección conservada entre idiomas", () => {
@@ -50,12 +54,22 @@ describe("validateStyled", () => {
   });
 
   it("ignora diacríticos y mayúsculas al comparar términos", () => {
-    const res = validateStyled("LAMP", "lampara", [{ source: "lamp", target: "lámpara", category: "object", forms: [] }], esToEs);
+    const res = validateStyled(
+      "LAMP",
+      "lampara",
+      [{ source: "lamp", target: "lámpara", category: "object", forms: [] }],
+      esToEs,
+    );
     expect(res.ok).toBe(true);
   });
 
   it("no toma artículos españoles por números", () => {
-    const res = validateStyled("A lamp.", "Una lámpara.", [{ source: "lamp", target: "lámpara", category: "object", forms: [] }], esToEs);
+    const res = validateStyled(
+      "A lamp.",
+      "Una lámpara.",
+      [{ source: "lamp", target: "lámpara", category: "object", forms: [] }],
+      esToEs,
+    );
     expect(res.ok).toBe(true);
   });
 
@@ -67,7 +81,7 @@ describe("validateStyled", () => {
 });
 
 describe("números en español (tabla alineada con el índice)", () => {
-  it("\"tres\" en la salida estilizada equivale a \"three\" en la cruda", () => {
+  it('"tres" en la salida estilizada equivale a "three" en la cruda', () => {
     const r = validateStyled("three steps", "tres pasos", [], { rawLang: "en", styledLang: "es" });
     expect(r.ok).toBe(true);
   });

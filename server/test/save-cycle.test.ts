@@ -36,7 +36,13 @@ describe("saveGame (puerto falso)", () => {
 
   it("sin diálogo de fichero devuelve no_dialog y no crea nada", async () => {
     const port: SavePort = { send: async () => ({ output: "No puedo hacer eso." }) };
-    const res = await saveGame({ port, saveVerb: "guardar", saveDir, fileName: "a.qzl", story: STORY });
+    const res = await saveGame({
+      port,
+      saveVerb: "guardar",
+      saveDir,
+      fileName: "a.qzl",
+      story: STORY,
+    });
     expect(res).toMatchObject({ ok: false, reason: "no_dialog" });
     expect(await readdir(saveDir)).toEqual([]);
   });
@@ -50,7 +56,13 @@ describe("saveGame (puerto falso)", () => {
         return { output: "Overwrite existing file?" };
       },
     };
-    const res = await saveGame({ port, saveVerb: "guardar", saveDir, fileName: "a.qzl", story: STORY });
+    const res = await saveGame({
+      port,
+      saveVerb: "guardar",
+      saveDir,
+      fileName: "a.qzl",
+      story: STORY,
+    });
     expect(res).toMatchObject({ ok: false, reason: "overwrite" });
     expect(sent).toEqual(["guardar", "a.qzl", "n"]);
   });
@@ -60,7 +72,13 @@ describe("saveGame (puerto falso)", () => {
       send: async (line) =>
         line === "guardar" ? { output: "Please enter a filename [X.qzl]:" } : { output: "Ok." },
     };
-    const res = await saveGame({ port, saveVerb: "guardar", saveDir, fileName: "a.qzl", story: STORY });
+    const res = await saveGame({
+      port,
+      saveVerb: "guardar",
+      saveDir,
+      fileName: "a.qzl",
+      story: STORY,
+    });
     expect(res).toMatchObject({ ok: false, reason: "not_written" });
   });
 
@@ -72,7 +90,13 @@ describe("saveGame (puerto falso)", () => {
         return { output: "Ok." };
       },
     };
-    const res = await saveGame({ port, saveVerb: "guardar", saveDir, fileName: "a.qzl", story: STORY });
+    const res = await saveGame({
+      port,
+      saveVerb: "guardar",
+      saveDir,
+      fileName: "a.qzl",
+      story: STORY,
+    });
     expect(res).toMatchObject({ ok: false, reason: "invalid_save" });
     expect(existsSync(join(saveDir, "a.qzl"))).toBe(false);
   });

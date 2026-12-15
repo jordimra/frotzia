@@ -24,7 +24,11 @@ describe("OpenAI-compatible: estilización en streaming (10.2)", () => {
       onUsage: (t) => usage.push(t),
       fetchImpl: async () => sseResponse(chunks),
     });
-    const out = await provider.styleTurn("You are here.", { uiLanguage: "es", gameLanguage: "en", glossary: [] }, (t) => seen.push(t));
+    const out = await provider.styleTurn(
+      "You are here.",
+      { uiLanguage: "es", gameLanguage: "en", glossary: [] },
+      (t) => seen.push(t),
+    );
     expect(seen.join("")).toBe('{"text":"Hola","mappings":[]}');
     expect(out).toEqual({ text: "Hola", mappings: [] });
     expect(usage).toEqual([42]);
@@ -38,6 +42,12 @@ describe("OpenAI-compatible: estilización en streaming (10.2)", () => {
       timeoutMs: 5000,
       fetchImpl: async () => sseResponse([{ choices: [{ delta: { content: '{"text":' } }] }]),
     });
-    await expect(provider.styleTurn("x", { uiLanguage: "es", gameLanguage: "en", glossary: [] }, () => undefined)).rejects.toThrow();
+    await expect(
+      provider.styleTurn(
+        "x",
+        { uiLanguage: "es", gameLanguage: "en", glossary: [] },
+        () => undefined,
+      ),
+    ).rejects.toThrow();
   });
 });

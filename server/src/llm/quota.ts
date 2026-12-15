@@ -51,7 +51,11 @@ export class LlmQuota {
   }
 
   /** Registra tokens consumidos por una llamada correcta (llega desde `onUsage` del adaptador). */
-  async recordTokens(userId: string, tokens: number, now: Date = this.opts.now?.() ?? new Date()): Promise<void> {
+  async recordTokens(
+    userId: string,
+    tokens: number,
+    now: Date = this.opts.now?.() ?? new Date(),
+  ): Promise<void> {
     await this.opts.usage.add(userId, now.toISOString().slice(0, 10), 0, tokens);
   }
 
@@ -64,7 +68,10 @@ export class LlmQuota {
    * Envuelve un traductor: aplica los límites antes de llamarlo y registra la petición después.
    * Un fallo del proveedor también cuenta como petición consumida.
    */
-  guard(userId: string, translator: Pick<LlmProvider, "translate">): Pick<LlmProvider, "translate"> {
+  guard(
+    userId: string,
+    translator: Pick<LlmProvider, "translate">,
+  ): Pick<LlmProvider, "translate"> {
     return {
       translate: async (input: string, ctx: TranslateContext): Promise<TranslationResult> => {
         const { day } = await this.acquire(userId);
@@ -78,7 +85,10 @@ export class LlmQuota {
   }
 
   /** Como guard, para la estilización: mismos límites y registro de la petición. */
-  guardStyle(userId: string, styler: Pick<LlmProvider, "styleTurn">): Pick<LlmProvider, "styleTurn"> {
+  guardStyle(
+    userId: string,
+    styler: Pick<LlmProvider, "styleTurn">,
+  ): Pick<LlmProvider, "styleTurn"> {
     return {
       styleTurn: async (raw, ctx) => {
         const { day } = await this.acquire(userId);

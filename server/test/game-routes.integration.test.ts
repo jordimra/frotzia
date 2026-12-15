@@ -56,7 +56,12 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       _id: "advent",
       storyPath: ADVENT,
       title: "Advent",
-      header: { version: parsed.header.version, release: parsed.header.release, serial: parsed.header.serial, checksum: parsed.header.checksum },
+      header: {
+        version: parsed.header.version,
+        release: parsed.header.release,
+        serial: parsed.header.serial,
+        checksum: parsed.header.checksum,
+      },
       gameLanguage: { code: "en", confidence: 1, source: "manual" },
       status: "confirmed",
       saveVerb: "save",
@@ -67,7 +72,15 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     translate = async () => {
       throw new Error("sin proveedor");
     };
-    for (const name of ["users", "authSessions", "playSessions", "turns", "saves", "glossary", "settings"]) {
+    for (const name of [
+      "users",
+      "authSessions",
+      "playSessions",
+      "turns",
+      "saves",
+      "glossary",
+      "settings",
+    ]) {
       await conn.db.collection(name).deleteMany({});
     }
   });
@@ -86,8 +99,18 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   function buildApp(opts: { withStyling?: boolean } = {}): FastifyInstance {
     const app = Fastify({ logger: false });
-    const quota = new LlmQuota({ requestsPerMinute: 60, dailyTokenBudget: 1000, usage: memoryUsage() });
-    const authDeps = { repos, providers: {} as never, admins: [], ttlDays: 30, publicOrigin: ORIGIN };
+    const quota = new LlmQuota({
+      requestsPerMinute: 60,
+      dailyTokenBudget: 1000,
+      usage: memoryUsage(),
+    });
+    const authDeps = {
+      repos,
+      providers: {} as never,
+      admins: [],
+      ttlDays: 30,
+      publicOrigin: ORIGIN,
+    };
     registerGameRoutes(app, {
       client: conn.client,
       repos,
@@ -98,14 +121,35 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       limits: { turnTimeoutMs: 2000, turnQuiescenceMs: 300, maxOutputChars: 20_000 },
       maxInputChars: 300,
       confidenceThreshold: 0.7,
-      translatorFor: (userId) => quota.guard(userId, { translate: (input) => translate(input) } as Pick<LlmProvider, "translate">),
-      ...(opts.withStyling ? { stylingFor: () => ({ provider: { styleTurn: async () => ({ text: "", mappings: [] }) }, timeoutMs: 1000, cache: undefined as never }) } : {}),
+      translatorFor: (userId) =>
+        quota.guard(userId, { translate: (input) => translate(input) } as Pick<
+          LlmProvider,
+          "translate"
+        >),
+      ...(opts.withStyling
+        ? {
+            stylingFor: () => ({
+              provider: { styleTurn: async () => ({ text: "", mappings: [] }) },
+              timeoutMs: 1000,
+              cache: undefined as never,
+            }),
+          }
+        : {}),
       auth: authDeps,
     });
     return app;
   }
 
-  async function seedSession(userId: string, opts: { id?: string; gameId?: string; playerLanguage?: string; lastActivityAt?: Date; turns?: number } = {}) {
+  async function seedSession(
+    userId: string,
+    opts: {
+      id?: string;
+      gameId?: string;
+      playerLanguage?: string;
+      lastActivityAt?: Date;
+      turns?: number;
+    } = {},
+  ) {
     const id = opts.id ?? randomUUID();
     await repos.playSessions.create({
       _id: id,
@@ -131,11 +175,21 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     return id;
   }
 
-  const post = (app: FastifyInstance, url: string, u: { cookie: string; csrf: string }, payload: unknown) =>
+  const post = (
+    app: FastifyInstance,
+    url: string,
+    u: { cookie: string; csrf: string },
+    payload: unknown,
+  ) =>
     app.inject({
       method: "POST",
       url,
-      headers: { cookie: u.cookie, origin: ORIGIN, "x-csrf-token": u.csrf, "content-type": "application/json" },
+      headers: {
+        cookie: u.cookie,
+        origin: ORIGIN,
+        "x-csrf-token": u.csrf,
+        "content-type": "application/json",
+      },
       payload: payload as Record<string, unknown>,
     });
 
@@ -158,7 +212,9 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     const app = buildApp();
     const u = await userWithSession("a");
     expect((await post(app, "/sessions", u, { gameId: "nope" })).statusCode).toBe(404);
-    expect((await post(app, "/sessions", u, { gameId: "advent", playerLanguage: "xx" })).statusCode).toBe(400);
+    expect(
+      (await post(app, "/sessions", u, { gameId: "advent", playerLanguage: "xx" })).statusCode,
+    ).toBe(400);
   });
 
   it("listado solo de partidas propias, la más reciente primero", async () => {
@@ -168,7 +224,11 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     await seedSession(a.id, { lastActivityAt: new Date("2026-01-01") });
     const newer = await seedSession(a.id, { lastActivityAt: new Date("2026-06-01") });
     await seedSession(b.id);
-    const res = await app.inject({ method: "GET", url: "/sessions", headers: { cookie: a.cookie } });
+    const res = await app.inject({
+      method: "GET",
+      url: "/sessions",
+      headers: { cookie: a.cookie },
+    });
     const ids = res.json().sessions.map((s: { id: string }) => s.id);
     expect(ids).toHaveLength(2);
     expect(ids[0]).toBe(newer);
@@ -179,11 +239,27 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     const a = await userWithSession("a");
     const b = await userWithSession("b");
     const foreign = await seedSession(b.id, { turns: 1 });
-    const foreignRes = await app.inject({ method: "GET", url: `/sessions/${foreign}`, headers: { cookie: a.cookie } });
-    const missingRes = await app.inject({ method: "GET", url: `/sessions/${randomUUID()}`, headers: { cookie: a.cookie } });
+    const foreignRes = await app.inject({
+      method: "GET",
+      url: `/sessions/${foreign}`,
+      headers: { cookie: a.cookie },
+    });
+    const missingRes = await app.inject({
+      method: "GET",
+      url: `/sessions/${randomUUID()}`,
+      headers: { cookie: a.cookie },
+    });
     expect(foreignRes.statusCode).toBe(404);
     expect(foreignRes.body).toBe(missingRes.body);
-    expect((await app.inject({ method: "DELETE", url: `/sessions/${foreign}`, headers: { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf } })).statusCode).toBe(404);
+    expect(
+      (
+        await app.inject({
+          method: "DELETE",
+          url: `/sessions/${foreign}`,
+          headers: { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf },
+        })
+      ).statusCode,
+    ).toBe(404);
     expect(await repos.playSessions.findById(foreign)).not.toBeNull();
   });
 
@@ -191,10 +267,19 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     const app = buildApp();
     const a = await userWithSession("a");
     const id = await seedSession(a.id, { turns: 3 });
-    const res = await app.inject({ method: "GET", url: `/sessions/${id}`, headers: { cookie: a.cookie } });
+    const res = await app.inject({
+      method: "GET",
+      url: `/sessions/${id}`,
+      headers: { cookie: a.cookie },
+    });
     const body = res.json();
     expect(body.turns.map((t: { number: number }) => t.number)).toEqual([0, 1, 2]);
-    expect(body.turns[1]).toMatchObject({ input: "cmd1", rawOutput: "salida 1", styledOutput: null, fallbackReason: null });
+    expect(body.turns[1]).toMatchObject({
+      input: "cmd1",
+      rawOutput: "salida 1",
+      styledOutput: null,
+      fallbackReason: null,
+    });
   });
 
   it("ajustes: playerLanguage válido se guarda; estilización sin proveedor responde 409", async () => {
@@ -204,14 +289,24 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     const ok = await app.inject({
       method: "PATCH",
       url: `/sessions/${id}/settings`,
-      headers: { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf, "content-type": "application/json" },
+      headers: {
+        cookie: a.cookie,
+        origin: ORIGIN,
+        "x-csrf-token": a.csrf,
+        "content-type": "application/json",
+      },
       payload: { playerLanguage: "es" },
     });
     expect(ok.json()).toMatchObject({ playerLanguage: "es" });
     const styling = await app.inject({
       method: "PATCH",
       url: `/sessions/${id}/settings`,
-      headers: { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf, "content-type": "application/json" },
+      headers: {
+        cookie: a.cookie,
+        origin: ORIGIN,
+        "x-csrf-token": a.csrf,
+        "content-type": "application/json",
+      },
       payload: { stylingEnabled: true },
     });
     expect(styling.statusCode).toBe(409);
@@ -228,7 +323,11 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
   });
 
   it("entrada con cupo LLM agotado responde 429 y no crea turno", async () => {
-    const quota = new LlmQuota({ requestsPerMinute: 60, dailyTokenBudget: 0, usage: memoryUsage() });
+    const quota = new LlmQuota({
+      requestsPerMinute: 60,
+      dailyTokenBudget: 0,
+      usage: memoryUsage(),
+    });
     const app = buildApp();
     // Sustituye el cupo por uno con presupuesto 0 para forzar el límite diario.
     void quota;
@@ -244,7 +343,13 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
   });
 
   it("traducción ambigua devuelve desambiguación sin turno", async () => {
-    translate = async () => ({ command: "open mailbox", sourceLanguage: "es", confidence: 0.2, ambiguous: true, alternatives: ["open mailbox", "open box"] });
+    translate = async () => ({
+      command: "open mailbox",
+      sourceLanguage: "es",
+      confidence: 0.2,
+      ambiguous: true,
+      alternatives: ["open mailbox", "open box"],
+    });
     const app = buildApp();
     const a = await userWithSession("a");
     const id = await seedSession(a.id, { playerLanguage: "es" });
@@ -255,7 +360,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
   });
 
   it("respuesta del proveedor inválida: 422 translation_invalid", async () => {
-    translate = async () => ({ command: 5 } as unknown as TranslationResult);
+    translate = async () => ({ command: 5 }) as unknown as TranslationResult;
     const app = buildApp();
     const a = await userWithSession("a");
     const id = await seedSession(a.id, { playerLanguage: "es" });
@@ -268,7 +373,9 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     const app = buildApp();
     const a = await userWithSession("a");
     const id = await seedSession(a.id);
-    expect((await post(app, `/sessions/${id}/turns`, a, { input: "x".repeat(301) })).statusCode).toBe(400);
+    expect(
+      (await post(app, `/sessions/${id}/turns`, a, { input: "x".repeat(301) })).statusCode,
+    ).toBe(400);
   });
 
   it("editar el turno 0 responde 400 sin reconstruir la partida", async () => {
@@ -283,7 +390,11 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     const app = buildApp();
     const a = await userWithSession("a");
     const id = await seedSession(a.id, { turns: 2 });
-    const res = await app.inject({ method: "DELETE", url: `/sessions/${id}`, headers: { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf } });
+    const res = await app.inject({
+      method: "DELETE",
+      url: `/sessions/${id}`,
+      headers: { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf },
+    });
     expect(res.statusCode).toBe(204);
     expect(await repos.playSessions.findById(id)).toBeNull();
     expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(0);
@@ -301,10 +412,32 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       status: "pending",
       saveVerb: "save",
     });
-    const denied = await app.inject({ method: "PATCH", url: "/admin/games/advent/language", headers: { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf, "content-type": "application/json" }, payload: { gameLanguage: "de" } });
+    const denied = await app.inject({
+      method: "PATCH",
+      url: "/admin/games/advent/language",
+      headers: {
+        cookie: a.cookie,
+        origin: ORIGIN,
+        "x-csrf-token": a.csrf,
+        "content-type": "application/json",
+      },
+      payload: { gameLanguage: "de" },
+    });
     expect(denied.statusCode).toBe(403);
-    await conn.db.collection("users").updateOne({ _id: a.id } as never, { $set: { isAdmin: true } });
-    const ok = await app.inject({ method: "PATCH", url: "/admin/games/advent/language", headers: { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf, "content-type": "application/json" }, payload: { gameLanguage: "de" } });
+    await conn.db
+      .collection("users")
+      .updateOne({ _id: a.id } as never, { $set: { isAdmin: true } });
+    const ok = await app.inject({
+      method: "PATCH",
+      url: "/admin/games/advent/language",
+      headers: {
+        cookie: a.cookie,
+        origin: ORIGIN,
+        "x-csrf-token": a.csrf,
+        "content-type": "application/json",
+      },
+      payload: { gameLanguage: "de" },
+    });
     expect(ok.statusCode).toBe(200);
     const doc = await repos.games.findById("advent");
     expect(doc?.gameLanguage).toEqual({ code: "de", confidence: 1, source: "manual" });
@@ -314,7 +447,9 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
   it("fijar saveVerb: admin lo cambia, valida el formato y no toca gameLanguage", async () => {
     const app = buildApp();
     const a = await userWithSession("sv");
-    await conn.db.collection("users").updateOne({ _id: a.id } as never, { $set: { isAdmin: true } });
+    await conn.db
+      .collection("users")
+      .updateOne({ _id: a.id } as never, { $set: { isAdmin: true } });
     await repos.games.upsert({
       _id: "advent",
       storyPath: "x",
@@ -324,10 +459,25 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       status: "confirmed",
       saveVerb: "save",
     });
-    const headers = { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf, "content-type": "application/json" };
-    const bad = await app.inject({ method: "PATCH", url: "/admin/games/advent/language", headers, payload: { saveVerb: "SAVE!" } });
+    const headers = {
+      cookie: a.cookie,
+      origin: ORIGIN,
+      "x-csrf-token": a.csrf,
+      "content-type": "application/json",
+    };
+    const bad = await app.inject({
+      method: "PATCH",
+      url: "/admin/games/advent/language",
+      headers,
+      payload: { saveVerb: "SAVE!" },
+    });
     expect(bad.statusCode).toBe(400);
-    const ok = await app.inject({ method: "PATCH", url: "/admin/games/advent/language", headers, payload: { saveVerb: "guardar" } });
+    const ok = await app.inject({
+      method: "PATCH",
+      url: "/admin/games/advent/language",
+      headers,
+      payload: { saveVerb: "guardar" },
+    });
     expect(ok.statusCode).toBe(200);
     const doc = await repos.games.findById("advent");
     expect(doc?.saveVerb).toBe("guardar");
@@ -338,7 +488,11 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     const app = buildApp();
     const a = await userWithSession("a");
     const id = await seedSession(a.id);
-    const res = await app.inject({ method: "DELETE", url: `/sessions/${id}`, headers: { cookie: a.cookie, origin: ORIGIN } });
+    const res = await app.inject({
+      method: "DELETE",
+      url: `/sessions/${id}`,
+      headers: { cookie: a.cookie, origin: ORIGIN },
+    });
     expect(res.statusCode).toBe(403);
     expect(await repos.playSessions.findById(id)).not.toBeNull();
   });

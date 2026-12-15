@@ -18,7 +18,11 @@ export interface PoolLimits {
 export class PoolBusyError extends Error {
   readonly code: "global_limit" | "user_limit";
   constructor(code: "global_limit" | "user_limit") {
-    super(code === "global_limit" ? "no hay capacidad global de procesos" : "el usuario alcanzó su límite de procesos");
+    super(
+      code === "global_limit"
+        ? "no hay capacidad global de procesos"
+        : "el usuario alcanzó su límite de procesos",
+    );
     this.name = "PoolBusyError";
     this.code = code;
   }
@@ -118,7 +122,11 @@ export class ProcessPool<T extends PooledResource> {
     }
   }
 
-  private async ensure(sessionId: string, userId: string, create: () => Promise<T>): Promise<Entry<T>> {
+  private async ensure(
+    sessionId: string,
+    userId: string,
+    create: () => Promise<T>,
+  ): Promise<Entry<T>> {
     const existing = this.entries.get(sessionId);
     if (existing) {
       if (existing.userId !== userId) throw new SessionNotFoundError();
@@ -136,7 +144,13 @@ export class ProcessPool<T extends PooledResource> {
     }
 
     // Se reserva la plaza antes de crear, para que las creaciones concurrentes cuenten.
-    const entry: Entry<T> = { userId, value: undefined, creating: true, busy: false, lastUsed: this.now() };
+    const entry: Entry<T> = {
+      userId,
+      value: undefined,
+      creating: true,
+      busy: false,
+      lastUsed: this.now(),
+    };
     this.entries.set(sessionId, entry);
     try {
       entry.value = await create();

@@ -56,8 +56,19 @@ export type TurnOutcome =
       readonly rawOutput: string;
       readonly notices: readonly Notice[];
     }
-  | { readonly ok: false; readonly reason: "persist_failed"; readonly detail: string; readonly rawOutput: string; readonly notices: readonly Notice[] }
-  | { readonly ok: false; readonly reason: "interpreter_failed"; readonly detail: string; readonly notices: readonly Notice[] };
+  | {
+      readonly ok: false;
+      readonly reason: "persist_failed";
+      readonly detail: string;
+      readonly rawOutput: string;
+      readonly notices: readonly Notice[];
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "interpreter_failed";
+      readonly detail: string;
+      readonly notices: readonly Notice[];
+    };
 
 /**
  * Turno del usuario: envía la entrada, guarda y persiste si todo va bien. Si el intérprete falla,
@@ -71,7 +82,12 @@ export async function runTurn(
 ): Promise<TurnOutcome> {
   const session = await deps.repos.playSessions.findById(sessionId);
   if (!session) {
-    return { ok: false, reason: "interpreter_failed", detail: "partida no encontrada", notices: [] };
+    return {
+      ok: false,
+      reason: "interpreter_failed",
+      detail: "partida no encontrada",
+      notices: [],
+    };
   }
 
   let played;
@@ -110,7 +126,12 @@ export async function startGame(
 ): Promise<TurnOutcome> {
   const session = await deps.repos.playSessions.findById(sessionId);
   if (!session) {
-    return { ok: false, reason: "interpreter_failed", detail: "partida no encontrada", notices: [] };
+    return {
+      ok: false,
+      reason: "interpreter_failed",
+      detail: "partida no encontrada",
+      notices: [],
+    };
   }
   return persistTurn(deps, {
     sessionId,
@@ -158,7 +179,9 @@ async function persistTurn(deps: TurnDeps, args: PersistArgs): Promise<TurnOutco
   let admitted: GlossaryMapping[] = [];
   if (args.stylingEnabled && deps.styling) {
     const styling = deps.styling;
-    const glossary = (await deps.repos.glossary.list(args.sessionId, styling.uiLanguage)).map(toMapping);
+    const glossary = (await deps.repos.glossary.list(args.sessionId, styling.uiLanguage)).map(
+      toMapping,
+    );
     const outcome = await styleRawOutput(
       {
         raw: args.rawOutput,
@@ -241,7 +264,12 @@ async function persistTurn(deps: TurnDeps, args: PersistArgs): Promise<TurnOutco
   }
 }
 
-function toMapping(doc: { source: string; target: string; category: string; forms: string[] }): GlossaryMapping {
+function toMapping(doc: {
+  source: string;
+  target: string;
+  category: string;
+  forms: string[];
+}): GlossaryMapping {
   return {
     source: doc.source,
     target: doc.target,

@@ -18,7 +18,11 @@ class FakeProc implements PooledResource {
 function setup(limits: { maxGlobal?: number; maxPerUser?: number; idleTimeoutMs?: number } = {}) {
   let clock = 1000;
   const pool = new ProcessPool<FakeProc>(
-    { maxGlobal: limits.maxGlobal ?? 3, maxPerUser: limits.maxPerUser ?? 2, idleTimeoutMs: limits.idleTimeoutMs ?? 500 },
+    {
+      maxGlobal: limits.maxGlobal ?? 3,
+      maxPerUser: limits.maxPerUser ?? 2,
+      idleTimeoutMs: limits.idleTimeoutMs ?? 500,
+    },
     () => clock,
   );
   const procs = new Map<string, FakeProc>();
@@ -27,8 +31,7 @@ function setup(limits: { maxGlobal?: number; maxPerUser?: number; idleTimeoutMs?
     procs.set(id, p);
     return p;
   };
-  const use = (sid: string, uid: string) =>
-    pool.run(sid, uid, create(sid), async (p) => p.id);
+  const use = (sid: string, uid: string) => pool.run(sid, uid, create(sid), async (p) => p.id);
   const tick = (ms: number) => {
     clock += ms;
   };
@@ -59,8 +62,20 @@ describe("ProcessPool", () => {
   it("con todos los procesos ocupados rechaza con global_limit", async () => {
     const { pool, procs } = setup({ maxGlobal: 1, maxPerUser: 5 });
     let release!: () => void;
-    const hold = pool.run("a", "u1", async () => new FakeProc("a"), () => new Promise<void>((r) => (release = r)));
-    await expect(pool.run("b", "u2", async () => new FakeProc("b"), async () => 1)).rejects.toMatchObject({
+    const hold = pool.run(
+      "a",
+      "u1",
+      async () => new FakeProc("a"),
+      () => new Promise<void>((r) => (release = r)),
+    );
+    await expect(
+      pool.run(
+        "b",
+        "u2",
+        async () => new FakeProc("b"),
+        async () => 1,
+      ),
+    ).rejects.toMatchObject({
       code: "global_limit",
     });
     expect(procs.size).toBe(0);
@@ -85,8 +100,20 @@ describe("ProcessPool", () => {
   it("con los procesos del usuario ocupados rechaza con user_limit", async () => {
     const { pool } = setup({ maxGlobal: 10, maxPerUser: 1 });
     let release!: () => void;
-    const hold = pool.run("a", "u1", async () => new FakeProc("a"), () => new Promise<void>((r) => (release = r)));
-    await expect(pool.run("b", "u1", async () => new FakeProc("b"), async () => 1)).rejects.toMatchObject({
+    const hold = pool.run(
+      "a",
+      "u1",
+      async () => new FakeProc("a"),
+      () => new Promise<void>((r) => (release = r)),
+    );
+    await expect(
+      pool.run(
+        "b",
+        "u1",
+        async () => new FakeProc("b"),
+        async () => 1,
+      ),
+    ).rejects.toMatchObject({
       code: "user_limit",
     });
     release();
@@ -98,7 +125,12 @@ describe("ProcessPool", () => {
     await use("idle", "u1");
     await use("busy", "u1");
     let release!: () => void;
-    const hold = pool.run("busy", "u1", async () => new FakeProc("busy"), () => new Promise<void>((r) => (release = r)));
+    const hold = pool.run(
+      "busy",
+      "u1",
+      async () => new FakeProc("busy"),
+      () => new Promise<void>((r) => (release = r)),
+    );
     await new Promise((r) => setTimeout(r, 0)); // deja que run marque la partida como ocupada
     tick(600);
     expect(await pool.sweep()).toBe(1);
@@ -111,10 +143,20 @@ describe("ProcessPool", () => {
   it("no admite dos operaciones a la vez sobre la misma partida", async () => {
     const { pool } = setup();
     let release!: () => void;
-    const first = pool.run("s", "u1", async () => new FakeProc("s"), () => new Promise<void>((r) => (release = r)));
-    await expect(pool.run("s", "u1", async () => new FakeProc("s"), async () => 1)).rejects.toBeInstanceOf(
-      SessionBusyError,
+    const first = pool.run(
+      "s",
+      "u1",
+      async () => new FakeProc("s"),
+      () => new Promise<void>((r) => (release = r)),
     );
+    await expect(
+      pool.run(
+        "s",
+        "u1",
+        async () => new FakeProc("s"),
+        async () => 1,
+      ),
+    ).rejects.toBeInstanceOf(SessionBusyError);
     release();
     await first;
   });
@@ -122,17 +164,27 @@ describe("ProcessPool", () => {
   it("no revela partidas de otro usuario", async () => {
     const { pool, use } = setup();
     await use("s", "u1");
-    await expect(pool.run("s", "u2", async () => new FakeProc("s"), async () => 1)).rejects.toBeInstanceOf(
-      SessionNotFoundError,
-    );
+    await expect(
+      pool.run(
+        "s",
+        "u2",
+        async () => new FakeProc("s"),
+        async () => 1,
+      ),
+    ).rejects.toBeInstanceOf(SessionNotFoundError);
   });
 
   it("si la creación falla no deja entradas en el pool", async () => {
     const { pool } = setup();
     await expect(
-      pool.run("s", "u1", async () => {
-        throw new Error("spawn falló");
-      }, async () => 1),
+      pool.run(
+        "s",
+        "u1",
+        async () => {
+          throw new Error("spawn falló");
+        },
+        async () => 1,
+      ),
     ).rejects.toThrow("spawn falló");
     expect(pool.size).toBe(0);
   });
@@ -147,9 +199,14 @@ describe("ProcessPool", () => {
 
   it("errores de capacidad son instancias de PoolBusyError", async () => {
     const { pool } = setup({ maxGlobal: 0 });
-    await expect(pool.run("s", "u1", async () => new FakeProc("s"), async () => 1)).rejects.toBeInstanceOf(
-      PoolBusyError,
-    );
+    await expect(
+      pool.run(
+        "s",
+        "u1",
+        async () => new FakeProc("s"),
+        async () => 1,
+      ),
+    ).rejects.toBeInstanceOf(PoolBusyError);
   });
 
   it("disposeAll termina los procesos inactivos", async () => {

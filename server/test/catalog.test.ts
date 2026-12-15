@@ -26,7 +26,9 @@ afterEach(() => {
 
 describe("loadCatalog", () => {
   it("carga una historia válida con su cabecera", async () => {
-    const res = await loadCatalog(root, [{ gameId: "aisle", relativePath: "aisle.z5", title: "Aisle" }]);
+    const res = await loadCatalog(root, [
+      { gameId: "aisle", relativePath: "aisle.z5", title: "Aisle" },
+    ]);
     expect(res.rejected).toEqual([]);
     expect(res.games).toHaveLength(1);
     expect(res.games[0]?.header.release).toBe(1);
@@ -34,14 +36,20 @@ describe("loadCatalog", () => {
 
   it("excluye entradas con .. que escapan del directorio", async () => {
     const res = await loadCatalog(root, [
-      { gameId: "evil", relativePath: "../" + outside.split(/[\\/]/).pop() + "/secret.z5", title: "x" },
+      {
+        gameId: "evil",
+        relativePath: "../" + outside.split(/[\\/]/).pop() + "/secret.z5",
+        title: "x",
+      },
     ]);
     expect(res.games).toEqual([]);
     expect(res.rejected).toEqual([{ gameId: "evil", reason: "outside_stories_dir" }]);
   });
 
   it("excluye rutas absolutas", async () => {
-    const res = await loadCatalog(root, [{ gameId: "abs", relativePath: join(outside, "secret.z5"), title: "x" }]);
+    const res = await loadCatalog(root, [
+      { gameId: "abs", relativePath: join(outside, "secret.z5"), title: "x" },
+    ]);
     expect(res.rejected).toEqual([{ gameId: "abs", reason: "outside_stories_dir" }]);
   });
 
@@ -51,7 +59,9 @@ describe("loadCatalog", () => {
   });
 
   it("excluye ficheros sin cabecera Z-machine válida", async () => {
-    const res = await loadCatalog(root, [{ gameId: "broken", relativePath: "broken.z5", title: "x" }]);
+    const res = await loadCatalog(root, [
+      { gameId: "broken", relativePath: "broken.z5", title: "x" },
+    ]);
     expect(res.rejected).toEqual([{ gameId: "broken", reason: "invalid_z_header" }]);
   });
 

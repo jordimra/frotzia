@@ -87,7 +87,12 @@ async function main(): Promise<void> {
       _id: g.gameId,
       storyPath: g.absolutePath,
       title: g.title,
-      header: { version: g.header.version, release: g.header.release, serial: g.header.serial, checksum: g.header.checksum },
+      header: {
+        version: g.header.version,
+        release: g.header.release,
+        serial: g.header.serial,
+        checksum: g.header.checksum,
+      },
       gameLanguage: { code: "en", confidence: 1, source: "manual" },
       status: "confirmed",
       saveVerb: "save",

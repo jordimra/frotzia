@@ -155,7 +155,13 @@ export function createRepositories(db: Db) {
           { provider, externalId },
           {
             $set: profile,
-            $setOnInsert: { _id: randomUUID(), provider, externalId, isAdmin: false, uiLanguage: fields.uiLanguage },
+            $setOnInsert: {
+              _id: randomUUID(),
+              provider,
+              externalId,
+              isAdmin: false,
+              uiLanguage: fields.uiLanguage,
+            },
           },
           { upsert: true, returnDocument: "after", ...sess(session) },
         );
@@ -172,7 +178,6 @@ export function createRepositories(db: Db) {
         return users.countDocuments({}, sess(session));
       },
     },
-
 
     games: {
       async upsert(game: GameDoc, session?: ClientSession) {
@@ -283,7 +288,6 @@ export function createRepositories(db: Db) {
       },
     },
 
-
     authSessions: {
       async insert(doc: AuthSessionDoc, session?: ClientSession) {
         await authSessions.insertOne(doc, sess(session));
@@ -315,7 +319,6 @@ export function createRepositories(db: Db) {
         }
       },
     },
-
 
     oauthStates: {
       async insert(doc: OAuthStateDoc, session?: ClientSession) {

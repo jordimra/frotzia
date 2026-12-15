@@ -37,7 +37,9 @@ describe("orquestador de turno (integración)", () => {
     await ensureIndexes(conn.db);
     repos = createRepositories(conn.db);
     saveDir = await mkdtemp(join(tmpdir(), "frotzia-turn-"));
-    const parsed = parseZHeader(new Uint8Array(await readFile(ADVENT).catch(() => new Uint8Array())));
+    const parsed = parseZHeader(
+      new Uint8Array(await readFile(ADVENT).catch(() => new Uint8Array())),
+    );
     if (parsed.ok) story = parsed.header;
     else story = {} as ZHeader;
   }, SETUP_TIMEOUT_MS);
@@ -74,7 +76,9 @@ describe("orquestador de turno (integración)", () => {
     const sid = await createSession();
     const dir = await mkdtemp(join(tmpdir(), "frotzia-turn-fail-"));
     // Intérprete falso: el verbo de guardar no abre diálogo, así que el save falla.
-    const fake = { send: async () => ({ output: "No puedo hacer eso.", endReason: "prompt", truncated: false }) };
+    const fake = {
+      send: async () => ({ output: "No puedo hacer eso.", endReason: "prompt", truncated: false }),
+    };
     const live = {
       interpreter: fake as unknown as Interpreter,
       story,
@@ -91,40 +95,48 @@ describe("orquestador de turno (integración)", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it.skipIf(!dfrotz || !existsSync(ADVENT))("turno 0 y un turno con save persisten turno, save y versión", async () => {
-    const sid = await createSession();
-    const started = await Interpreter.start(
-      { command: dfrotz as string, args: dfrotzSaveArgs(ADVENT, undefined, 1), cwd: saveDir },
-      LIMITS,
-    );
-    const live: LiveGame = {
-      interpreter: started.interpreter,
-      story,
-      saveVerb: "save",
-      saveDir,
-    };
-    try {
-      const zero = await startGame({ client: conn.client, repos }, sid, live, started.intro.output);
-      expect(zero).toMatchObject({ ok: true, turnNumber: 0 });
+  it.skipIf(!dfrotz || !existsSync(ADVENT))(
+    "turno 0 y un turno con save persisten turno, save y versión",
+    async () => {
+      const sid = await createSession();
+      const started = await Interpreter.start(
+        { command: dfrotz as string, args: dfrotzSaveArgs(ADVENT, undefined, 1), cwd: saveDir },
+        LIMITS,
+      );
+      const live: LiveGame = {
+        interpreter: started.interpreter,
+        story,
+        saveVerb: "save",
+        saveDir,
+      };
+      try {
+        const zero = await startGame(
+          { client: conn.client, repos },
+          sid,
+          live,
+          started.intro.output,
+        );
+        expect(zero).toMatchObject({ ok: true, turnNumber: 0 });
 
-      const one = await runTurn({ client: conn.client, repos }, sid, "north", live);
-      expect(one).toMatchObject({ ok: true, turnNumber: 1 });
-      if (!one.ok) return;
+        const one = await runTurn({ client: conn.client, repos }, sid, "north", live);
+        expect(one).toMatchObject({ ok: true, turnNumber: 1 });
+        if (!one.ok) return;
 
-      const session = await repos.playSessions.findById(sid);
-      expect(session).toMatchObject({ activeTurn: 1, version: 2 });
+        const session = await repos.playSessions.findById(sid);
+        expect(session).toMatchObject({ activeTurn: 1, version: 2 });
 
-      const turn = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 1 });
-      expect(turn?.saveId).toBe(one.saveId);
-      expect(turn?.rawOutput).toContain("deep valley to one side");
+        const turn = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 1 });
+        expect(turn?.saveId).toBe(one.saveId);
+        expect(turn?.rawOutput).toContain("deep valley to one side");
 
-      const save = await repos.saves.findByTurn(sid, 1);
-      expect(String(save?._id)).toBe(one.saveId);
-      const bytes = new Uint8Array(save?.data.buffer.subarray(0, save.data.length()) ?? []);
-      expect(checkSaveForStory(bytes, story)).toMatchObject({ ok: true });
-      // Al persistir, el temporal del save ya no está en el directorio.
-    } finally {
-      await started.interpreter.kill();
-    }
-  });
+        const save = await repos.saves.findByTurn(sid, 1);
+        expect(String(save?._id)).toBe(one.saveId);
+        const bytes = new Uint8Array(save?.data.buffer.subarray(0, save.data.length()) ?? []);
+        expect(checkSaveForStory(bytes, story)).toMatchObject({ ok: true });
+        // Al persistir, el temporal del save ya no está en el directorio.
+      } finally {
+        await started.interpreter.kill();
+      }
+    },
+  );
 });

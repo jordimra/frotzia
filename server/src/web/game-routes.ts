@@ -13,15 +13,32 @@ import type { MongoClient } from "mongodb";
 import type { AuthDeps } from "../auth/login.js";
 import { isSupportedLanguage } from "../auth/languages.js";
 import type { CatalogGame } from "../game/catalog.js";
-import { Interpreter, dfrotzSaveArgs, InterpreterError, type InterpreterLimits } from "../game/interpreter.js";
+import {
+  Interpreter,
+  dfrotzSaveArgs,
+  InterpreterError,
+  type InterpreterLimits,
+} from "../game/interpreter.js";
 import { deleteGame, confirmSaved, restartGame } from "../game/lifecycle.js";
 import { editTurn, undoLastTurn } from "../game/rollback.js";
 import { rehydrate } from "../game/rehydrate.js";
 import type { RestoreOptions } from "../game/restore.js";
 import { META_COMMAND_HELP, parseMetaCommand } from "../game/meta-commands.js";
 import { notice, type Notice } from "../game/notices.js";
-import { PoolBusyError, SessionBusyError, SessionNotFoundError, type ProcessPool } from "../game/process-pool.js";
-import { runTurn, startGame, type LiveGame, type TurnDeps, type TurnOutcome, type TurnStyling } from "../game/turn-engine.js";
+import {
+  PoolBusyError,
+  SessionBusyError,
+  SessionNotFoundError,
+  type ProcessPool,
+} from "../game/process-pool.js";
+import {
+  runTurn,
+  startGame,
+  type LiveGame,
+  type TurnDeps,
+  type TurnOutcome,
+  type TurnStyling,
+} from "../game/turn-engine.js";
 import { resolveInput } from "../lang/resolve-input.js";
 import type { LlmProvider } from "../llm/provider.js";
 import type { PlaySessionDoc, Repositories } from "../store/repositories.js";
@@ -54,10 +71,23 @@ export interface GameRouteDeps {
 
 const SAVE_VERB = "save";
 const idSchema = z.string().uuid();
-const languageOrAuto = z.union([z.literal("auto"), z.string().refine(isSupportedLanguage, "idioma no soportado")]);
-const createBody = z.object({ gameId: z.string().min(1).max(64), playerLanguage: languageOrAuto.default("auto") });
-const settingsBody = z.object({ playerLanguage: languageOrAuto.optional(), stylingEnabled: z.boolean().optional() });
-const turnBody = z.object({ input: z.string().min(1), stream: z.boolean().optional(), confirmed: z.boolean().optional() });
+const languageOrAuto = z.union([
+  z.literal("auto"),
+  z.string().refine(isSupportedLanguage, "idioma no soportado"),
+]);
+const createBody = z.object({
+  gameId: z.string().min(1).max(64),
+  playerLanguage: languageOrAuto.default("auto"),
+});
+const settingsBody = z.object({
+  playerLanguage: languageOrAuto.optional(),
+  stylingEnabled: z.boolean().optional(),
+});
+const turnBody = z.object({
+  input: z.string().min(1),
+  stream: z.boolean().optional(),
+  confirmed: z.boolean().optional(),
+});
 const editBody = z.object({ input: z.string().min(1) });
 
 /** Juego del catálogo con su verbo de guardar vigente (configurable por administración). */
@@ -81,7 +111,10 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
   const saveDirOf = (sid: string) => join(deps.saveTmpDir, sid);
 
   /** Partida del usuario autenticado o null (se responde 404 para ajenas e inexistentes). */
-  async function ownedSession(req: FastifyRequest, reply: FastifyReply): Promise<PlaySessionDoc | null> {
+  async function ownedSession(
+    req: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<PlaySessionDoc | null> {
     const id = idSchema.safeParse((req.params as { id: string }).id);
     const doc = id.success ? await deps.repos.playSessions.findById(id.data) : null;
     if (!doc || doc.userId !== req.auth!.userId) {
@@ -108,26 +141,43 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
   // Administración: fijar gameLanguage manual (source manual, confirmado; la detección no lo sobrescribe).
   const gameAdminBody = z
     .object({
-      gameLanguage: z.string().regex(/^[a-z]{2}$/, "código ISO 639-1").optional(),
-      saveVerb: z.string().regex(/^[a-z]{2,20}$/, "verbo de guardar en minúsculas").optional(),
+      gameLanguage: z
+        .string()
+        .regex(/^[a-z]{2}$/, "código ISO 639-1")
+        .optional(),
+      saveVerb: z
+        .string()
+        .regex(/^[a-z]{2,20}$/, "verbo de guardar en minúsculas")
+        .optional(),
     })
     .refine((b) => b.gameLanguage !== undefined || b.saveVerb !== undefined, "nada que cambiar");
-  app.patch<{ Params: { gameId: string } }>("/admin/games/:gameId/language", { preHandler: [auth, requireAdmin] }, async (req, reply) => {
-    const body = gameAdminBody.safeParse(req.body);
-    if (!body.success) return reply.code(400).send({ error: "invalid_request", message: "idioma no válido" });
-    const doc = await deps.repos.games.findById(req.params.gameId);
-    if (!doc) return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
-    const gameLanguage = body.data.gameLanguage !== undefined
-      ? { code: body.data.gameLanguage, confidence: 1, source: "manual" as const }
-      : doc.gameLanguage;
-    await deps.repos.games.upsert({
-      ...doc,
-      gameLanguage,
-      saveVerb: body.data.saveVerb ?? doc.saveVerb,
-      status: body.data.gameLanguage !== undefined ? "confirmed" : doc.status,
-    });
-    return reply.send({ gameId: doc._id, gameLanguage, saveVerb: body.data.saveVerb ?? doc.saveVerb });
-  });
+  app.patch<{ Params: { gameId: string } }>(
+    "/admin/games/:gameId/language",
+    { preHandler: [auth, requireAdmin] },
+    async (req, reply) => {
+      const body = gameAdminBody.safeParse(req.body);
+      if (!body.success)
+        return reply.code(400).send({ error: "invalid_request", message: "idioma no válido" });
+      const doc = await deps.repos.games.findById(req.params.gameId);
+      if (!doc)
+        return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      const gameLanguage =
+        body.data.gameLanguage !== undefined
+          ? { code: body.data.gameLanguage, confidence: 1, source: "manual" as const }
+          : doc.gameLanguage;
+      await deps.repos.games.upsert({
+        ...doc,
+        gameLanguage,
+        saveVerb: body.data.saveVerb ?? doc.saveVerb,
+        status: body.data.gameLanguage !== undefined ? "confirmed" : doc.status,
+      });
+      return reply.send({
+        gameId: doc._id,
+        gameLanguage,
+        saveVerb: body.data.saveVerb ?? doc.saveVerb,
+      });
+    },
+  );
 
   app.get("/games", { preHandler: auth }, async () => ({
     games: deps.catalog.map((g) => ({ id: g.gameId, title: g.title })),
@@ -135,9 +185,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
 
   app.post("/sessions", { preHandler: auth }, async (req, reply) => {
     const body = createBody.safeParse(req.body);
-    if (!body.success) return reply.code(400).send({ error: "invalid_request", message: "petición no válida" });
+    if (!body.success)
+      return reply.code(400).send({ error: "invalid_request", message: "petición no válida" });
     const game = await routeGame(body.data.gameId);
-    if (!game) return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+    if (!game)
+      return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
 
     const ctx = req.auth as AuthContext;
     const gameLanguage = await gameLanguageOf(deps, game.gameId);
@@ -165,8 +217,18 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
             { command: deps.dfrotzPath, args: dfrotzSaveArgs(game.absolutePath), cwd: saveDir },
             deps.limits,
           );
-          const live: LiveGame = { interpreter: started.interpreter, story: game.header, saveVerb: game.saveVerb, saveDir };
-          const turn = await startGame(turnDepsOf(deps, ctx, gameLanguage), sid, live, started.intro.output);
+          const live: LiveGame = {
+            interpreter: started.interpreter,
+            story: game.header,
+            saveVerb: game.saveVerb,
+            saveDir,
+          };
+          const turn = await startGame(
+            turnDepsOf(deps, ctx, gameLanguage),
+            sid,
+            live,
+            started.intro.output,
+          );
           if (!turn.ok) {
             await started.interpreter.kill();
             throw new Error(turn.reason);
@@ -181,14 +243,25 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         gameId: game.gameId,
         playerLanguage: body.data.playerLanguage,
         stylingEnabled: Boolean(deps.stylingFor),
-        intro: introTurn && introTurn.ok ? { number: 0, input: "", rawOutput: introTurn.rawOutput, styledOutput: introTurn.styledOutput, fallbackReason: introTurn.fallbackReason } : null,
+        intro:
+          introTurn && introTurn.ok
+            ? {
+                number: 0,
+                input: "",
+                rawOutput: introTurn.rawOutput,
+                styledOutput: introTurn.styledOutput,
+                fallbackReason: introTurn.fallbackReason,
+              }
+            : null,
       });
     } catch (err) {
       await deps.repos.playSessions.delete(sid).catch(() => undefined);
       await rm(saveDir, { recursive: true, force: true }).catch(() => undefined);
       const mapped = mapError(err);
       if (mapped) return reply.code(mapped.status).send(mapped.body);
-      return reply.code(500).send({ error: "start_failed", message: "no se pudo iniciar la partida" });
+      return reply
+        .code(500)
+        .send({ error: "start_failed", message: "no se pudo iniciar la partida" });
     }
   });
 
@@ -222,8 +295,16 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
   app.delete("/sessions/:id", { preHandler: auth }, async (req, reply) => {
     const session = await ownedSession(req, reply);
     if (!session) return reply;
-    const outcome = await deleteGame({ client: deps.client, repos: deps.repos }, session._id, undefined, saveDirOf(session._id));
-    if (!outcome.ok) return reply.code(500).send({ error: "delete_failed", message: "no se pudo borrar la partida" });
+    const outcome = await deleteGame(
+      { client: deps.client, repos: deps.repos },
+      session._id,
+      undefined,
+      saveDirOf(session._id),
+    );
+    if (!outcome.ok)
+      return reply
+        .code(500)
+        .send({ error: "delete_failed", message: "no se pudo borrar la partida" });
     await deps.pool.remove(session._id, session.userId).catch(() => undefined);
     return reply.code(204).send();
   });
@@ -232,9 +313,12 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     const session = await ownedSession(req, reply);
     if (!session) return reply;
     const body = settingsBody.safeParse(req.body);
-    if (!body.success) return reply.code(400).send({ error: "invalid_request", message: "ajustes no válidos" });
+    if (!body.success)
+      return reply.code(400).send({ error: "invalid_request", message: "ajustes no válidos" });
     if (body.data.stylingEnabled === true && !deps.stylingFor) {
-      return reply.code(409).send({ error: "styling_unavailable", message: "la estilización no está configurada" });
+      return reply
+        .code(409)
+        .send({ error: "styling_unavailable", message: "la estilización no está configurada" });
     }
     if (body.data.playerLanguage !== undefined) {
       await deps.repos.playSessions.setPlayerLanguage(session._id, body.data.playerLanguage);
@@ -243,7 +327,10 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       await deps.repos.playSessions.setStyling(session._id, body.data.stylingEnabled);
     }
     const updated = await deps.repos.playSessions.findById(session._id);
-    return reply.send({ playerLanguage: updated?.playerLanguage, stylingEnabled: updated?.stylingEnabled });
+    return reply.send({
+      playerLanguage: updated?.playerLanguage,
+      stylingEnabled: updated?.stylingEnabled,
+    });
   });
 
   app.post("/sessions/:id/turns", { preHandler: auth }, async (req, reply) => {
@@ -254,10 +341,19 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       return reply.code(400).send({ error: "invalid_input", message: "entrada no válida" });
     }
     const game = await routeGame(session.gameId);
-    if (!game) return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+    if (!game)
+      return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
 
     const gameLanguage = await gameLanguageOf(deps, game.gameId);
-    const request = { deps, session, game, ctx: req.auth as AuthContext, gameLanguage, input: body.data.input, confirmed: body.data.confirmed === true };
+    const request = {
+      deps,
+      session,
+      game,
+      ctx: req.auth as AuthContext,
+      gameLanguage,
+      input: body.data.input,
+      confirmed: body.data.confirmed === true,
+    };
     if (body.data.stream !== true) {
       const result = await guarded(session, () => handleInput(request));
       return reply.code(result.status).send(result.body);
@@ -265,7 +361,9 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     // SSE (10.2): token mientras se estiliza; al terminar, turn + final (validado o RAW) o error.
     const sse = startSse(reply);
     try {
-      const result = await guarded(session, () => handleInput({ ...request, onToken: (text) => sse.send("token", { text }) }));
+      const result = await guarded(session, () =>
+        handleInput({ ...request, onToken: (text) => sse.send("token", { text }) }),
+      );
       if (result.status === 200) {
         sse.send("turn", result.body);
         sse.send("final", result.body);
@@ -279,40 +377,75 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     return reply;
   });
 
-  app.post<{ Params: { id: string; n: string } }>("/sessions/:id/turns/:n/edit", { preHandler: auth }, async (req, reply) => {
-    const session = await ownedSession(req, reply);
-    if (!session) return reply;
-    const n = Number(req.params.n);
-    const body = editBody.safeParse(req.body);
-    if (!Number.isInteger(n) || n < 1 || !body.success || body.data.input.length > deps.maxInputChars) {
-      return reply.code(400).send({ error: "invalid_request", message: "edición no válida" });
-    }
-    const game = await routeGame(session.gameId);
-    if (!game) return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
-    const result = await guarded(session, () =>
-      withSlot(deps, session, game, async (slot, pending) => {
-        const edited = await editTurn({ client: deps.client, repos: deps.repos }, session._id, n, body.data.input, slot.live, restoreOptsOf(deps, game, session._id));
-        if (!edited.ok) {
-          return { status: editStatus(edited.reason), body: { error: edited.reason, notices: [...pending, ...edited.notices] } };
-        }
-        slot.live = edited.live;
-        return { status: 200, body: { turn: turnResult(edited.turn), notices: [...pending, ...edited.notices] } };
-      }),
-    );
-    return reply.code(result.status).send(result.body);
-  });
-
+  app.post<{ Params: { id: string; n: string } }>(
+    "/sessions/:id/turns/:n/edit",
+    { preHandler: auth },
+    async (req, reply) => {
+      const session = await ownedSession(req, reply);
+      if (!session) return reply;
+      const n = Number(req.params.n);
+      const body = editBody.safeParse(req.body);
+      if (
+        !Number.isInteger(n) ||
+        n < 1 ||
+        !body.success ||
+        body.data.input.length > deps.maxInputChars
+      ) {
+        return reply.code(400).send({ error: "invalid_request", message: "edición no válida" });
+      }
+      const game = await routeGame(session.gameId);
+      if (!game)
+        return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      const result = await guarded(session, () =>
+        withSlot(deps, session, game, async (slot, pending) => {
+          const edited = await editTurn(
+            { client: deps.client, repos: deps.repos },
+            session._id,
+            n,
+            body.data.input,
+            slot.live,
+            restoreOptsOf(deps, game, session._id),
+          );
+          if (!edited.ok) {
+            return {
+              status: editStatus(edited.reason),
+              body: { error: edited.reason, notices: [...pending, ...edited.notices] },
+            };
+          }
+          slot.live = edited.live;
+          return {
+            status: 200,
+            body: { turn: turnResult(edited.turn), notices: [...pending, ...edited.notices] },
+          };
+        }),
+      );
+      return reply.code(result.status).send(result.body);
+    },
+  );
 }
 
 /** Ejecuta `use` con el slot de la partida; si no hay proceso, lo reconstruye desde el último save. */
-function withSlot<R>(deps: GameRouteDeps, session: PlaySessionDoc, game: RouteGame, use: Use<R>): Promise<R> {
+function withSlot<R>(
+  deps: GameRouteDeps,
+  session: PlaySessionDoc,
+  game: RouteGame,
+  use: Use<R>,
+): Promise<R> {
   return deps.pool.run(
     session._id,
     session.userId,
     async (): Promise<GameSlot> => {
-      const r = await rehydrate({ client: deps.client, repos: deps.repos }, session._id, restoreOptsOf(deps, game, session._id));
+      const r = await rehydrate(
+        { client: deps.client, repos: deps.repos },
+        session._id,
+        restoreOptsOf(deps, game, session._id),
+      );
       if (!r.ok) throw new SessionNotFoundError();
-      return { live: r.live, pendingNotices: [...r.notices], dispose: () => r.live.interpreter.kill() };
+      return {
+        live: r.live,
+        pendingNotices: [...r.notices],
+        dispose: () => r.live.interpreter.kill(),
+      };
     },
     (slot) => use(slot, slot.pendingNotices.splice(0)),
   );
@@ -343,20 +476,42 @@ async function handleInput(r: InputRequest): Promise<Reply> {
     return { status: 200, body: { kind: "meta", command: "save", notices: out.notices } };
   }
   if (parsed.kind === "meta" && parsed.command === "restart" && !r.confirmed) {
-    return { status: 409, body: { error: "not_confirmed", message: "el reinicio requiere confirmación" } };
+    return {
+      status: 409,
+      body: { error: "not_confirmed", message: "el reinicio requiere confirmación" },
+    };
   }
   if (parsed.kind === "meta") {
     return withSlot(deps, session, game, async (slot, pending) => {
       if (parsed.command === "undo") {
-        const out = await undoLastTurn({ client: deps.client, repos: deps.repos }, session._id, slot.live, restoreOptsOf(deps, game, session._id));
+        const out = await undoLastTurn(
+          { client: deps.client, repos: deps.repos },
+          session._id,
+          slot.live,
+          restoreOptsOf(deps, game, session._id),
+        );
         if (out.ok) slot.live = out.live;
-        return { status: out.ok ? 200 : 409, body: { kind: "meta", command: "undo", notices: [...pending, ...out.notices] } };
+        return {
+          status: out.ok ? 200 : 409,
+          body: { kind: "meta", command: "undo", notices: [...pending, ...out.notices] },
+        };
       }
-      const out = await restartGame({ client: deps.client, repos: deps.repos }, session._id, slot.live, restoreOptsOf(deps, game, session._id), true);
+      const out = await restartGame(
+        { client: deps.client, repos: deps.repos },
+        session._id,
+        slot.live,
+        restoreOptsOf(deps, game, session._id),
+        true,
+      );
       if (out.ok) slot.live = out.live;
       return {
         status: out.ok ? 200 : 500,
-        body: { kind: "meta", command: "restart", intro: out.ok ? out.introOutput : null, notices: [...pending, ...out.notices] },
+        body: {
+          kind: "meta",
+          command: "restart",
+          intro: out.ok ? out.introOutput : null,
+          notices: [...pending, ...out.notices],
+        },
       };
     });
   }
@@ -371,21 +526,40 @@ async function handleInput(r: InputRequest): Promise<Reply> {
     translator: deps.translatorFor(session.userId),
   });
   if (translation.kind === "rejected") {
-    const status = translation.error === "llm_limited" ? 429 : translation.error === "translation_failed" || translation.error === "translation_invalid" ? 422 : 400;
-    return { status, body: { error: translation.error, ...(translation.limit ? { limit: translation.limit } : {}) } };
+    const status =
+      translation.error === "llm_limited"
+        ? 429
+        : translation.error === "translation_failed" || translation.error === "translation_invalid"
+          ? 422
+          : 400;
+    return {
+      status,
+      body: {
+        error: translation.error,
+        ...(translation.limit ? { limit: translation.limit } : {}),
+      },
+    };
   }
   if (translation.kind === "clarify") {
     return { status: 200, body: { kind: "clarify", alternatives: translation.alternatives } };
   }
 
   return withSlot(deps, session, game, async (slot, pending) => {
-    const turn = await runTurn(turnDepsOf(deps, ctx, r.gameLanguage, r.onToken), session._id, translation.command, slot.live);
+    const turn = await runTurn(
+      turnDepsOf(deps, ctx, r.gameLanguage, r.onToken),
+      session._id,
+      translation.command,
+      slot.live,
+    );
     const notes = [
       ...pending,
       ...translation.notices.map((code) => notice(code, "info", session.activeTurn)),
       ...turn.notices,
     ];
-    return { status: turn.ok ? 200 : 500, body: { kind: "turn", ...turnResult(turn), notices: notes } };
+    return {
+      status: turn.ok ? 200 : 500,
+      body: { kind: "turn", ...turnResult(turn), notices: notes },
+    };
   });
 }
 
@@ -395,11 +569,17 @@ async function gameLanguageOf(deps: GameRouteDeps, gameId: string): Promise<stri
   return doc?.gameLanguage.code ?? null;
 }
 
-function turnDepsOf(deps: GameRouteDeps, ctx: AuthContext, gameLanguage: string | null, onToken?: (text: string) => void): TurnDeps {
+function turnDepsOf(
+  deps: GameRouteDeps,
+  ctx: AuthContext,
+  gameLanguage: string | null,
+  onToken?: (text: string) => void,
+): TurnDeps {
   const base = deps.stylingFor?.(ctx.userId);
-  const styling = base && gameLanguage
-    ? { ...base, uiLanguage: ctx.user.uiLanguage, gameLanguage, ...(onToken ? { onToken } : {}) }
-    : undefined;
+  const styling =
+    base && gameLanguage
+      ? { ...base, uiLanguage: ctx.user.uiLanguage, gameLanguage, ...(onToken ? { onToken } : {}) }
+      : undefined;
   return { client: deps.client, repos: deps.repos, ...(styling ? { styling } : {}) };
 }
 
@@ -415,16 +595,20 @@ function restoreOptsOf(deps: GameRouteDeps, game: RouteGame, sid: string): Resto
 }
 
 function mapError(err: unknown): Reply | null {
-  if (err instanceof SessionBusyError) return { status: 409, body: { error: "busy", message: err.message } };
-  if (err instanceof SessionNotFoundError) return { status: 404, body: { error: "not_found", message: err.message } };
+  if (err instanceof SessionBusyError)
+    return { status: 409, body: { error: "busy", message: err.message } };
+  if (err instanceof SessionNotFoundError)
+    return { status: 404, body: { error: "not_found", message: err.message } };
   if (err instanceof PoolBusyError) {
     return err.code === "user_limit"
       ? { status: 429, body: { error: err.code, message: err.message } }
       : { status: 503, body: { error: err.code, message: err.message } };
   }
   if (err instanceof InterpreterError) {
-    if (err.code === "timeout") return { status: 504, body: { error: "timeout", message: err.message } };
-    if (err.code === "exited" || err.code === "closed") return { status: 410, body: { error: "session_ended", message: err.message } };
+    if (err.code === "timeout")
+      return { status: 504, body: { error: "timeout", message: err.message } };
+    if (err.code === "exited" || err.code === "closed")
+      return { status: 410, body: { error: "session_ended", message: err.message } };
   }
   return null;
 }

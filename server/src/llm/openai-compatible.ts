@@ -1,4 +1,10 @@
-import { StyleResultSchema, TranslationResultSchema, type LlmProvider, type StyleResult, type TranslationResult } from "./provider.js";
+import {
+  StyleResultSchema,
+  TranslationResultSchema,
+  type LlmProvider,
+  type StyleResult,
+  type TranslationResult,
+} from "./provider.js";
 
 export type ProviderErrorCode = "timeout" | "http_error" | "network" | "invalid_response";
 
@@ -66,7 +72,13 @@ export function createOpenAiCompatibleProvider(opts: OpenAiCompatibleOptions): L
   const fetchImpl = opts.fetchImpl ?? fetch;
   const url = `${opts.baseUrl.replace(/\/+$/, "")}/chat/completions`;
 
-  async function call(name: string, schema: object, system: string, user: string, onDelta?: (text: string) => void): Promise<unknown> {
+  async function call(
+    name: string,
+    schema: object,
+    system: string,
+    user: string,
+    onDelta?: (text: string) => void,
+  ): Promise<unknown> {
     const streaming = onDelta !== undefined;
     let res: Response;
     try {
@@ -137,7 +149,8 @@ export function createOpenAiCompatibleProvider(opts: OpenAiCompatibleOptions): L
       const user = `Entrada: ${input}\nContexto reciente del juego:\n${ctx.recentOutput}`;
       const raw = await call("translation", TRANSLATION_SCHEMA, system, user);
       const parsed = TranslationResultSchema.safeParse(raw);
-      if (!parsed.success) throw new ProviderError("invalid_response", "traducción fuera de esquema");
+      if (!parsed.success)
+        throw new ProviderError("invalid_response", "traducción fuera de esquema");
       return parsed.data;
     },
 
@@ -151,7 +164,8 @@ export function createOpenAiCompatibleProvider(opts: OpenAiCompatibleOptions): L
       const body = await call("styled_turn", STYLE_SCHEMA, system, user, onToken);
 
       const parsed = StyleResultSchema.safeParse(body);
-      if (!parsed.success) throw new ProviderError("invalid_response", "estilización fuera de esquema");
+      if (!parsed.success)
+        throw new ProviderError("invalid_response", "estilización fuera de esquema");
       return parsed.data;
     },
   };
@@ -174,7 +188,10 @@ function extractTotalTokens(body: unknown): number {
  * Lee un flujo SSE de chat/completions: emite cada delta de contenido y acumula el texto y el
  * total de tokens (chunk final con usage, si el proveedor lo envía).
  */
-async function readDeltas(res: Response, onDelta: (text: string) => void): Promise<{ content: string; totalTokens: number }> {
+async function readDeltas(
+  res: Response,
+  onDelta: (text: string) => void,
+): Promise<{ content: string; totalTokens: number }> {
   if (!res.body) throw new Error("respuesta sin cuerpo");
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -192,7 +209,10 @@ async function readDeltas(res: Response, onDelta: (text: string) => void): Promi
       if (!line.startsWith("data:")) continue;
       const payload = line.slice(5).trim();
       if (payload === "[DONE]") return { content, totalTokens };
-      const chunk = JSON.parse(payload) as { choices?: Array<{ delta?: { content?: unknown } }>; usage?: { total_tokens?: unknown } };
+      const chunk = JSON.parse(payload) as {
+        choices?: Array<{ delta?: { content?: unknown } }>;
+        usage?: { total_tokens?: unknown };
+      };
       const delta = chunk.choices?.[0]?.delta?.content;
       if (typeof delta === "string" && delta.length > 0) {
         content += delta;

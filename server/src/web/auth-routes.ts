@@ -77,7 +77,10 @@ export function ownedBy(userId: string, ownerId: string | undefined): boolean {
   return ownerId !== undefined && ownerId === userId;
 }
 
-export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps & { publicOrigin: string }): void {
+export function registerAuthRoutes(
+  app: FastifyInstance,
+  deps: AuthDeps & { publicOrigin: string },
+): void {
   const secure = deps.publicOrigin.startsWith("https://");
   const auth = authenticate(deps);
 
@@ -97,7 +100,9 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps & { publ
     "/auth/:provider/callback",
     async (req, reply) => {
       if (!isProviderName(req.params.provider)) {
-        return reply.code(404).send({ error: "unknown_provider", message: "proveedor no soportado" });
+        return reply
+          .code(404)
+          .send({ error: "unknown_provider", message: "proveedor no soportado" });
       }
       const { code, state } = req.query;
       if (!code || !state) {
@@ -112,7 +117,9 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps & { publ
       });
       if (!result.ok) {
         if (result.reason === "provider_error") {
-          return reply.code(502).send({ error: "provider_error", message: "el proveedor no respondió" });
+          return reply
+            .code(502)
+            .send({ error: "provider_error", message: "el proveedor no respondió" });
         }
         return reply.code(400).send({ error: "invalid_state", message: "state inválido" });
       }

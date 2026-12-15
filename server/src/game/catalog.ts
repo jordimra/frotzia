@@ -18,10 +18,7 @@ export interface CatalogGame {
 }
 
 export type CatalogRejectReason =
-  | "outside_stories_dir"
-  | "missing_file"
-  | "not_a_file"
-  | "invalid_z_header";
+  "outside_stories_dir" | "missing_file" | "not_a_file" | "invalid_z_header";
 
 export interface CatalogRejection {
   readonly gameId: string;
@@ -35,7 +32,9 @@ export interface CatalogLoadResult {
 
 function isInside(root: string, target: string): boolean {
   const rel = relative(root, target);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel) && !rel.split(sep).includes(".."));
+  return (
+    rel === "" || (!rel.startsWith("..") && !isAbsolute(rel) && !rel.split(sep).includes(".."))
+  );
 }
 
 /**

@@ -33,7 +33,12 @@ function clock(start: Date) {
 describe("LlmQuota (8.5)", () => {
   it("rechaza con rate_limited al agotar las peticiones por minuto (429)", async () => {
     const c = clock(new Date("2026-03-01T10:00:00Z"));
-    const quota = new LlmQuota({ requestsPerMinute: 2, dailyTokenBudget: 1000, usage: memoryUsage(), now: c.now });
+    const quota = new LlmQuota({
+      requestsPerMinute: 2,
+      dailyTokenBudget: 1000,
+      usage: memoryUsage(),
+      now: c.now,
+    });
     await quota.acquire("u1");
     await quota.acquire("u1");
     await expect(quota.acquire("u1")).rejects.toMatchObject({ reason: "rate_limited" });
@@ -43,7 +48,12 @@ describe("LlmQuota (8.5)", () => {
 
   it("recupera capacidad con el paso del tiempo", async () => {
     const c = clock(new Date("2026-03-01T10:00:00Z"));
-    const quota = new LlmQuota({ requestsPerMinute: 2, dailyTokenBudget: 1000, usage: memoryUsage(), now: c.now });
+    const quota = new LlmQuota({
+      requestsPerMinute: 2,
+      dailyTokenBudget: 1000,
+      usage: memoryUsage(),
+      now: c.now,
+    });
     await quota.acquire("u1");
     await quota.acquire("u1");
     await expect(quota.acquire("u1")).rejects.toBeInstanceOf(LlmLimitError);
@@ -52,11 +62,19 @@ describe("LlmQuota (8.5)", () => {
   });
 
   it("presupuesto diario agotado: budget_exhausted y el proveedor no se llama", async () => {
-    const quota = new LlmQuota({ requestsPerMinute: 60, dailyTokenBudget: 100, usage: memoryUsage(100) });
+    const quota = new LlmQuota({
+      requestsPerMinute: 60,
+      dailyTokenBudget: 100,
+      usage: memoryUsage(100),
+    });
     const translate = vi.fn(async () => tr);
     const guarded = quota.guard("u1", { translate });
     await expect(
-      guarded.translate("abre el buzón", { gameLanguage: "en", playerLanguage: "es", recentOutput: "" }),
+      guarded.translate("abre el buzón", {
+        gameLanguage: "en",
+        playerLanguage: "es",
+        recentOutput: "",
+      }),
     ).rejects.toMatchObject({ reason: "budget_exhausted" });
     expect(translate).not.toHaveBeenCalled();
   });
@@ -76,7 +94,11 @@ describe("LlmQuota (8.5)", () => {
   });
 
   it("resolveInput con el límite agotado: traducción rechazada con llm_limited, envío directo intacto", async () => {
-    const quota = new LlmQuota({ requestsPerMinute: 60, dailyTokenBudget: 10, usage: memoryUsage(10) });
+    const quota = new LlmQuota({
+      requestsPerMinute: 60,
+      dailyTokenBudget: 10,
+      usage: memoryUsage(10),
+    });
     const translate = vi.fn(async () => tr);
     const base = {
       playerLanguage: "es",
@@ -105,7 +127,11 @@ describe("LlmQuota (8.5)", () => {
   });
 
   it("resolveInput con cupo disponible traduce y envía", async () => {
-    const quota = new LlmQuota({ requestsPerMinute: 60, dailyTokenBudget: 1000, usage: memoryUsage() });
+    const quota = new LlmQuota({
+      requestsPerMinute: 60,
+      dailyTokenBudget: 1000,
+      usage: memoryUsage(),
+    });
     const res = await resolveInput({
       rawInput: "abre el buzón",
       playerLanguage: "es",

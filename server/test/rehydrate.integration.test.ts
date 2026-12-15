@@ -57,7 +57,9 @@ describe("rehidratación (integración)", () => {
     await ensureIndexes(conn.db);
     repos = createRepositories(conn.db);
     saveDir = await mkdtemp(join(tmpdir(), "frotzia-rehydrate-"));
-    const parsed = parseZHeader(new Uint8Array(await readFile(ADVENT).catch(() => new Uint8Array())));
+    const parsed = parseZHeader(
+      new Uint8Array(await readFile(ADVENT).catch(() => new Uint8Array())),
+    );
     story = parsed.ok ? parsed.header : ({} as ZHeader);
   }, SETUP_TIMEOUT_MS);
 
@@ -106,7 +108,11 @@ describe("rehidratación (integración)", () => {
     async () => {
       const sid = await createSession();
       const started = await Interpreter.start(
-        { command: dfrotz as string, args: ["-m", "-q", "-R", ".", "-s", "1", ADVENT], cwd: saveDir },
+        {
+          command: dfrotz as string,
+          args: ["-m", "-q", "-R", ".", "-s", "1", ADVENT],
+          cwd: saveDir,
+        },
         LIMITS,
       );
       const live: LiveGame = { interpreter: started.interpreter, story, saveVerb: "save", saveDir };
@@ -118,7 +124,10 @@ describe("rehidratación (integración)", () => {
       // Reinicio simulado: el save del turno 1 queda corrupto en la base de datos.
       await conn.db
         .collection("saves")
-        .updateOne({ playSessionId: sid, turnNumber: 1 }, { $set: { data: new Binary(Buffer.from("nope")) } });
+        .updateOne(
+          { playSessionId: sid, turnNumber: 1 },
+          { $set: { data: new Binary(Buffer.from("nope")) } },
+        );
 
       const res = await rehydrate({ client: conn.client, repos }, sid, rehydrateOpts());
       expect(res).toMatchObject({

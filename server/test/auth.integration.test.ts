@@ -18,7 +18,11 @@ const SETUP_TIMEOUT_MS = 180_000;
 const ORIGIN = "http://localhost:3000";
 
 /** Proveedor simulado: el "código" identifica el perfil que devuelve. */
-function fakeProvider(name: ProviderName, profiles: Map<string, ExternalProfile>, verifiers: string[]) {
+function fakeProvider(
+  name: ProviderName,
+  profiles: Map<string, ExternalProfile>,
+  verifiers: string[],
+) {
   const port: OAuthProviderPort = {
     name,
     authorizationUrl: (state) => `https://fake.example/${name}?state=${encodeURIComponent(state)}`,
@@ -248,13 +252,19 @@ describe("autenticación (integración)", () => {
       const s = await start(app, "google");
       const { token } = await finish(app, "google", "c", s);
       expect(token).toBeTruthy();
-      const stored = await conn.db.collection("authSessions").findOne({ tokenHash: hashToken(token!) });
+      const stored = await conn.db
+        .collection("authSessions")
+        .findOne({ tokenHash: hashToken(token!) });
       expect(stored).not.toBeNull();
-      expect(JSON.stringify(await conn.db.collection("authSessions").find({}).toArray())).not.toContain(token!);
-      const cookie = (await app.inject({
-        method: "GET",
-        url: "/auth/google/login",
-      })).headers["set-cookie"];
+      expect(
+        JSON.stringify(await conn.db.collection("authSessions").find({}).toArray()),
+      ).not.toContain(token!);
+      const cookie = (
+        await app.inject({
+          method: "GET",
+          url: "/auth/google/login",
+        })
+      ).headers["set-cookie"];
       expect(String(cookie)).toContain("HttpOnly");
       expect(String(cookie)).toContain("SameSite=Lax");
     });
@@ -265,8 +275,13 @@ describe("autenticación (integración)", () => {
       const { token } = await login(app, "google", "c");
       expect((await app.inject({ method: "GET", url: "/me" })).statusCode).toBe(401);
       expect(
-        (await app.inject({ method: "GET", url: "/me", headers: { cookie: `${SESSION_COOKIE}=desconocido` } }))
-          .statusCode,
+        (
+          await app.inject({
+            method: "GET",
+            url: "/me",
+            headers: { cookie: `${SESSION_COOKIE}=desconocido` },
+          })
+        ).statusCode,
       ).toBe(401);
       await conn.db.collection("authSessions").updateMany({}, { $set: { expiresAt: new Date(0) } });
       const expired = await app.inject({
@@ -284,9 +299,17 @@ describe("autenticación (integración)", () => {
       const { token } = await login(app, "google", "c");
       const past = new Date(Date.now() + 60_000);
       await conn.db.collection("authSessions").updateMany({}, { $set: { expiresAt: past } });
-      await app.inject({ method: "GET", url: "/me", headers: { cookie: `${SESSION_COOKIE}=${token}` } });
-      const doc = await conn.db.collection("authSessions").findOne({ tokenHash: hashToken(token!) });
-      expect((doc?.["expiresAt"] as Date).getTime()).toBeGreaterThan(past.getTime() + 24 * 3600_000);
+      await app.inject({
+        method: "GET",
+        url: "/me",
+        headers: { cookie: `${SESSION_COOKIE}=${token}` },
+      });
+      const doc = await conn.db
+        .collection("authSessions")
+        .findOne({ tokenHash: hashToken(token!) });
+      expect((doc?.["expiresAt"] as Date).getTime()).toBeGreaterThan(
+        past.getTime() + 24 * 3600_000,
+      );
     });
 
     it("logout invalida la sesión y las peticiones posteriores reciben 401", async () => {
@@ -303,7 +326,9 @@ describe("autenticación (integración)", () => {
       });
       expect(out.statusCode).toBe(204);
       expect(String(out.headers["set-cookie"])).toContain("Max-Age=0");
-      expect((await app.inject({ method: "GET", url: "/me", headers: { cookie } })).statusCode).toBe(401);
+      expect(
+        (await app.inject({ method: "GET", url: "/me", headers: { cookie } })).statusCode,
+      ).toBe(401);
     });
   });
 
@@ -324,7 +349,12 @@ describe("autenticación (integración)", () => {
       const res = await app.inject({
         method: "PATCH",
         url: "/me/language",
-        headers: { cookie: a.cookie, origin: ORIGIN, "x-csrf-token": a.csrf, "content-type": "application/json" },
+        headers: {
+          cookie: a.cookie,
+          origin: ORIGIN,
+          "x-csrf-token": a.csrf,
+          "content-type": "application/json",
+        },
         payload: { uiLanguage: "fr", userId: b.id },
       });
       expect(res.statusCode).toBe(200);
@@ -349,9 +379,21 @@ describe("autenticación (integración)", () => {
         createdAt: new Date(),
         lastActivityAt: new Date(),
       });
-      const foreign = await app.inject({ method: "GET", url: "/probe/session/ps-of-b", headers: { cookie: a.cookie } });
-      const missing = await app.inject({ method: "GET", url: "/probe/session/no-existe", headers: { cookie: a.cookie } });
-      const owner = await app.inject({ method: "GET", url: "/probe/session/ps-of-b", headers: { cookie: b.cookie } });
+      const foreign = await app.inject({
+        method: "GET",
+        url: "/probe/session/ps-of-b",
+        headers: { cookie: a.cookie },
+      });
+      const missing = await app.inject({
+        method: "GET",
+        url: "/probe/session/no-existe",
+        headers: { cookie: a.cookie },
+      });
+      const owner = await app.inject({
+        method: "GET",
+        url: "/probe/session/ps-of-b",
+        headers: { cookie: b.cookie },
+      });
       expect(foreign.statusCode).toBe(404);
       expect(foreign.body).toBe(missing.body);
       expect(owner.statusCode).toBe(200);
@@ -379,7 +421,9 @@ describe("autenticación (integración)", () => {
       expect(evil.statusCode).toBe(403);
       expect(noToken.statusCode).toBe(403);
       expect(wrongToken.statusCode).toBe(403);
-      expect((await app.inject({ method: "GET", url: "/me", headers: { cookie: a.cookie } })).statusCode).toBe(200);
+      expect(
+        (await app.inject({ method: "GET", url: "/me", headers: { cookie: a.cookie } })).statusCode,
+      ).toBe(200);
     });
 
     it("no administrador recibe 403 en endpoints de administración", async () => {
@@ -388,7 +432,11 @@ describe("autenticación (integración)", () => {
       const app = buildApp();
       await sessionOf(app, "google", "a"); // primer usuario: administrador por bootstrap
       const b = await sessionOf(app, "google", "b");
-      const res = await app.inject({ method: "GET", url: "/admin/status", headers: { cookie: b.cookie } });
+      const res = await app.inject({
+        method: "GET",
+        url: "/admin/status",
+        headers: { cookie: b.cookie },
+      });
       expect(res.statusCode).toBe(403);
     });
 
@@ -398,7 +446,11 @@ describe("autenticación (integración)", () => {
       const app = buildApp([{ provider: "github", externalId: "42" }]);
       await sessionOf(app, "google", "a");
       const h = await sessionOf(app, "github", "h");
-      const res = await app.inject({ method: "GET", url: "/admin/status", headers: { cookie: h.cookie } });
+      const res = await app.inject({
+        method: "GET",
+        url: "/admin/status",
+        headers: { cookie: h.cookie },
+      });
       expect(res.statusCode).toBe(200);
     });
   });
@@ -409,16 +461,26 @@ describe("autenticación (integración)", () => {
       const app = buildApp();
       const { token } = await login(app, "google", "a", "es");
       const cookie = `${SESSION_COOKIE}=${token}`;
-      expect((await app.inject({ method: "GET", url: "/me", headers: { cookie } })).json().uiLanguage).toBe("es");
-      const csrf = (await app.inject({ method: "GET", url: "/me", headers: { cookie } })).json().csrfToken as string;
+      expect(
+        (await app.inject({ method: "GET", url: "/me", headers: { cookie } })).json().uiLanguage,
+      ).toBe("es");
+      const csrf = (await app.inject({ method: "GET", url: "/me", headers: { cookie } })).json()
+        .csrfToken as string;
       const patch = await app.inject({
         method: "PATCH",
         url: "/me/language",
-        headers: { cookie, origin: ORIGIN, "x-csrf-token": csrf, "content-type": "application/json" },
+        headers: {
+          cookie,
+          origin: ORIGIN,
+          "x-csrf-token": csrf,
+          "content-type": "application/json",
+        },
         payload: { uiLanguage: "de" },
       });
       expect(patch.statusCode).toBe(200);
-      expect((await app.inject({ method: "GET", url: "/me", headers: { cookie } })).json().uiLanguage).toBe("de");
+      expect(
+        (await app.inject({ method: "GET", url: "/me", headers: { cookie } })).json().uiLanguage,
+      ).toBe("de");
     });
 
     it("código inválido responde 400 y conserva el valor anterior", async () => {
@@ -426,17 +488,25 @@ describe("autenticación (integración)", () => {
       const app = buildApp();
       const { token } = await login(app, "google", "a", "de");
       const cookie = `${SESSION_COOKIE}=${token}`;
-      const csrf = (await app.inject({ method: "GET", url: "/me", headers: { cookie } })).json().csrfToken as string;
+      const csrf = (await app.inject({ method: "GET", url: "/me", headers: { cookie } })).json()
+        .csrfToken as string;
       for (const bad of ["es-ES", "xx", "", 5]) {
         const res = await app.inject({
           method: "PATCH",
           url: "/me/language",
-          headers: { cookie, origin: ORIGIN, "x-csrf-token": csrf, "content-type": "application/json" },
+          headers: {
+            cookie,
+            origin: ORIGIN,
+            "x-csrf-token": csrf,
+            "content-type": "application/json",
+          },
           payload: { uiLanguage: bad },
         });
         expect(res.statusCode).toBe(400);
       }
-      expect((await app.inject({ method: "GET", url: "/me", headers: { cookie } })).json().uiLanguage).toBe("de");
+      expect(
+        (await app.inject({ method: "GET", url: "/me", headers: { cookie } })).json().uiLanguage,
+      ).toBe("de");
     });
   });
 

@@ -27,7 +27,11 @@ const SETUP_TIMEOUT_MS = 180_000;
 const dfrotz = process.env.DFROTZ_PATH;
 const here = dirname(fileURLToPath(import.meta.url));
 const ADVENT = join(here, "..", "..", "fixtures", "stories", "Advent.z5");
-const LIMITS: InterpreterLimits = { turnTimeoutMs: 8000, turnQuiescenceMs: 500, maxOutputChars: 20_000 };
+const LIMITS: InterpreterLimits = {
+  turnTimeoutMs: 8000,
+  turnQuiescenceMs: 500,
+  maxOutputChars: 20_000,
+};
 
 describe.skipIf(!dfrotz || !existsSync(ADVENT))("operaciones de partida (integración)", () => {
   let repl: MongoMemoryReplSet;
@@ -138,7 +142,11 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("operaciones de partida (integra
   it("un fallo de transacción en el rollback termina el proceso nuevo y deja el viejo intacto", async () => {
     const { sid, live } = await playToTurnOne();
     const brokenDeps = {
-      client: { startSession: () => { throw new Error("transacción caída"); } } as unknown as MongoClient,
+      client: {
+        startSession: () => {
+          throw new Error("transacción caída");
+        },
+      } as unknown as MongoClient,
       repos,
     };
     const res = await editTurn(brokenDeps, sid, 1, "look", live, restoreOpts);
@@ -197,7 +205,11 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("operaciones de partida (integra
   it("borrado con fallo de transacción no elimina nada", async () => {
     const { sid, live } = await playToTurnOne();
     const brokenDeps = {
-      client: { startSession: () => { throw new Error("transacción caída"); } } as unknown as MongoClient,
+      client: {
+        startSession: () => {
+          throw new Error("transacción caída");
+        },
+      } as unknown as MongoClient,
       repos,
     };
     const res = await deleteGame(brokenDeps, sid, live, saveDir);

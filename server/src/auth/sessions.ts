@@ -82,7 +82,13 @@ export function serializeCookie(
   value: string,
   opts: { maxAgeSec: number; secure: boolean },
 ): string {
-  const parts = [`${name}=${value}`, "Path=/", "HttpOnly", "SameSite=Lax", `Max-Age=${opts.maxAgeSec}`];
+  const parts = [
+    `${name}=${value}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${opts.maxAgeSec}`,
+  ];
   if (opts.secure) parts.push("Secure");
   return parts.join("; ");
 }

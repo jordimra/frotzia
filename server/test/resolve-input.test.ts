@@ -12,7 +12,9 @@ const tr = (over: Partial<TranslationResult> = {}): TranslationResult => ({
   ...over,
 });
 
-function opts(over: Partial<ResolveInputOptions> & { translate?: TranslationResult | Error | unknown }): ResolveInputOptions {
+function opts(
+  over: Partial<ResolveInputOptions> & { translate?: TranslationResult | Error | unknown },
+): ResolveInputOptions {
   const { translate, ...rest } = over;
   const provider = createFakeProvider({
     translate: () => {
@@ -45,7 +47,12 @@ describe("resolveInput", () => {
 
   it("en modo auto y mismo idioma detectado respeta la entrada original", async () => {
     const res = await resolveInput(
-      opts({ rawInput: "e", playerLanguage: "auto", gameLanguage: { code: "es" }, translate: tr({ sourceLanguage: "es", command: "east" }) }),
+      opts({
+        rawInput: "e",
+        playerLanguage: "auto",
+        gameLanguage: { code: "es" },
+        translate: tr({ sourceLanguage: "es", command: "east" }),
+      }),
     );
     expect(res).toEqual({ kind: "send", command: "e", notices: [] });
   });
@@ -58,7 +65,9 @@ describe("resolveInput", () => {
   });
 
   it("pide desambiguación si la confianza es baja", async () => {
-    const res = await resolveInput(opts({ translate: tr({ confidence: 0.4, alternatives: ["x"] }) }));
+    const res = await resolveInput(
+      opts({ translate: tr({ confidence: 0.4, alternatives: ["x"] }) }),
+    );
     expect(res).toEqual({ kind: "clarify", alternatives: ["x"] });
   });
 

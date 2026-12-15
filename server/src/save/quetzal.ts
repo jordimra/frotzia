@@ -11,11 +11,7 @@ export interface IfhdChunk {
   readonly pc: number;
 }
 
-export type QuetzalParseError =
-  | "not_quetzal"
-  | "truncated"
-  | "missing_ifhd"
-  | "invalid_ifhd";
+export type QuetzalParseError = "not_quetzal" | "truncated" | "missing_ifhd" | "invalid_ifhd";
 
 export type QuetzalParseResult =
   | { readonly ok: true; readonly ifhd: IfhdChunk; readonly chunkIds: readonly string[] }
@@ -24,8 +20,7 @@ export type QuetzalParseResult =
 export type SaveMismatch = "release" | "serial" | "checksum";
 
 export type SaveCheck =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: QuetzalParseError | SaveMismatch };
+  { readonly ok: true } | { readonly ok: false; readonly reason: QuetzalParseError | SaveMismatch };
 
 const IFHD_LENGTH = 13;
 
@@ -66,7 +61,10 @@ export function parseQuetzal(buf: Uint8Array): QuetzalParseResult {
         release: (buf[dataStart] ?? 0) * 256 + (buf[dataStart + 1] ?? 0),
         serial: readAscii(buf, dataStart + 2, 6),
         checksum: (buf[dataStart + 8] ?? 0) * 256 + (buf[dataStart + 9] ?? 0),
-        pc: ((buf[dataStart + 10] ?? 0) << 16) | ((buf[dataStart + 11] ?? 0) << 8) | (buf[dataStart + 12] ?? 0),
+        pc:
+          ((buf[dataStart + 10] ?? 0) << 16) |
+          ((buf[dataStart + 11] ?? 0) << 8) |
+          (buf[dataStart + 12] ?? 0),
       };
     }
     // Los chunks de longitud impar van seguidos de un byte de relleno.
@@ -94,7 +92,7 @@ export function checkSaveForStory(save: Uint8Array, header: ZHeader): SaveCheck 
 
 function readU32(buf: Uint8Array, start: number): number {
   return (
-    (((buf[start] ?? 0) * 0x1000000) +
-      (((buf[start + 1] ?? 0) << 16) | ((buf[start + 2] ?? 0) << 8) | (buf[start + 3] ?? 0)))
+    (buf[start] ?? 0) * 0x1000000 +
+    (((buf[start + 1] ?? 0) << 16) | ((buf[start + 2] ?? 0) << 8) | (buf[start + 3] ?? 0))
   );
 }

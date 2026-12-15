@@ -22,7 +22,9 @@ function chunk(id: string, data: Buffer): Buffer {
 }
 
 /** Construye un save IFZS mínimo con IFhd coherente con la cabecera dada. */
-function buildSave(opts: { release?: number; serial?: string; checksum?: number; extra?: Buffer[] } = {}): Buffer {
+function buildSave(
+  opts: { release?: number; serial?: string; checksum?: number; extra?: Buffer[] } = {},
+): Buffer {
   const ifhdData = Buffer.alloc(13);
   ifhdData.writeUInt16BE(opts.release ?? header.release, 0);
   ifhdData.write(opts.serial ?? header.serial, 2, "latin1");
@@ -41,7 +43,9 @@ function buildSave(opts: { release?: number; serial?: string; checksum?: number;
 
 describe("parseQuetzal", () => {
   it("lee el chunk IFhd y lista los chunks sin interpretarlos", () => {
-    const res = parseQuetzal(buildSave({ extra: [chunk("CMem", Buffer.from([9, 9])), chunk("Stks", Buffer.alloc(4))] }));
+    const res = parseQuetzal(
+      buildSave({ extra: [chunk("CMem", Buffer.from([9, 9])), chunk("Stks", Buffer.alloc(4))] }),
+    );
     expect(res).toEqual({
       ok: true,
       ifhd: { release: 1, serial: "990528", checksum: 0x9252, pc: 0x4000 },
@@ -50,7 +54,10 @@ describe("parseQuetzal", () => {
   });
 
   it("rechaza ficheros que no son FORM/IFZS", () => {
-    expect(parseQuetzal(Buffer.from("no es un save, en absoluto"))).toEqual({ ok: false, error: "not_quetzal" });
+    expect(parseQuetzal(Buffer.from("no es un save, en absoluto"))).toEqual({
+      ok: false,
+      error: "not_quetzal",
+    });
   });
 
   it("rechaza saves sin chunk IFhd", () => {
@@ -63,7 +70,10 @@ describe("parseQuetzal", () => {
 
   it("rechaza saves truncados", () => {
     const save = buildSave();
-    expect(parseQuetzal(save.subarray(0, save.length - 5))).toEqual({ ok: false, error: "truncated" });
+    expect(parseQuetzal(save.subarray(0, save.length - 5))).toEqual({
+      ok: false,
+      error: "truncated",
+    });
   });
 
   it("rechaza un IFhd con longitud incorrecta", () => {
@@ -81,18 +91,30 @@ describe("checkSaveForStory", () => {
   });
 
   it("rechaza un save de otro release", () => {
-    expect(checkSaveForStory(buildSave({ release: 2 }), header)).toEqual({ ok: false, reason: "release" });
+    expect(checkSaveForStory(buildSave({ release: 2 }), header)).toEqual({
+      ok: false,
+      reason: "release",
+    });
   });
 
   it("rechaza un save de otro serial", () => {
-    expect(checkSaveForStory(buildSave({ serial: "000000" }), header)).toEqual({ ok: false, reason: "serial" });
+    expect(checkSaveForStory(buildSave({ serial: "000000" }), header)).toEqual({
+      ok: false,
+      reason: "serial",
+    });
   });
 
   it("rechaza un save con otro checksum", () => {
-    expect(checkSaveForStory(buildSave({ checksum: 0x1234 }), header)).toEqual({ ok: false, reason: "checksum" });
+    expect(checkSaveForStory(buildSave({ checksum: 0x1234 }), header)).toEqual({
+      ok: false,
+      reason: "checksum",
+    });
   });
 
   it("rechaza un save corrupto sin ejecutar la comparación", () => {
-    expect(checkSaveForStory(Buffer.from("FORM....corrupt"), header)).toEqual({ ok: false, reason: "not_quetzal" });
+    expect(checkSaveForStory(Buffer.from("FORM....corrupt"), header)).toEqual({
+      ok: false,
+      reason: "not_quetzal",
+    });
   });
 });

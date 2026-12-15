@@ -4,14 +4,23 @@ import type { GlossaryMapping, StyleResult } from "../src/llm/provider.js";
 import { admitMappings, styleRawOutput, type StylerOptions } from "../src/style/styler.js";
 import { LruCache } from "../src/style/lru.js";
 
-const lantern: GlossaryMapping = { source: "lantern", target: "farol", category: "object", forms: [] };
+const lantern: GlossaryMapping = {
+  source: "lantern",
+  target: "farol",
+  category: "object",
+  forms: [],
+};
 const RAW = "You are in a dark room. There is a lantern here. 3 coins. North is a door.";
 const GOOD: StyleResult = {
   text: "Estás en una habitación oscura. Hay un farol aquí. 3 monedas. Al norte hay una puerta.",
   mappings: [],
 };
 
-function opts(over: Partial<StylerOptions> & { styleTurn?: (raw: string, ctx: unknown, onToken?: (t: string) => void) => Promise<StyleResult> } = {}): StylerOptions {
+function opts(
+  over: Partial<StylerOptions> & {
+    styleTurn?: (raw: string, ctx: unknown, onToken?: (t: string) => void) => Promise<StyleResult>;
+  } = {},
+): StylerOptions {
   const { styleTurn, ...rest } = over;
   return {
     provider: { styleTurn: styleTurn ?? (async () => GOOD) },
@@ -97,7 +106,12 @@ describe("styleRawOutput (9.3)", () => {
   });
 
   it("admite un término nuevo presente en la salida cruda", async () => {
-    const proposed: GlossaryMapping = { source: "door", target: "puerta", category: "object", forms: [] };
+    const proposed: GlossaryMapping = {
+      source: "door",
+      target: "puerta",
+      category: "object",
+      forms: [],
+    };
     const out = await styleRawOutput(
       req({ raw: RAW + " A brass key lies here.", glossary: [] }),
       opts({
@@ -129,17 +143,31 @@ describe("streaming de estilización", () => {
 
 describe("admitMappings (9.2)", () => {
   it("término inventado (no aparece en la salida cruda) no se admite", () => {
-    const admitted = admitMappings(RAW, [{ source: "sword", target: "espada", category: "object", forms: [] }], []);
+    const admitted = admitMappings(
+      RAW,
+      [{ source: "sword", target: "espada", category: "object", forms: [] }],
+      [],
+    );
     expect(admitted).toEqual([]);
   });
 
   it("entrada existente no se sobrescribe ni se duplica", () => {
-    const proposed: GlossaryMapping = { source: "lantern", target: "linterna", category: "object", forms: [] };
+    const proposed: GlossaryMapping = {
+      source: "lantern",
+      target: "linterna",
+      category: "object",
+      forms: [],
+    };
     expect(admitMappings(RAW, [proposed], [lantern])).toEqual([]);
   });
 
   it("término nuevo y presente se admite una sola vez aunque se repita", () => {
-    const m: GlossaryMapping = { source: "coins", target: "monedas", category: "object", forms: [] };
+    const m: GlossaryMapping = {
+      source: "coins",
+      target: "monedas",
+      category: "object",
+      forms: [],
+    };
     expect(admitMappings(RAW, [m, m], []).map((x) => x.source)).toEqual(["coins"]);
   });
 });

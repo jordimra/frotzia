@@ -15,12 +15,18 @@ export class ConfigError extends Error {
 
 const positiveInt = z.coerce.number().int().positive();
 const unitInterval = z.coerce.number().min(0).max(1);
-const absolutePath = z.string().min(1).refine((p) => isAbsolute(p), {
-  message: "debe ser una ruta absoluta",
-});
-const httpUrl = z.string().url().refine((u) => /^https?:\/\//.test(u), {
-  message: "debe usar http o https",
-});
+const absolutePath = z
+  .string()
+  .min(1)
+  .refine((p) => isAbsolute(p), {
+    message: "debe ser una ruta absoluta",
+  });
+const httpUrl = z
+  .string()
+  .url()
+  .refine((u) => /^https?:\/\//.test(u), {
+    message: "debe usar http o https",
+  });
 
 const adminIdentity = z
   .string()
@@ -84,7 +90,11 @@ export interface AppConfig {
   readonly port: number;
   readonly publicOrigin: string;
   readonly mongo: { readonly uri: string; readonly dbName: string };
-  readonly games: { readonly storiesDir: string; readonly dfrotzPath: string; readonly saveTmpDir: string };
+  readonly games: {
+    readonly storiesDir: string;
+    readonly dfrotzPath: string;
+    readonly saveTmpDir: string;
+  };
   readonly oauth: {
     readonly google: { readonly clientId: string; readonly clientSecret: string };
     readonly github: { readonly clientId: string; readonly clientSecret: string };

@@ -23,7 +23,10 @@ describe.skipIf(!dfrotz || !existsSync(story))("dfrotz real", () => {
   });
 
   it("lee la introducción completa y sin el prompt", async () => {
-    const res = await Interpreter.start({ command: dfrotz as string, args: dfrotzArgs(story) }, LIMITS);
+    const res = await Interpreter.start(
+      { command: dfrotz as string, args: dfrotzArgs(story) },
+      LIMITS,
+    );
     interpreter = res.interpreter;
     expect(res.intro.endReason).toBe("prompt");
     expect(res.intro.output.length).toBeGreaterThan(0);

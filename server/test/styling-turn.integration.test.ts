@@ -71,7 +71,10 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
     return id;
   }
 
-  function styling(styleTurn: () => Promise<StyleResult>, cache = new LruCache<string, StyleResult>(10)): TurnStyling {
+  function styling(
+    styleTurn: () => Promise<StyleResult>,
+    cache = new LruCache<string, StyleResult>(10),
+  ): TurnStyling {
     return {
       provider: { styleTurn },
       timeoutMs: 2000,
@@ -91,9 +94,24 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
     const raw = started.intro.output;
     expect(raw).toContain("building");
     try {
-      await repos.glossary.insertIfAbsent({ playSessionId: sid, uiLanguage: "es", source: "building", target: "edificio", category: "object", forms: [] });
-      const styleTurn = vi.fn(async (r: string): Promise<StyleResult> => ({ text: toSpanishStyled(r), mappings: [] }));
-      const zero = await startGame({ client: conn.client, repos, styling: styling(styleTurn) }, sid, live, raw);
+      await repos.glossary.insertIfAbsent({
+        playSessionId: sid,
+        uiLanguage: "es",
+        source: "building",
+        target: "edificio",
+        category: "object",
+        forms: [],
+      });
+      const styleTurn = vi.fn(async (r: string): Promise<StyleResult> => ({
+        text: toSpanishStyled(r),
+        mappings: [],
+      }));
+      const zero = await startGame(
+        { client: conn.client, repos, styling: styling(styleTurn) },
+        sid,
+        live,
+        raw,
+      );
       expect(zero).toMatchObject({ ok: true });
       expect(zero.fallbackReason).toBeNull();
       expect(zero.notices.some((n) => n.code === "raw_output")).toBe(false);
@@ -107,7 +125,10 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
 
   it("acierto de caché en el orquestador: el segundo turno con la misma salida no llama al proveedor (9.3)", async () => {
     const cache = new LruCache<string, StyleResult>(10);
-    const styleTurn = vi.fn(async (r: string): Promise<StyleResult> => ({ text: toSpanishStyled(r), mappings: [] }));
+    const styleTurn = vi.fn(async (r: string): Promise<StyleResult> => ({
+      text: toSpanishStyled(r),
+      mappings: [],
+    }));
     const sids = [await createSession(true), await createSession(true)];
     for (const sid of sids) {
       const started = await Interpreter.start(
@@ -116,8 +137,20 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
       );
       const live: LiveGame = { interpreter: started.interpreter, story, saveVerb: "save", saveDir };
       try {
-        await repos.glossary.insertIfAbsent({ playSessionId: sid, uiLanguage: "es", source: "building", target: "edificio", category: "object", forms: [] });
-        const zero = await startGame({ client: conn.client, repos, styling: styling(styleTurn, cache) }, sid, live, started.intro.output);
+        await repos.glossary.insertIfAbsent({
+          playSessionId: sid,
+          uiLanguage: "es",
+          source: "building",
+          target: "edificio",
+          category: "object",
+          forms: [],
+        });
+        const zero = await startGame(
+          { client: conn.client, repos, styling: styling(styleTurn, cache) },
+          sid,
+          live,
+          started.intro.output,
+        );
         expect(zero.fallbackReason).toBeNull();
       } finally {
         await started.interpreter.kill();
@@ -134,11 +167,27 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
     );
     const live: LiveGame = { interpreter: started.interpreter, story, saveVerb: "save", saveDir };
     try {
-      await repos.glossary.insertIfAbsent({ playSessionId: sid, uiLanguage: "es", source: "building", target: "edificio", category: "object", forms: [] });
+      await repos.glossary.insertIfAbsent({
+        playSessionId: sid,
+        uiLanguage: "es",
+        source: "building",
+        target: "edificio",
+        category: "object",
+        forms: [],
+      });
       // Omite la traducción del término del glosario presente en la salida cruda.
       const styleTurn = async (r: string): Promise<StyleResult> => ({ text: r, mappings: [] });
-      const zero = await startGame({ client: conn.client, repos, styling: styling(styleTurn) }, sid, live, started.intro.output);
-      expect(zero).toMatchObject({ ok: true, fallbackReason: "validation_failed", notices: [{ code: "raw_output", severity: "warning" }] });
+      const zero = await startGame(
+        { client: conn.client, repos, styling: styling(styleTurn) },
+        sid,
+        live,
+        started.intro.output,
+      );
+      expect(zero).toMatchObject({
+        ok: true,
+        fallbackReason: "validation_failed",
+        notices: [{ code: "raw_output", severity: "warning" }],
+      });
       const turn = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 0 });
       expect(turn?.["styledOutput"]).toBeUndefined();
       expect(turn?.["fallbackReason"]).toBe("validation_failed");
@@ -158,9 +207,17 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
     const live: LiveGame = { interpreter: started.interpreter, story, saveVerb: "save", saveDir };
     try {
       const deps = { client: conn.client, repos, styling: styling(styleTurn) };
-      expect(await startGame(deps, sid, live, started.intro.output)).toMatchObject({ ok: true, styledOutput: null });
+      expect(await startGame(deps, sid, live, started.intro.output)).toMatchObject({
+        ok: true,
+        styledOutput: null,
+      });
       const one = await runTurn(deps, sid, "north", live);
-      expect(one).toMatchObject({ ok: true, styledOutput: null, fallbackReason: null, notices: [] });
+      expect(one).toMatchObject({
+        ok: true,
+        styledOutput: null,
+        fallbackReason: null,
+        notices: [],
+      });
       expect(styleTurn).not.toHaveBeenCalled();
       const turn = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 1 });
       expect(turn?.["styledOutput"]).toBeUndefined();
@@ -197,13 +254,25 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
       await started.interpreter.kill();
     }
   });
-});/** Traduce el término del glosario y las direcciones (el validador exige que coincidan con uiLanguage). */
+}); /** Traduce el término del glosario y las direcciones (el validador exige que coincidan con uiLanguage). */
 function toSpanishStyled(raw: string): string {
-  const dirs: Record<string, string> = { northeast: "noreste", northwest: "noroeste", southeast: "sureste", southwest: "suroeste", north: "norte", south: "sur", east: "este", west: "oeste", up: "arriba", down: "abajo" };
+  const dirs: Record<string, string> = {
+    northeast: "noreste",
+    northwest: "noroeste",
+    southeast: "sureste",
+    southwest: "suroeste",
+    north: "norte",
+    south: "sur",
+    east: "este",
+    west: "oeste",
+    up: "arriba",
+    down: "abajo",
+  };
   return raw
     .replace(/\bbuilding\b/g, "edificio")
     .replace(/\bthree\b/g, "tres")
-    .replace(/\b(northeast|northwest|southeast|southwest|north|south|east|west|up|down)\b/g, (w) => dirs[w] ?? w);
+    .replace(
+      /\b(northeast|northwest|southeast|southwest|north|south|east|west|up|down)\b/g,
+      (w) => dirs[w] ?? w,
+    );
 }
-
-

@@ -20,10 +20,22 @@ export interface RollbackDeps {
 }
 
 export type RollbackOutcome =
-  | { readonly ok: true; readonly live: LiveGame; readonly turnNumber: number; readonly notices: readonly Notice[] }
+  | {
+      readonly ok: true;
+      readonly live: LiveGame;
+      readonly turnNumber: number;
+      readonly notices: readonly Notice[];
+    }
   | {
       readonly ok: false;
-      readonly reason: "not_found" | "no_such_turn" | "turn_zero" | "nothing_to_undo" | "save_missing" | "restore_failed" | "persist_failed";
+      readonly reason:
+        | "not_found"
+        | "no_such_turn"
+        | "turn_zero"
+        | "nothing_to_undo"
+        | "save_missing"
+        | "restore_failed"
+        | "persist_failed";
       readonly notices: readonly Notice[];
     };
 
@@ -92,7 +104,15 @@ export async function editTurn(
   input: string,
   old: LiveGame,
   opts: RestoreOptions,
-): Promise<{ readonly ok: true; readonly live: LiveGame; readonly turn: TurnOutcome; readonly notices: readonly Notice[] } | Extract<RollbackOutcome, { ok: false }>> {
+): Promise<
+  | {
+      readonly ok: true;
+      readonly live: LiveGame;
+      readonly turn: TurnOutcome;
+      readonly notices: readonly Notice[];
+    }
+  | Extract<RollbackOutcome, { ok: false }>
+> {
   if (k < 1) return { ok: false, reason: "turn_zero", notices: [] };
   const session = await deps.repos.playSessions.findById(sessionId);
   if (!session) return { ok: false, reason: "not_found", notices: [] };

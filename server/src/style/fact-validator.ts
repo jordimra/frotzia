@@ -7,8 +7,16 @@ import type { GlossaryMapping } from "../llm/provider.js";
 export type Violation =
   | { readonly kind: "missing_term"; readonly source: string }
   | { readonly kind: "added_term"; readonly target: string }
-  | { readonly kind: "number_mismatch"; readonly expected: readonly string[]; readonly found: readonly string[] }
-  | { readonly kind: "direction_mismatch"; readonly expected: readonly string[]; readonly found: readonly string[] };
+  | {
+      readonly kind: "number_mismatch";
+      readonly expected: readonly string[];
+      readonly found: readonly string[];
+    }
+  | {
+      readonly kind: "direction_mismatch";
+      readonly expected: readonly string[];
+      readonly found: readonly string[];
+    };
 
 export interface ValidationResult {
   readonly ok: boolean;
@@ -23,20 +31,78 @@ export interface ValidateOptions {
 }
 
 const NUMBER_WORDS: Readonly<Record<string, readonly string[]>> = {
-  en: ["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen","twenty"],
-  es: ["cero","uno","dos","tres","cuatro","cinco","seis","siete","ocho","nueve","diez","once","doce","trece","catorce","quince","dieciseis","diecisiete","dieciocho","diecinueve","veinte"],
+  en: [
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "thirteen",
+    "fourteen",
+    "fifteen",
+    "sixteen",
+    "seventeen",
+    "eighteen",
+    "nineteen",
+    "twenty",
+  ],
+  es: [
+    "cero",
+    "uno",
+    "dos",
+    "tres",
+    "cuatro",
+    "cinco",
+    "seis",
+    "siete",
+    "ocho",
+    "nueve",
+    "diez",
+    "once",
+    "doce",
+    "trece",
+    "catorce",
+    "quince",
+    "dieciseis",
+    "diecisiete",
+    "dieciocho",
+    "diecinueve",
+    "veinte",
+  ],
 };
 
 const DIRECTIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   en: {
-    north: "N", south: "S", east: "E", west: "W",
-    northeast: "NE", northwest: "NW", southeast: "SE", southwest: "SW",
-    up: "UP", down: "DOWN",
+    north: "N",
+    south: "S",
+    east: "E",
+    west: "W",
+    northeast: "NE",
+    northwest: "NW",
+    southeast: "SE",
+    southwest: "SW",
+    up: "UP",
+    down: "DOWN",
   },
   es: {
-    norte: "N", sur: "S", este: "E", oeste: "W",
-    noreste: "NE", noroeste: "NW", sureste: "SE", suroeste: "SW",
-    arriba: "UP", abajo: "DOWN",
+    norte: "N",
+    sur: "S",
+    este: "E",
+    oeste: "W",
+    noreste: "NE",
+    noroeste: "NW",
+    sureste: "SE",
+    suroeste: "SW",
+    arriba: "UP",
+    abajo: "DOWN",
   },
 };
 

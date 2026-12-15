@@ -56,7 +56,12 @@ export type LoginResult =
 export async function completeLogin(
   deps: AuthDeps,
   provider: ProviderName,
-  params: { code: string; state: string; cookieState: string | undefined; acceptLanguage: string | undefined },
+  params: {
+    code: string;
+    state: string;
+    cookieState: string | undefined;
+    acceptLanguage: string | undefined;
+  },
 ): Promise<LoginResult> {
   const now = deps.now?.() ?? new Date();
   if (params.cookieState === undefined || params.cookieState !== params.state) {

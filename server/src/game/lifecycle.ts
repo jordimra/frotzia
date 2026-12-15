@@ -35,8 +35,17 @@ export interface LifecycleDeps {
 }
 
 export type RestartOutcome =
-  | { readonly ok: true; readonly live: LiveGame; readonly introOutput: string; readonly notices: readonly Notice[] }
-  | { readonly ok: false; readonly reason: "not_confirmed" | "not_found" | "restart_failed" | "persist_failed"; readonly notices: readonly Notice[] };
+  | {
+      readonly ok: true;
+      readonly live: LiveGame;
+      readonly introOutput: string;
+      readonly notices: readonly Notice[];
+    }
+  | {
+      readonly ok: false;
+      readonly reason: "not_confirmed" | "not_found" | "restart_failed" | "persist_failed";
+      readonly notices: readonly Notice[];
+    };
 
 export async function restartGame(
   deps: LifecycleDeps,
@@ -129,7 +138,11 @@ export async function restartGame(
 
 export type DeleteOutcome =
   | { readonly ok: true; readonly notices: readonly Notice[] }
-  | { readonly ok: false; readonly reason: "not_found" | "delete_failed"; readonly notices: readonly Notice[] };
+  | {
+      readonly ok: false;
+      readonly reason: "not_found" | "delete_failed";
+      readonly notices: readonly Notice[];
+    };
 
 /**
  * Borrado atómico de la partida (D14). Con la transacción confirmada se termina el proceso y se
@@ -151,7 +164,11 @@ export async function deleteGame(
       await deps.repos.playSessions.delete(sessionId, tx);
     });
   } catch {
-    return { ok: false, reason: "delete_failed", notices: [notice("delete_failed", "error", session.activeTurn)] };
+    return {
+      ok: false,
+      reason: "delete_failed",
+      notices: [notice("delete_failed", "error", session.activeTurn)],
+    };
   }
   if (live) await live.interpreter.kill();
   await rm(saveDir, { recursive: true, force: true });
@@ -160,13 +177,20 @@ export async function deleteGame(
 
 export type SaveStateOutcome =
   | { readonly ok: true; readonly activeTurn: number; readonly notices: readonly Notice[] }
-  | { readonly ok: false; readonly reason: "not_found" | "not_persisted"; readonly notices: readonly Notice[] };
+  | {
+      readonly ok: false;
+      readonly reason: "not_found" | "not_persisted";
+      readonly notices: readonly Notice[];
+    };
 
 /**
  * /guardar (6.6): confirma que el turno activo está persistido con su save. Idempotente y sin
  * crear turnos: solo lee.
  */
-export async function confirmSaved(repos: Repositories, sessionId: string): Promise<SaveStateOutcome> {
+export async function confirmSaved(
+  repos: Repositories,
+  sessionId: string,
+): Promise<SaveStateOutcome> {
   const session = await repos.playSessions.findById(sessionId);
   if (!session) return { ok: false, reason: "not_found", notices: [] };
   const save = await repos.saves.findByTurn(sessionId, session.activeTurn);
