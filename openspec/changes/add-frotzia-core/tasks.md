@@ -64,12 +64,12 @@
 
 - [x] 9.1 Implementar el validador de hechos puro con normalización, glosario, números y direcciones por idioma; verificar con tests unitarios todos los escenarios del validador, incluido el determinismo
 - [x] 9.2 Implementar el glosario por partida y `uiLanguage` con alta controlada y sin sobrescritura; verificar con tests término nuevo, inventado y existente
-- [ ] 9.3 Integrar `styleTurn`, validación, fallback con motivo, actualización del turno y caché LRU en el orquestador; verificar con tests de integración el turno estilizado, la validación fallida, el proveedor no disponible y el acierto de caché
+- [x] 9.3 Integrar `styleTurn`, validación, fallback con motivo, actualización del turno y caché LRU en el orquestador; verificar con tests de integración el turno estilizado, la validación fallida, el proveedor no disponible y el acierto de caché
 - [x] 9.4 Implementar la desactivación de la estilización por partida y verificar que no se llama al proveedor
 
 ## 10. API HTTP y streaming (chat-interface)
 
-- [ ] 10.1 Implementar las rutas de catálogo, partidas (crear, listar, obtener historial, borrar, ajustes de `playerLanguage` y estilización), turnos, edición, reinicio y administración de `gameLanguage`/`saveVerb`, con esquemas Zod; verificar con tests de integración códigos de estado y que ninguna respuesta incluye rutas de fichero
+- [x] 10.1 Implementar las rutas de catálogo, partidas (crear, listar, obtener historial, borrar, ajustes de `playerLanguage` y estilización), turnos, edición, reinicio y administración de `gameLanguage`/`saveVerb`, con esquemas Zod; verificar con tests de integración códigos de estado y que ninguna respuesta incluye rutas de fichero
 - [x] 10.2 Implementar la respuesta SSE sobre POST con eventos `turn`, `token`, `final` y `error`, y la respuesta JSON sin streaming; verificar con tests de integración el streaming con validación correcta y con fallback
 - [x] 10.3 Documentar la API en `docs/api.md` y verificar que cada ruta documentada coincide con las registradas en Fastify mediante un test
 
