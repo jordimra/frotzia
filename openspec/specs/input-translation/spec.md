@@ -1,0 +1,90 @@
+# input-translation Specification
+
+## Purpose
+
+Convierte lo que escribe el jugador, en el idioma que elija, en un comando seguro en el idioma del parser del juego, pidiendo desambiguación en lugar de enviar a dfrotz comandos dudosos.
+
+## Requirements
+
+### Requirement: Saneamiento de la entrada
+El sistema MUST eliminar caracteres de control y saltos de línea de la entrada del jugador, recortar espacios exteriores y limitarla a una longitud máxima configurable, de modo que cada turno envíe a dfrotz exactamente una línea. El mismo saneamiento MUST aplicarse a cualquier comando devuelto por el LLM.
+
+#### Scenario: Entrada con varias líneas
+- **WHEN** el jugador envía `abrir buzón\nsalir`
+- **THEN** el sistema envía a dfrotz una única línea sin saltos de línea
+
+#### Scenario: Entrada vacía
+- **WHEN** la entrada queda vacía tras el saneamiento
+- **THEN** el sistema responde 400 y no crea turno
+
+#### Scenario: Entrada demasiado larga
+- **WHEN** la entrada supera la longitud máxima configurada
+- **THEN** el sistema responde 400 y no crea turno
+
+### Requirement: playerLanguage por partida
+Cada partida SHALL tener un `playerLanguage` que vale `auto` (por defecto) o un código ISO 639-1. El usuario SHALL poder cambiarlo durante la partida y el cambio MUST aplicarse a los turnos siguientes.
+
+#### Scenario: Cambio de playerLanguage
+- **WHEN** el usuario cambia el `playerLanguage` de su partida de `auto` a `fr`
+- **THEN** las entradas posteriores se tratan como escritas en francés
+
+### Requirement: Envío directo sin traducción
+Si `playerLanguage` es un código que coincide con el `gameLanguage` del juego, el sistema SHALL enviar la entrada saneada a dfrotz sin llamar al LLM.
+
+#### Scenario: Mismo idioma explícito
+- **WHEN** en un juego con `gameLanguage` `en` y `playerLanguage` `en` el jugador escribe `x lamp`
+- **THEN** el sistema envía `x lamp` a dfrotz sin traducción
+
+### Requirement: Traducción estructurada
+Si la entrada requiere traducción, el sistema SHALL pedir al proveedor LLM un resultado `{ command, sourceLanguage, confidence, ambiguous }` en el `gameLanguage`. Un resultado que no cumpla ese esquema MUST tratarse como fallo de traducción.
+
+#### Scenario: Traducción correcta
+- **WHEN** en un juego en inglés el jugador escribe `abre el buzón` con `playerLanguage` `es`
+- **THEN** el sistema envía a dfrotz el comando traducido, por ejemplo `open mailbox`
+
+#### Scenario: Respuesta del LLM inválida
+- **WHEN** el proveedor devuelve un resultado que no cumple el esquema
+- **THEN** el sistema no envía nada a dfrotz, no crea turno y responde con un error reintentable
+
+### Requirement: Detección del idioma de entrada en modo auto
+Con `playerLanguage` `auto`, si el `sourceLanguage` devuelto coincide con el `gameLanguage`, el sistema MUST enviar la entrada saneada original y no el `command` del LLM, para no alterar abreviaturas ni sintaxis propias del parser.
+
+#### Scenario: Abreviatura en el idioma del juego
+- **WHEN** en un juego en español con `playerLanguage` `auto` el jugador escribe `e` y el LLM devuelve `sourceLanguage` `es`
+- **THEN** el sistema envía `e` a dfrotz sin modificarla
+
+### Requirement: Desambiguación
+Si el resultado indica `ambiguous` o su `confidence` es inferior a un umbral configurable (0,7 por defecto), el sistema MUST NOT enviar nada a dfrotz ni crear turno, y SHALL devolver al usuario las interpretaciones candidatas para que elija una o reformule.
+
+#### Scenario: Entrada ambigua
+- **WHEN** la traducción de la entrada del jugador se marca como ambigua
+- **THEN** el usuario recibe las alternativas candidatas, no se envía nada a dfrotz y el número de turnos no cambia
+
+#### Scenario: Elección de una alternativa
+- **WHEN** el usuario elige una de las alternativas propuestas
+- **THEN** el sistema sanea y envía ese comando a dfrotz y registra el turno con la entrada original del usuario
+
+### Requirement: gameLanguage no determinado
+Si el juego no tiene `gameLanguage` con código, el sistema SHALL enviar la entrada saneada sin traducción y avisar al usuario de que el idioma del juego aún no se conoce. Si el código es provisional (`pending`), MUST usarse como `gameLanguage`.
+
+#### Scenario: Idioma del juego desconocido
+- **WHEN** el jugador escribe en una partida de un juego con `gameLanguage` sin código
+- **THEN** la entrada se envía sin traducir y la respuesta incluye el aviso
+
+### Requirement: Registro de la entrada en el turno
+Cada turno SHALL registrar la entrada original del jugador, el comando realmente enviado a dfrotz y el idioma detectado de la entrada, si lo hay.
+
+#### Scenario: Turno traducido
+- **WHEN** se completa un turno cuya entrada `coge la lámpara` se tradujo a `take lamp`
+- **THEN** el turno guarda `coge la lámpara` como entrada original, `take lamp` como comando y `es` como idioma detectado
+
+### Requirement: Límites de uso del LLM para la entrada
+El sistema SHALL aplicar límites configurables de peticiones por usuario y un presupuesto diario de uso del LLM. Si una entrada que requiere traducción excede un límite, el sistema MUST responder 429 sin enviar nada a dfrotz.
+
+#### Scenario: Límite excedido
+- **WHEN** un usuario que ha agotado su límite envía una entrada que requiere traducción
+- **THEN** el sistema responde 429 y no crea turno
+
+#### Scenario: Entrada sin traducción con el límite agotado
+- **WHEN** un usuario que ha agotado su límite envía una entrada en el mismo idioma del juego
+- **THEN** el sistema la envía a dfrotz sin llamar al LLM
