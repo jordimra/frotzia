@@ -153,10 +153,11 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("partidas por HTTP con dfrotz (i
   });
 
   it("/deshacer vuelve al turno anterior con su save", async () => {
+    const activeBefore = (await repos.playSessions.findById(sid))?.activeTurn ?? 0;
     const res = await call("POST", `/sessions/${sid}/turns`, { input: "/deshacer" });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ kind: "meta", command: "undo" });
-    expect((await repos.playSessions.findById(sid))?.activeTurn).toBeLessThan(3);
+    expect((await repos.playSessions.findById(sid))?.activeTurn).toBeLessThan(activeBefore);
   });
 
   it("editar un turno reconstruye desde el save anterior y responde el nuevo turno", async () => {
