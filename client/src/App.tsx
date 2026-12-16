@@ -43,6 +43,8 @@ export function App() {
   const [sessions, setSessions] = useState<readonly SessionSummary[]>([]);
   const [games, setGames] = useState<readonly GameItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  /** Panel lateral abierto en pantallas estrechas (md y menores); en pantallas anchas siempre visible. */
+  const [navOpen, setNavOpen] = useState(false);
 
   const dict = dictFor(me?.uiLanguage ?? "en");
 
@@ -146,53 +148,91 @@ export function App() {
   }
 
   return (
-    <div className="app">
-      <header className="app-header">
-        <h1>frotzia</h1>
-        <label>
-          {dict.uiLanguage}{" "}
-          <select
-            value={me.uiLanguage}
-            onChange={(e) => void changeUiLanguage(e.target.value as UiLanguage)}
-          >
-            {UI_LANGUAGES.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </select>
-        </label>{" "}
-        <button type="button" onClick={() => void logout()}>
-          {dict.logout}
-        </button>
-      </header>
-      {error !== null && (
-        <p role="alert" className="error">
-          {error}
-        </p>
+    <div className="flex h-dvh overflow-hidden bg-zinc-900 text-zinc-100">
+      <nav
+        aria-label={dict.games}
+        className={`${
+          navOpen ? "fixed inset-y-0 left-0 z-30 flex" : "hidden"
+        } w-72 shrink-0 flex-col gap-4 overflow-y-auto border-r border-zinc-800 bg-zinc-950 p-3 md:static md:z-auto md:flex`}
+      >
+        <GameList
+          dict={dict}
+          sessions={sessions}
+          games={games}
+          activeId={view.kind === "conversation" ? view.id : null}
+          onOpen={(id) => {
+            setView({ kind: "conversation", id });
+            setNavOpen(false);
+          }}
+          onCreate={(gameId) => void createGame(gameId)}
+          onDelete={(id) => void deleteGame(id)}
+        />
+      </nav>
+      {navOpen && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-20 bg-black/50 md:hidden"
+          onClick={() => setNavOpen(false)}
+        />
       )}
-      <main>
-        {view.kind === "list" ? (
-          <GameList
-            dict={dict}
-            sessions={sessions}
-            games={games}
-            onOpen={(id) => setView({ kind: "conversation", id })}
-            onCreate={(gameId) => void createGame(gameId)}
-            onDelete={(id) => void deleteGame(id)}
-          />
-        ) : (
-          <Conversation
-            key={view.id}
-            dict={dict}
-            sessionId={view.id}
-            onBack={() => {
-              setView({ kind: "list" });
-              void loadList();
-            }}
-          />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex flex-wrap items-center gap-3 border-b border-zinc-800 px-4 py-2">
+          <button
+            type="button"
+            aria-label={dict.games}
+            aria-expanded={navOpen}
+            onClick={() => setNavOpen((open) => !open)}
+            className="rounded-md border border-zinc-700 px-2 py-1 text-sm md:hidden"
+          >
+            ☰
+          </button>
+          <h1 className="text-base font-semibold tracking-tight">frotzia</h1>
+          <div className="ml-auto flex items-center gap-3 text-sm text-zinc-300">
+            <label className="flex items-center gap-2">
+              {dict.uiLanguage}
+              <select
+                className="rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1 text-zinc-100"
+                value={me.uiLanguage}
+                onChange={(e) => void changeUiLanguage(e.target.value as UiLanguage)}
+              >
+                {UI_LANGUAGES.map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="rounded-md border border-zinc-700 px-2 py-1 hover:bg-zinc-800"
+            >
+              {dict.logout}
+            </button>
+          </div>
+        </header>
+        {error !== null && (
+          <p role="alert" className="m-0 bg-red-950 px-4 py-2 text-sm text-red-300">
+            {error}
+          </p>
         )}
-      </main>
+        <main className="flex min-h-0 flex-1 flex-col">
+          {view.kind === "list" ? (
+            <p className="m-auto text-sm text-zinc-400">{dict.chooseGame}</p>
+          ) : (
+            <Conversation
+              key={view.id}
+              dict={dict}
+              sessionId={view.id}
+              onBack={() => {
+                setView({ kind: "list" });
+                void loadList();
+              }}
+            />
+          )}
+        </main>
+      </div>
     </div>
   );
 }

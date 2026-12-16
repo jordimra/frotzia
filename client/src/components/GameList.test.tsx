@@ -26,6 +26,25 @@ const sessions = [
 const games = [{ id: "advent", title: "Advent" }];
 
 describe("GameList (11.1)", () => {
+  it("marca la partida activa con aria-current y no marca las demás (rediseno 2.4)", () => {
+    render(
+      <GameList
+        dict={dict}
+        sessions={sessions}
+        games={games}
+        activeId="old"
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    const items = screen.getAllByRole("listitem");
+    const active = items.filter((li) => li.getAttribute("aria-current") === "true");
+    expect(active).toHaveLength(1);
+    expect(active[0]?.querySelector(".title")?.textContent).toBe("Advent");
+    expect(items.filter((li) => li.getAttribute("aria-current") === null)).toHaveLength(1);
+  });
+
   it("muestra las partidas con la más reciente primero, aunque el servidor no lo haga", () => {
     render(
       <GameList

@@ -36,6 +36,7 @@ export interface Dict {
   readonly restart: string;
   readonly restartWarning: string;
   readonly rawNotice: string;
+  readonly chooseGame: string;
   readonly notice: string;
   readonly alternatives: string;
   readonly errorGeneric: string;
@@ -79,6 +80,7 @@ const EN: Dict = {
   restart: "Restart the game?",
   restartWarning: "The current game will be reset to the beginning.",
   rawNotice: "Raw output: the styled version could not be delivered.",
+  chooseGame: "Choose a game or start a new one.",
   notice: "Notice",
   alternatives: "Did you mean one of these?",
   errorGeneric: "Something went wrong. Your text was kept.",
@@ -124,6 +126,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     restart: "¿Reiniciar la partida?",
     restartWarning: "La partida actual volverá al principio.",
     rawNotice: "Salida cruda: no se pudo entregar la versión estilizada.",
+    chooseGame: "Elige una partida o crea una nueva.",
     notice: "Aviso",
     alternatives: "¿Quisiste decir una de estas?",
     errorGeneric: "Algo salió mal. Tu texto se ha conservado.",
@@ -145,7 +148,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     loginNoMethods: "Auf diesem Server ist keine Anmeldemethode eingerichtet.",
     loginDevLabel: "Name (Entwicklungs-Login)",
     loginDevSubmit: "Anmelden",
-    authErrorInvalidState: "Die Anmeldung ist abgelaufen oder wurde bereits verwendet. Bitte versuche es erneut.",
+    authErrorInvalidState:
+      "Die Anmeldung ist abgelaufen oder wurde bereits verwendet. Bitte versuche es erneut.",
     authErrorProviderError: "Der Anmeldedienst hat nicht geantwortet. Bitte versuche es erneut.",
     authErrorProviderDisabled: "Diese Anmeldemethode ist auf dem Server nicht eingerichtet.",
     serverUnavailable: "Der Server ist gerade nicht erreichbar.",
@@ -166,6 +170,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     restart: "Spiel neu starten?",
     restartWarning: "Das aktuelle Spiel wird auf den Anfang zurückgesetzt.",
     rawNotice: "Rohausgabe: Die gestylte Version konnte nicht geliefert werden.",
+    chooseGame: "Wähle ein Spiel oder starte ein neues.",
     notice: "Hinweis",
     alternatives: "Meintest du eine dieser Möglichkeiten?",
     errorGeneric: "Etwas ist schiefgelaufen. Dein Text wurde behalten.",
@@ -208,6 +213,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     restart: "Redémarrer la partie ?",
     restartWarning: "La partie en cours reviendra au début.",
     rawNotice: "Sortie brute : la version stylisée n’a pas pu être livrée.",
+    chooseGame: "Choisissez une partie ou commencez-en une nouvelle.",
     notice: "Avis",
     alternatives: "Vouliez-vous dire l’une de ces options ?",
     errorGeneric: "Une erreur est survenue. Ton texte a été conservé.",
@@ -251,6 +257,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     restart: "Riavviare la partita?",
     restartWarning: "La partita attuale tornerà all’inizio.",
     rawNotice: "Output grezzo: non è stato possibile consegnare la versione stilizzata.",
+    chooseGame: "Scegli una partita o creane una nuova.",
     notice: "Avviso",
     alternatives: "Intendevi una di queste?",
     errorGeneric: "Qualcosa è andato storto. Il tuo testo è stato conservato.",
@@ -294,6 +301,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     restart: "Reiniciar o jogo?",
     restartWarning: "O jogo atual voltará ao início.",
     rawNotice: "Saída crua: não foi possível entregar a versão estilizada.",
+    chooseGame: "Escolhe uma partida ou cria uma nova.",
     notice: "Aviso",
     alternatives: "Querias dizer uma destas?",
     errorGeneric: "Algo correu mal. O teu texto foi mantido.",

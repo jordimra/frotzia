@@ -30,6 +30,18 @@ function noticeText(dict: Dict, n: NoticeView): string {
   return `${dict.notice} (${n.activeTurn}): ${n.code}`;
 }
 
+/** Clases de Tailwind por severidad; `notice-<severidad>` se conserva como gancho de test. */
+function noticeClass(severity: string): string {
+  switch (severity) {
+    case "error":
+      return "border-red-500 bg-red-950 text-red-200";
+    case "warning":
+      return "border-amber-500 bg-amber-950 text-amber-100";
+    default:
+      return "border-zinc-600 bg-zinc-800 text-zinc-200";
+  }
+}
+
 export function Conversation({ dict, sessionId, onBack }: Props) {
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -148,145 +160,211 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
     }
   }
 
+  if (loadError !== null) {
+    return (
+      <p role="alert" className="m-auto text-sm text-red-400">
+        {loadError}
+      </p>
+    );
+  }
+
   if (!detail) {
-    return <p role={loadError ? "alert" : "status"}>{loadError ?? "…"}</p>;
+    return (
+      <p role="status" className="m-auto text-sm text-zinc-400">
+        …
+      </p>
+    );
   }
 
   const originalInput = (turn: number): string =>
     detail.turns.find((t) => t.number === turn)?.input ?? "";
 
   return (
-    <section className="conversation" aria-label={detail.gameId}>
-      <header>
-        <button type="button" onClick={onBack}>
+    <section className="flex min-h-0 flex-1 flex-col" aria-label={detail.gameId}>
+      <header className="flex items-center gap-3 border-b border-zinc-800 px-4 py-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="rounded-md border border-zinc-700 px-2 py-1 text-sm hover:bg-zinc-800"
+        >
           {dict.back}
         </button>
+        <span className="truncate text-sm font-medium text-zinc-200">{detail.gameId}</span>
       </header>
 
-      <div className="settings">
-        <label>
-          {dict.playerLanguage}{" "}
-          <select
-            value={detail.playerLanguage}
-            disabled={busy}
-            onChange={(e) => void changeSetting({ playerLanguage: e.target.value })}
-          >
-            {PLAYER_LANGUAGES.map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+          <div className="settings flex flex-wrap items-center gap-4 text-sm text-zinc-400">
+            <label className="flex items-center gap-2">
+              {dict.playerLanguage}
+              <select
+                className="rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1 text-zinc-100"
+                value={detail.playerLanguage}
+                disabled={busy}
+                onChange={(e) => void changeSetting({ playerLanguage: e.target.value })}
+              >
+                {PLAYER_LANGUAGES.map((l) => (
+                  <option key={l} value={l}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={detail.stylingEnabled}
+                disabled={busy}
+                onChange={(e) => void changeSetting({ stylingEnabled: e.target.checked })}
+              />
+              {dict.styling}
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={streaming}
+                onChange={(e) => setStreaming(e.target.checked)}
+              />
+              {dict.streaming}
+            </label>
+          </div>
+
+          <ol className="m-0 flex list-none flex-col gap-4 p-0">
+            {detail.turns.map((t: TurnView) => (
+              <li key={t.number} className="turn border-b border-zinc-800 pb-4">
+                {t.number > 0 && t.input && (
+                  <p className="player flex flex-wrap items-baseline gap-2 text-zinc-100">
+                    <span className="font-semibold">{t.input}</span>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setEditing({ turn: t.number, text: originalInput(t.number) })}
+                      className="text-xs text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline disabled:opacity-50"
+                    >
+                      {dict.edit}
+                    </button>
+                  </p>
+                )}
+                {editing !== null && editing.turn === t.number && (
+                  <form
+                    aria-label={`${dict.edit} ${editing.turn}`}
+                    className="mt-2 flex flex-col gap-2 sm:flex-row"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (editing.text.trim()) setEditWarning(editing);
+                    }}
+                  >
+                    <textarea
+                      aria-label={dict.edit}
+                      value={editing.text}
+                      onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                      className="min-h-16 flex-1 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-zinc-100"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="rounded-md bg-zinc-100 px-3 py-1.5 text-sm font-medium text-zinc-900 disabled:opacity-50"
+                      >
+                        {dict.send}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditing(null)}
+                        className="rounded-md border border-zinc-700 px-3 py-1.5 text-sm hover:bg-zinc-800"
+                      >
+                        {dict.cancel}
+                      </button>
+                    </div>
+                  </form>
+                )}
+                {t.fallbackReason !== null ? (
+                  <div
+                    className={`notice notice-raw my-2 rounded-md border-l-4 px-3 py-2 text-sm ${noticeClass("warning")}`}
+                    role="status"
+                  >
+                    {dict.rawNotice}
+                    <div className="output mt-2 whitespace-pre-wrap">{t.rawOutput}</div>
+                  </div>
+                ) : (
+                  <div className="output whitespace-pre-wrap leading-relaxed text-zinc-200">
+                    {t.styledOutput ?? t.rawOutput}
+                  </div>
+                )}
+              </li>
             ))}
-          </select>
-        </label>{" "}
-        <label>
-          <input
-            type="checkbox"
-            checked={detail.stylingEnabled}
-            disabled={busy}
-            onChange={(e) => void changeSetting({ stylingEnabled: e.target.checked })}
-          />{" "}
-          {dict.styling}
-        </label>{" "}
-        <label>
-          <input
-            type="checkbox"
-            checked={streaming}
-            onChange={(e) => setStreaming(e.target.checked)}
-          />{" "}
-          {dict.streaming}
-        </label>
+          </ol>
+
+          {provisional !== null && (
+            <div
+              className="output provisional whitespace-pre-wrap italic text-zinc-400 opacity-70"
+              aria-live="polite"
+            >
+              {provisional}
+            </div>
+          )}
+
+          {notices.map((n, i) => (
+            <div
+              key={`${n.code}-${i}`}
+              className={`notice notice-${n.severity} rounded-md border-l-4 px-3 py-2 text-sm ${noticeClass(n.severity)}`}
+              role="status"
+            >
+              {noticeText(dict, n)}
+            </div>
+          ))}
+
+          {alternatives.length > 0 && (
+            <div
+              role="group"
+              aria-label={dict.alternatives}
+              className="alternatives flex flex-col gap-2"
+            >
+              <p className="m-0 text-sm text-zinc-400">{dict.alternatives}</p>
+              <div className="flex flex-wrap gap-2">
+                {alternatives.map((a) => (
+                  <button
+                    key={a}
+                    type="button"
+                    onClick={() => void runInput(a)}
+                    className="rounded-full border border-zinc-700 px-3 py-1 text-sm hover:bg-zinc-800"
+                  >
+                    {a}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {error !== null && (
+            <p role="alert" className="error m-0 text-sm text-red-400">
+              {error}
+            </p>
+          )}
+        </div>
       </div>
 
-      <ol className="turns">
-        {detail.turns.map((t: TurnView) => (
-          <li key={t.number} className="turn">
-            {t.number > 0 && t.input && (
-              <p className="player">
-                <span>{t.input}</span>{" "}
-                {t.number > 0 && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setEditing({ turn: t.number, text: originalInput(t.number) })}
-                  >
-                    {dict.edit}
-                  </button>
-                )}
-              </p>
-            )}
-            {editing !== null && editing.turn === t.number && (
-              <form
-                aria-label={`${dict.edit} ${editing.turn}`}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (editing.text.trim()) setEditWarning(editing);
-                }}
-              >
-                <textarea
-                  aria-label={dict.edit}
-                  value={editing.text}
-                  onChange={(e) => setEditing({ ...editing, text: e.target.value })}
-                />
-                <button type="submit" disabled={busy}>
-                  {dict.send}
-                </button>
-                <button type="button" onClick={() => setEditing(null)}>
-                  {dict.cancel}
-                </button>
-              </form>
-            )}
-            {t.fallbackReason !== null ? (
-              <div className="notice notice-raw" role="status">
-                {dict.rawNotice}
-                <div className="output">{t.rawOutput}</div>
-              </div>
-            ) : (
-              <div className="output">{t.styledOutput ?? t.rawOutput}</div>
-            )}
-          </li>
-        ))}
-      </ol>
-
-      {provisional !== null && (
-        <div className="output provisional" aria-live="polite">
-          {provisional}
+      <form
+        onSubmit={onSubmit}
+        className="input-form shrink-0 border-t border-zinc-800 bg-zinc-900 p-3"
+      >
+        <div className="mx-auto flex w-full max-w-3xl gap-2">
+          <input
+            aria-label={dict.inputPlaceholder}
+            placeholder={dict.inputPlaceholder}
+            value={input}
+            disabled={busy}
+            onChange={(e) => setInput(e.target.value)}
+            className="flex-1 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-zinc-100 placeholder:text-zinc-500 disabled:opacity-60"
+          />
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-md bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-900 hover:bg-white disabled:opacity-50"
+          >
+            {dict.send}
+          </button>
         </div>
-      )}
-
-      {notices.map((n, i) => (
-        <div key={`${n.code}-${i}`} className={`notice notice-${n.severity}`} role="status">
-          {noticeText(dict, n)}
-        </div>
-      ))}
-
-      {alternatives.length > 0 && (
-        <div role="group" aria-label={dict.alternatives} className="alternatives">
-          <p>{dict.alternatives}</p>
-          {alternatives.map((a) => (
-            <button key={a} type="button" onClick={() => void runInput(a)}>
-              {a}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {error !== null && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-
-      <form onSubmit={onSubmit} className="input-form">
-        <input
-          aria-label={dict.inputPlaceholder}
-          placeholder={dict.inputPlaceholder}
-          value={input}
-          disabled={busy}
-          onChange={(e) => setInput(e.target.value)}
-        />
-        <button type="submit" disabled={busy}>
-          {dict.send}
-        </button>
       </form>
 
       {restartPending && (
