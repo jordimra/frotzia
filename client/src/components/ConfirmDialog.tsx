@@ -16,24 +16,24 @@ export function ConfirmDialog({ dict, title, message, onConfirm, onCancel }: Pro
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-title"
-        className="dialog flex w-full max-w-md flex-col gap-4 rounded-xl border border-zinc-700 bg-zinc-900 p-5 shadow-2xl"
+        className="dialog flex w-full max-w-md flex-col gap-4 rounded-xl border border-zinc-300 bg-white p-5 shadow-2xl"
       >
-        <h2 id="confirm-title" className="m-0 text-base font-semibold text-zinc-100">
+        <h2 id="confirm-title" className="m-0 text-base font-semibold text-zinc-900">
           {title}
         </h2>
-        <p className="m-0 text-sm text-zinc-300">{message}</p>
+        <p className="m-0 text-sm text-zinc-700">{message}</p>
         <div className="flex justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-md border border-zinc-700 px-3 py-1.5 text-sm text-zinc-200 hover:bg-zinc-800"
+            className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
           >
             {dict.cancel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="rounded-md bg-zinc-100 px-3 py-1.5 text-sm font-medium text-zinc-900 hover:bg-white"
+            className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-50 hover:bg-zinc-700"
           >
             {dict.confirm}
           </button>

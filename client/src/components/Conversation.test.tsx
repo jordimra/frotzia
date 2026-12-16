@@ -48,8 +48,8 @@ afterEach(() => {
 });
 
 async function open(): Promise<void> {
-  render(<Conversation dict={dict} sessionId="s1" onBack={vi.fn()} />);
-  await screen.findByRole("button", { name: "Back" });
+  render(<Conversation dict={dict} sessionId="s1" />);
+  await screen.findByRole("textbox", { name: dict.inputPlaceholder });
 }
 
 function typeAndSend(text: string): void {
@@ -203,7 +203,10 @@ describe("Conversation: edición (11.4)", () => {
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(api.editTurn).not.toHaveBeenCalled();
-    expect(screen.getByText("look")).toBeTruthy();
+    // La edición sigue abierta en el turno, con el texto escrito y sin enviar.
+    expect((within(form).getByRole("textbox", { name: "Edit" }) as HTMLTextAreaElement).value).toBe(
+      "south",
+    );
   });
 
   it("confirmar envía la edición del turno", async () => {

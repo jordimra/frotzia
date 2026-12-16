@@ -14,7 +14,7 @@ interface Props {
 }
 
 const linkClass =
-  "flex w-full items-center justify-center rounded-md border border-zinc-700 bg-zinc-800 px-4 py-2.5 text-sm font-medium text-zinc-100 no-underline hover:bg-zinc-700";
+  "flex w-full items-center justify-center rounded-md border border-zinc-300 bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-900 no-underline hover:bg-zinc-700";
 
 /** Solo muestra los métodos que el servidor declara activos (add-local-dev-onboarding). */
 export function Login({ methods, serverDown, error, dict, onRetry, onDevLogin }: Props) {
@@ -26,35 +26,35 @@ export function Login({ methods, serverDown, error, dict, onRetry, onDevLogin }:
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-zinc-900 p-4 text-zinc-100">
-      <section className="login flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-950 p-6 shadow-xl">
+    <main className="flex min-h-dvh items-center justify-center bg-white p-4 text-zinc-900">
+      <section className="login flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-zinc-200 bg-zinc-50 p-6 shadow-xl">
         <h1 className="m-0 text-center text-xl font-semibold tracking-tight">frotzia</h1>
         {serverDown ? (
           <>
-            <p role="alert" className="m-0 text-center text-sm text-red-400">
+            <p role="alert" className="m-0 text-center text-sm text-red-600">
               {dict.serverUnavailable}
             </p>
             <button
               type="button"
               onClick={onRetry}
-              className="rounded-md bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-900 hover:bg-white"
+              className="rounded-md bg-zinc-900 px-4 py-2.5 text-sm font-medium text-zinc-50 hover:bg-zinc-700"
             >
               {dict.retry}
             </button>
           </>
         ) : methods === null ? (
-          <p role="status" className="m-0 text-center text-sm text-zinc-400">
+          <p role="status" className="m-0 text-center text-sm text-zinc-500">
             …
           </p>
         ) : (
           <>
             {error !== null && (
-              <p role="alert" className="m-0 text-sm text-red-400">
+              <p role="alert" className="m-0 text-sm text-red-600">
                 {error}
               </p>
             )}
             {methods.length === 0 && (
-              <p className="m-0 text-sm text-zinc-400">{dict.loginNoMethods}</p>
+              <p className="m-0 text-sm text-zinc-500">{dict.loginNoMethods}</p>
             )}
             {methods.includes("google") && (
               <a href="/auth/google/login" className={linkClass}>
@@ -68,20 +68,20 @@ export function Login({ methods, serverDown, error, dict, onRetry, onDevLogin }:
             )}
             {methods.includes("dev") && (
               <form onSubmit={submit} className="dev-login flex flex-col gap-2">
-                <label className="flex flex-col gap-1 text-sm text-zinc-300">
+                <label className="flex flex-col gap-1 text-sm text-zinc-700">
                   {dict.loginDevLabel}
                   <input
                     value={name}
                     maxLength={32}
                     autoComplete="username"
                     onChange={(e) => setName(e.target.value)}
-                    className="rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-zinc-100"
+                    className="rounded-md border border-zinc-300 bg-zinc-100 px-3 py-2 text-zinc-900"
                   />
                 </label>
                 <button
                   type="submit"
                   disabled={name.trim() === ""}
-                  className="rounded-md bg-zinc-100 px-4 py-2.5 text-sm font-medium text-zinc-900 hover:bg-white disabled:opacity-50"
+                  className="rounded-md bg-zinc-900 px-4 py-2.5 text-sm font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
                 >
                   {dict.loginDevSubmit}
                 </button>

@@ -33,3 +33,15 @@
 - [ ] 6.1 Capturas de pantalla en escritorio (≥ 1024 px) y móvil (≈ 390 px) de: login, listado con partidas, conversación con edición abierta y pantalla vacía
 - [ ] 6.2 Ejecutar `npm run lint`, `npm run format:check` y `npm run build`; todos deben pasar
 - [x] 6.3 Validar el cambio con `openspec validate rediseno-interfaz-chat --strict`
+
+## 7. Ajustes tras la revisión visual
+
+- [x] 7.1 Panel lateral ocultable en cualquier anchura con el control de cabecera; visible al cargar en pantallas anchas
+- [x] 7.2 Pulsar la fila de una partida la abre; se elimina el botón "Open"; la E2E de la fase 2 se ajusta (5.1)
+- [x] 7.3 Borrar partida como icono visible solo con hover o foco de teclado (conserva el nombre accesible "Delete")
+- [x] 7.4 Mensajes del jugador a la derecha en burbuja; editar como icono bajo el texto, visible con hover o foco
+- [x] 7.5 Al editar, el formulario sustituye al texto del turno sin duplicarlo; la spec y el test de cancelar se actualizan
+- [x] 7.6 Tema claro en todo el cliente (sustitución de clases zinc/red/amber oscuras por equivalentes claros)
+- [x] 7.7 Eliminar el botón "Volver" de la conversación (el panel lateral sustituye la navegación)
+- [x] 7.8 La conversación baja al final al enviar y al llegar turnos, provisional, avisos o errores
+- [ ] 7.9 Streaming visible: sin LLM configurado el servidor reproduce la salida final en trozos por SSE (no es texto del LLM). Pendiente de verificar en el servidor (`styling-turn` y `game-routes` integration requieren DFROTZ_PATH)

@@ -19,7 +19,11 @@ interface Props {
   readonly onDelete: (id: string) => void;
 }
 
-/** Panel lateral de partidas (rediseno-interfaz-chat, D3): selector de juego, crear, listado y borrar. */
+/**
+ * Panel lateral de partidas (rediseno-interfaz-chat, D3): selector de juego, crear y listado.
+ * Pulsar la fila abre la partida; el borrado es un icono que solo se ve al pasar el ratón o al
+ * enfocarlo con teclado (el botón sigue existiendo para lectores de pantalla).
+ */
 export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, onDelete }: Props) {
   const [selected, setSelected] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -27,15 +31,15 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
 
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">{dict.games}</h2>
+      <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">{dict.games}</h2>
       {games.length === 0 ? (
-        <p className="text-sm text-zinc-400">{dict.noStoriesAvailable}</p>
+        <p className="text-sm text-zinc-500">{dict.noStoriesAvailable}</p>
       ) : (
         <div className="flex flex-col gap-2">
-          <label className="flex flex-col gap-1 text-sm text-zinc-300">
+          <label className="flex flex-col gap-1 text-sm text-zinc-700">
             {dict.newGame}
             <select
-              className="rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1.5 text-zinc-100"
+              className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1.5 text-zinc-900"
               value={gameId}
               onChange={(e) => setSelected(e.target.value)}
             >
@@ -50,14 +54,14 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
             type="button"
             disabled={!gameId}
             onClick={() => onCreate(gameId)}
-            className="rounded-md bg-zinc-100 px-3 py-1.5 text-sm font-medium text-zinc-900 hover:bg-white disabled:opacity-50"
+            className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
           >
             {dict.newGame}
           </button>
         </div>
       )}
       {sessions.length === 0 ? (
-        <p className="text-sm text-zinc-400">{dict.noGames}</p>
+        <p className="text-sm text-zinc-500">{dict.noGames}</p>
       ) : (
         <ul className="flex flex-col gap-1">
           {sortSessions(sessions).map((s) => {
@@ -66,30 +70,29 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
               <li
                 key={s.id}
                 aria-current={active ? "true" : undefined}
-                className={`flex flex-col gap-1 rounded-md px-2 py-2 text-sm ${
-                  active ? "bg-zinc-800 text-zinc-50" : "text-zinc-300 hover:bg-zinc-800/60"
+                className={`group flex items-center gap-1 rounded-md pr-1 text-sm ${
+                  active ? "bg-zinc-100 text-zinc-900" : "text-zinc-700 hover:bg-zinc-100/60"
                 }`}
               >
-                <span className="title truncate font-medium">{s.title || dict.untitled}</span>
-                <time className="text-xs text-zinc-500" dateTime={s.lastActivityAt}>
-                  {dict.lastActivity}: {new Date(s.lastActivityAt).toLocaleString()}
-                </time>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onOpen(s.id)}
-                    className="text-xs text-zinc-200 underline-offset-2 hover:underline"
-                  >
-                    {dict.open}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirming(s.id)}
-                    className="text-xs text-red-400 underline-offset-2 hover:underline"
-                  >
-                    {dict.delete}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpen(s.id)}
+                  className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-2 text-left"
+                >
+                  <span className="title truncate font-medium">{s.title || dict.untitled}</span>
+                  <time className="text-xs text-zinc-400" dateTime={s.lastActivityAt}>
+                    {dict.lastActivity}: {new Date(s.lastActivityAt).toLocaleString()}
+                  </time>
+                </button>
+                <button
+                  type="button"
+                  aria-label={dict.delete}
+                  title={dict.delete}
+                  onClick={() => setConfirming(s.id)}
+                  className="shrink-0 rounded p-1.5 text-zinc-400 opacity-0 hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100"
+                >
+                  <TrashIcon />
+                </button>
               </li>
             );
           })}
@@ -108,5 +111,23 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
         />
       )}
     </section>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+    </svg>
   );
 }

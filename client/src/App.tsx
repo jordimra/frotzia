@@ -43,8 +43,11 @@ export function App() {
   const [sessions, setSessions] = useState<readonly SessionSummary[]>([]);
   const [games, setGames] = useState<readonly GameItem[]>([]);
   const [error, setError] = useState<string | null>(null);
-  /** Panel lateral abierto en pantallas estrechas (md y menores); en pantallas anchas siempre visible. */
-  const [navOpen, setNavOpen] = useState(false);
+  /**
+   * Panel lateral visible. En pantallas anchas (md, 768 px) empieza abierto y se puede ocultar;
+   * en estrechas empieza cerrado y se muestra como superposición.
+   */
+  const [navOpen, setNavOpen] = useState(() => window.innerWidth >= 768);
 
   const dict = dictFor(me?.uiLanguage ?? "en");
 
@@ -148,12 +151,12 @@ export function App() {
   }
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-zinc-900 text-zinc-100">
+    <div className="flex h-dvh overflow-hidden bg-white text-zinc-900">
       <nav
         aria-label={dict.games}
         className={`${
-          navOpen ? "fixed inset-y-0 left-0 z-30 flex" : "hidden"
-        } w-72 shrink-0 flex-col gap-4 overflow-y-auto border-r border-zinc-800 bg-zinc-950 p-3 md:static md:z-auto md:flex`}
+          navOpen ? "fixed inset-y-0 left-0 z-30 flex md:static md:z-auto" : "hidden"
+        } w-72 shrink-0 flex-col gap-4 overflow-y-auto border-r border-zinc-200 bg-zinc-50 p-3`}
       >
         <GameList
           dict={dict}
@@ -162,7 +165,8 @@ export function App() {
           activeId={view.kind === "conversation" ? view.id : null}
           onOpen={(id) => {
             setView({ kind: "conversation", id });
-            setNavOpen(false);
+            // En pantallas estrechas la superposición se cierra al elegir partida.
+            if (window.innerWidth < 768) setNavOpen(false);
           }}
           onCreate={(gameId) => void createGame(gameId)}
           onDelete={(id) => void deleteGame(id)}
@@ -177,22 +181,22 @@ export function App() {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex flex-wrap items-center gap-3 border-b border-zinc-800 px-4 py-2">
+        <header className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-4 py-2">
           <button
             type="button"
             aria-label={dict.games}
             aria-expanded={navOpen}
             onClick={() => setNavOpen((open) => !open)}
-            className="rounded-md border border-zinc-700 px-2 py-1 text-sm md:hidden"
+            className="rounded-md border border-zinc-300 px-2 py-1 text-sm hover:bg-zinc-100"
           >
             ☰
           </button>
           <h1 className="text-base font-semibold tracking-tight">frotzia</h1>
-          <div className="ml-auto flex items-center gap-3 text-sm text-zinc-300">
+          <div className="ml-auto flex items-center gap-3 text-sm text-zinc-700">
             <label className="flex items-center gap-2">
               {dict.uiLanguage}
               <select
-                className="rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1 text-zinc-100"
+                className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                 value={me.uiLanguage}
                 onChange={(e) => void changeUiLanguage(e.target.value as UiLanguage)}
               >
@@ -206,29 +210,25 @@ export function App() {
             <button
               type="button"
               onClick={() => void logout()}
-              className="rounded-md border border-zinc-700 px-2 py-1 hover:bg-zinc-800"
+              className="rounded-md border border-zinc-300 px-2 py-1 hover:bg-zinc-100"
             >
               {dict.logout}
             </button>
           </div>
         </header>
         {error !== null && (
-          <p role="alert" className="m-0 bg-red-950 px-4 py-2 text-sm text-red-300">
+          <p role="alert" className="m-0 bg-red-50 px-4 py-2 text-sm text-red-700">
             {error}
           </p>
         )}
         <main className="flex min-h-0 flex-1 flex-col">
           {view.kind === "list" ? (
-            <p className="m-auto text-sm text-zinc-400">{dict.chooseGame}</p>
+            <p className="m-auto text-sm text-zinc-500">{dict.chooseGame}</p>
           ) : (
             <Conversation
               key={view.id}
               dict={dict}
               sessionId={view.id}
-              onBack={() => {
-                setView({ kind: "list" });
-                void loadList();
-              }}
             />
           )}
         </main>

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api,
   ApiError,
@@ -17,7 +17,6 @@ const RESTART = "/reiniciar";
 interface Props {
   readonly dict: Dict;
   readonly sessionId: string;
-  readonly onBack: () => void;
 }
 
 /** Mensaje de error al usuario. El texto escrito nunca se borra en un error. */
@@ -34,15 +33,15 @@ function noticeText(dict: Dict, n: NoticeView): string {
 function noticeClass(severity: string): string {
   switch (severity) {
     case "error":
-      return "border-red-500 bg-red-950 text-red-200";
+      return "border-red-500 bg-red-50 text-red-800";
     case "warning":
-      return "border-amber-500 bg-amber-950 text-amber-100";
+      return "border-amber-500 bg-amber-50 text-amber-900";
     default:
-      return "border-zinc-600 bg-zinc-800 text-zinc-200";
+      return "border-zinc-400 bg-zinc-100 text-zinc-800";
   }
 }
 
-export function Conversation({ dict, sessionId, onBack }: Props) {
+export function Conversation({ dict, sessionId }: Props) {
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [input, setInput] = useState("");
@@ -55,6 +54,13 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
   const [editing, setEditing] = useState<{ turn: number; text: string } | null>(null);
   const [editWarning, setEditWarning] = useState<{ turn: number; text: string } | null>(null);
   const [streaming, setStreaming] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Al enviar y al llegar turnos, provisional, avisos o errores, la conversación baja al final.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [detail, provisional, notices, error, busy]);
 
   useEffect(() => {
     let alive = true;
@@ -162,7 +168,7 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
 
   if (loadError !== null) {
     return (
-      <p role="alert" className="m-auto text-sm text-red-400">
+      <p role="alert" className="m-auto text-sm text-red-600">
         {loadError}
       </p>
     );
@@ -170,7 +176,7 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
 
   if (!detail) {
     return (
-      <p role="status" className="m-auto text-sm text-zinc-400">
+      <p role="status" className="m-auto text-sm text-zinc-500">
         …
       </p>
     );
@@ -181,24 +187,17 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
 
   return (
     <section className="flex min-h-0 flex-1 flex-col" aria-label={detail.gameId}>
-      <header className="flex items-center gap-3 border-b border-zinc-800 px-4 py-2">
-        <button
-          type="button"
-          onClick={onBack}
-          className="rounded-md border border-zinc-700 px-2 py-1 text-sm hover:bg-zinc-800"
-        >
-          {dict.back}
-        </button>
-        <span className="truncate text-sm font-medium text-zinc-200">{detail.gameId}</span>
+      <header className="flex items-center gap-3 border-b border-zinc-200 px-4 py-2">
+        <span className="truncate text-sm font-medium text-zinc-800">{detail.gameId}</span>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-          <div className="settings flex flex-wrap items-center gap-4 text-sm text-zinc-400">
+          <div className="settings flex flex-wrap items-center gap-4 text-sm text-zinc-500">
             <label className="flex items-center gap-2">
               {dict.playerLanguage}
               <select
-                className="rounded-md border border-zinc-700 bg-zinc-800 px-2 py-1 text-zinc-100"
+                className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                 value={detail.playerLanguage}
                 disabled={busy}
                 onChange={(e) => void changeSetting({ playerLanguage: e.target.value })}
@@ -231,24 +230,11 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
 
           <ol className="m-0 flex list-none flex-col gap-4 p-0">
             {detail.turns.map((t: TurnView) => (
-              <li key={t.number} className="turn border-b border-zinc-800 pb-4">
-                {t.number > 0 && t.input && (
-                  <p className="player flex flex-wrap items-baseline gap-2 text-zinc-100">
-                    <span className="font-semibold">{t.input}</span>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setEditing({ turn: t.number, text: originalInput(t.number) })}
-                      className="text-xs text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline disabled:opacity-50"
-                    >
-                      {dict.edit}
-                    </button>
-                  </p>
-                )}
-                {editing !== null && editing.turn === t.number && (
+              <li key={t.number} className="turn group flex flex-col gap-3">
+                {t.number > 0 && t.input && editing !== null && editing.turn === t.number ? (
                   <form
                     aria-label={`${dict.edit} ${editing.turn}`}
-                    className="mt-2 flex flex-col gap-2 sm:flex-row"
+                    className="ml-auto flex w-full max-w-[80%] flex-col gap-2"
                     onSubmit={(e) => {
                       e.preventDefault();
                       if (editing.text.trim()) setEditWarning(editing);
@@ -257,26 +243,47 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
                     <textarea
                       aria-label={dict.edit}
                       value={editing.text}
+                      rows={3}
+                      autoFocus
                       onChange={(e) => setEditing({ ...editing, text: e.target.value })}
-                      className="min-h-16 flex-1 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-zinc-100"
+                      className="w-full rounded-2xl border border-zinc-400 bg-zinc-100 px-4 py-2 text-zinc-900 focus:border-zinc-400 focus:outline-none"
                     />
-                    <div className="flex gap-2">
-                      <button
-                        type="submit"
-                        disabled={busy}
-                        className="rounded-md bg-zinc-100 px-3 py-1.5 text-sm font-medium text-zinc-900 disabled:opacity-50"
-                      >
-                        {dict.send}
-                      </button>
+                    <div className="flex justify-end gap-2">
                       <button
                         type="button"
                         onClick={() => setEditing(null)}
-                        className="rounded-md border border-zinc-700 px-3 py-1.5 text-sm hover:bg-zinc-800"
+                        className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm hover:bg-zinc-100"
                       >
                         {dict.cancel}
                       </button>
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
+                      >
+                        {dict.send}
+                      </button>
                     </div>
                   </form>
+                ) : (
+                  t.number > 0 &&
+                  t.input && (
+                    <div className="ml-auto flex max-w-[80%] flex-col items-end gap-1">
+                      <p className="player m-0 whitespace-pre-wrap rounded-2xl bg-zinc-100 px-4 py-2 text-zinc-900">
+                        <span>{t.input}</span>
+                      </p>
+                      <button
+                        type="button"
+                        aria-label={dict.edit}
+                        title={dict.edit}
+                        disabled={busy}
+                        onClick={() => setEditing({ turn: t.number, text: originalInput(t.number) })}
+                        className="rounded p-1 text-zinc-400 opacity-0 hover:text-zinc-800 focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-0"
+                      >
+                        <PencilIcon />
+                      </button>
+                    </div>
+                  )
                 )}
                 {t.fallbackReason !== null ? (
                   <div
@@ -287,7 +294,7 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
                     <div className="output mt-2 whitespace-pre-wrap">{t.rawOutput}</div>
                   </div>
                 ) : (
-                  <div className="output whitespace-pre-wrap leading-relaxed text-zinc-200">
+                  <div className="output whitespace-pre-wrap leading-relaxed text-zinc-800">
                     {t.styledOutput ?? t.rawOutput}
                   </div>
                 )}
@@ -297,7 +304,7 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
 
           {provisional !== null && (
             <div
-              className="output provisional whitespace-pre-wrap italic text-zinc-400 opacity-70"
+              className="output provisional whitespace-pre-wrap italic text-zinc-500 opacity-70"
               aria-live="polite"
             >
               {provisional}
@@ -320,14 +327,14 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
               aria-label={dict.alternatives}
               className="alternatives flex flex-col gap-2"
             >
-              <p className="m-0 text-sm text-zinc-400">{dict.alternatives}</p>
+              <p className="m-0 text-sm text-zinc-500">{dict.alternatives}</p>
               <div className="flex flex-wrap gap-2">
                 {alternatives.map((a) => (
                   <button
                     key={a}
                     type="button"
                     onClick={() => void runInput(a)}
-                    className="rounded-full border border-zinc-700 px-3 py-1 text-sm hover:bg-zinc-800"
+                    className="rounded-full border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100"
                   >
                     {a}
                   </button>
@@ -337,7 +344,7 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
           )}
 
           {error !== null && (
-            <p role="alert" className="error m-0 text-sm text-red-400">
+            <p role="alert" className="error m-0 text-sm text-red-600">
               {error}
             </p>
           )}
@@ -346,7 +353,7 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
 
       <form
         onSubmit={onSubmit}
-        className="input-form shrink-0 border-t border-zinc-800 bg-zinc-900 p-3"
+        className="input-form shrink-0 border-t border-zinc-200 bg-white p-3"
       >
         <div className="mx-auto flex w-full max-w-3xl gap-2">
           <input
@@ -355,12 +362,12 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
             value={input}
             disabled={busy}
             onChange={(e) => setInput(e.target.value)}
-            className="flex-1 rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-zinc-100 placeholder:text-zinc-500 disabled:opacity-60"
+            className="flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-3 py-2 text-zinc-900 placeholder:text-zinc-400 disabled:opacity-60"
           />
           <button
             type="submit"
             disabled={busy}
-            className="rounded-md bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-900 hover:bg-white disabled:opacity-50"
+            className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
           >
             {dict.send}
           </button>
@@ -390,5 +397,24 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
         />
       )}
     </section>
+  );
+}
+
+function PencilIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
   );
 }

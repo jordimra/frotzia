@@ -62,7 +62,8 @@ test.describe.serial("flujo principal", () => {
     // Cada test arranca con un navegador limpio: se vuelve a iniciar sesión (login simulado).
     await page.getByRole("link", { name: "Sign in with Google" }).click();
     await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
-    await page.getByRole("button", { name: "Open" }).first().click();
+    // La fila de la partida es el botón que la abre (sin botón "Open" separado).
+    await page.locator("ul > li").first().locator("button").first().click();
 
     await expect(playerLine(page, "look")).toBeVisible();
     await expect(playerLine(page, "inventory")).toBeVisible();

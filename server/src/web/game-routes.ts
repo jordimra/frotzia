@@ -372,11 +372,27 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     }
     // SSE (10.2): token mientras se estiliza; al terminar, turn + final (validado o RAW) o error.
     const sse = startSse(reply);
+    let sentTokens = false;
     try {
       const result = await guarded(session, () =>
-        handleInput({ ...request, onToken: (text) => sse.send("token", { text }) }),
+        handleInput({
+          ...request,
+          onToken: (text) => {
+            sentTokens = true;
+            sse.send("token", { text });
+          },
+        }),
       );
       if (result.status === 200) {
+        // Sin LLM no hay deltas de estilización: se reproduce la salida final en trozos para que
+        // el streaming sea visible. No es texto del LLM; el evento final sustituye el provisional.
+        const body = result.body as { kind?: string; styledOutput?: string | null; rawOutput?: string };
+        if (!sentTokens && body.kind === "turn") {
+          for (const chunk of chunkText(body.styledOutput ?? body.rawOutput ?? "")) {
+            sse.send("token", { text: chunk });
+            await sleep(STREAM_REPLAY_DELAY_MS);
+          }
+        }
         sse.send("turn", result.body);
         sse.send("final", result.body);
       } else {
@@ -668,6 +684,17 @@ function turnResult(turn: TurnOutcome) {
     styledOutput: turn.styledOutput,
     fallbackReason: turn.fallbackReason,
   };
+}
+
+const STREAM_REPLAY_DELAY_MS = 25;
+
+/** Trozos de texto para reproducir la salida final en streaming (sin LLM). */
+function chunkText(text: string): string[] {
+  return text.match(/[\s\S]{1,16}/g) ?? [];
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /** Abre una respuesta text/event-stream y devuelve el emisor de eventos. */
