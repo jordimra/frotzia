@@ -234,7 +234,7 @@ export function Conversation({ dict, sessionId }: Props) {
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
           <ol className="m-0 flex list-none flex-col gap-4 p-0">
             {detail.turns.map((t: TurnView) => (
-              <li key={t.number} className="turn group flex flex-col gap-3">
+              <li key={t.number} className="turn group flex flex-col gap-1">
                 {t.number > 0 && t.input && editing !== null && editing.turn === t.number ? (
                   <form
                     aria-label={`${dict.edit} ${editing.turn}`}
@@ -297,11 +297,11 @@ export function Conversation({ dict, sessionId }: Props) {
                     role="status"
                   >
                     {dict.rawNotice}
-                    <div className="output mt-2 whitespace-pre-wrap">{t.rawOutput}</div>
+                    <div className="output mt-2 whitespace-pre-wrap">{t.rawOutput.trim()}</div>
                   </div>
                 ) : (
                   <div className="output whitespace-pre-wrap leading-relaxed text-zinc-800">
-                    {t.styledOutput ?? t.rawOutput}
+                    {(t.styledOutput ?? t.rawOutput).trim()}
                   </div>
                 )}
               </li>
