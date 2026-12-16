@@ -214,6 +214,27 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
                 )}
               </p>
             )}
+            {editing !== null && editing.turn === t.number && (
+              <form
+                aria-label={`${dict.edit} ${editing.turn}`}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (editing.text.trim()) setEditWarning(editing);
+                }}
+              >
+                <textarea
+                  aria-label={dict.edit}
+                  value={editing.text}
+                  onChange={(e) => setEditing({ ...editing, text: e.target.value })}
+                />
+                <button type="submit" disabled={busy}>
+                  {dict.send}
+                </button>
+                <button type="button" onClick={() => setEditing(null)}>
+                  {dict.cancel}
+                </button>
+              </form>
+            )}
             {t.fallbackReason !== null ? (
               <div className="notice notice-raw" role="status">
                 {dict.rawNotice}
@@ -247,28 +268,6 @@ export function Conversation({ dict, sessionId, onBack }: Props) {
             </button>
           ))}
         </div>
-      )}
-
-      {editing !== null && (
-        <form
-          aria-label={`${dict.edit} ${editing.turn}`}
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (editing.text.trim()) setEditWarning(editing);
-          }}
-        >
-          <textarea
-            aria-label={dict.edit}
-            value={editing.text}
-            onChange={(e) => setEditing({ ...editing, text: e.target.value })}
-          />
-          <button type="submit" disabled={busy}>
-            {dict.send}
-          </button>
-          <button type="button" onClick={() => setEditing(null)}>
-            {dict.cancel}
-          </button>
-        </form>
       )}
 
       {error !== null && (
