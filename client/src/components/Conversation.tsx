@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   api,
   ApiError,
@@ -17,6 +18,8 @@ const RESTART = "/reiniciar";
 interface Props {
   readonly dict: Dict;
   readonly sessionId: string;
+  /** Elemento del encabezado de la app donde se muestran los ajustes de la partida. */
+  readonly headerSlot?: HTMLElement | null;
 }
 
 /** Mensaje de error al usuario. El texto escrito nunca se borra en un error. */
@@ -41,7 +44,7 @@ function noticeClass(severity: string): string {
   }
 }
 
-export function Conversation({ dict, sessionId }: Props) {
+export function Conversation({ dict, sessionId, headerSlot }: Props) {
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [input, setInput] = useState("");
@@ -182,52 +185,57 @@ export function Conversation({ dict, sessionId }: Props) {
     );
   }
 
+  // Ajustes de la partida: en el encabezado de la app (portal) o, sin encabezado, en la cabecera local.
+  const settings = (
+    <div className="settings flex flex-wrap items-center gap-4 text-sm text-zinc-500">
+      <label className="flex items-center gap-2">
+        {dict.playerLanguage}
+        <select
+          className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
+          value={detail.playerLanguage}
+          disabled={busy}
+          onChange={(e) => void changeSetting({ playerLanguage: e.target.value })}
+        >
+          {PLAYER_LANGUAGES.map((l) => (
+            <option key={l} value={l}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={detail.stylingEnabled}
+          disabled={busy}
+          onChange={(e) => void changeSetting({ stylingEnabled: e.target.checked })}
+        />
+        {dict.styling}
+      </label>
+      <label className="flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={streaming}
+          onChange={(e) => setStreaming(e.target.checked)}
+        />
+        {dict.streaming}
+      </label>
+    </div>
+  );
+
   const originalInput = (turn: number): string =>
     detail.turns.find((t) => t.number === turn)?.input ?? "";
 
   return (
     <section className="flex min-h-0 flex-1 flex-col" aria-label={detail.gameId}>
-      <header className="flex items-center gap-3 border-b border-zinc-200 px-4 py-2">
+      <header className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-4 py-2">
         <span className="truncate text-sm font-medium text-zinc-800">{detail.gameId}</span>
+        {headerSlot ? null : settings}
       </header>
+      {headerSlot ? createPortal(settings, headerSlot) : null}
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-          <div className="settings flex flex-wrap items-center gap-4 text-sm text-zinc-500">
-            <label className="flex items-center gap-2">
-              {dict.playerLanguage}
-              <select
-                className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
-                value={detail.playerLanguage}
-                disabled={busy}
-                onChange={(e) => void changeSetting({ playerLanguage: e.target.value })}
-              >
-                {PLAYER_LANGUAGES.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={detail.stylingEnabled}
-                disabled={busy}
-                onChange={(e) => void changeSetting({ stylingEnabled: e.target.checked })}
-              />
-              {dict.styling}
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={streaming}
-                onChange={(e) => setStreaming(e.target.checked)}
-              />
-              {dict.streaming}
-            </label>
-          </div>
-
           <ol className="m-0 flex list-none flex-col gap-4 p-0">
             {detail.turns.map((t: TurnView) => (
               <li key={t.number} className="turn group flex flex-col gap-3">
@@ -277,7 +285,9 @@ export function Conversation({ dict, sessionId }: Props) {
                         aria-label={dict.edit}
                         title={dict.edit}
                         disabled={busy}
-                        onClick={() => setEditing({ turn: t.number, text: originalInput(t.number) })}
+                        onClick={() =>
+                          setEditing({ turn: t.number, text: originalInput(t.number) })
+                        }
                         className="rounded p-1 text-zinc-400 opacity-0 hover:text-zinc-800 focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-0"
                       >
                         <PencilIcon />
