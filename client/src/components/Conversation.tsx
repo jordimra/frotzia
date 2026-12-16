@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { createPortal } from "react-dom";
 import {
   api,
   ApiError,
@@ -18,8 +17,6 @@ const RESTART = "/reiniciar";
 interface Props {
   readonly dict: Dict;
   readonly sessionId: string;
-  /** Elemento del encabezado de la app donde se muestran los ajustes de la partida. */
-  readonly headerSlot?: HTMLElement | null;
 }
 
 /** Mensaje de error al usuario. El texto escrito nunca se borra en un error. */
@@ -44,7 +41,7 @@ function noticeClass(severity: string): string {
   }
 }
 
-export function Conversation({ dict, sessionId, headerSlot }: Props) {
+export function Conversation({ dict, sessionId }: Props) {
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [input, setInput] = useState("");
@@ -185,7 +182,7 @@ export function Conversation({ dict, sessionId, headerSlot }: Props) {
     );
   }
 
-  // Ajustes de la partida: en el encabezado de la app (portal) o, sin encabezado, en la cabecera local.
+  // Ajustes de la partida: en la cabecera de la conversación, siempre visibles (fuera del scroll).
   const settings = (
     <div className="settings flex flex-wrap items-center gap-4 text-sm text-zinc-500">
       <label className="flex items-center gap-2">
@@ -230,9 +227,8 @@ export function Conversation({ dict, sessionId, headerSlot }: Props) {
     <section className="flex min-h-0 flex-1 flex-col" aria-label={detail.gameId}>
       <header className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-4 py-2">
         <span className="truncate text-sm font-medium text-zinc-800">{detail.gameId}</span>
-        {headerSlot ? null : settings}
+        {settings}
       </header>
-      {headerSlot ? createPortal(settings, headerSlot) : null}
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">

@@ -48,8 +48,6 @@ export function App() {
    * en estrechas empieza cerrado y se muestra como superposición.
    */
   const [navOpen, setNavOpen] = useState(() => window.innerWidth >= 768);
-  /** Hueco del encabezado donde la conversación muestra los ajustes de la partida. */
-  const [settingsSlot, setSettingsSlot] = useState<HTMLElement | null>(null);
 
   const dict = dictFor(me?.uiLanguage ?? "en");
 
@@ -194,10 +192,6 @@ export function App() {
             ☰
           </button>
           <h1 className="text-base font-semibold tracking-tight">frotzia</h1>
-          <div
-            ref={setSettingsSlot}
-            className="flex flex-wrap items-center gap-3 text-sm text-zinc-700"
-          />
           <div className="ml-auto flex items-center gap-3 text-sm text-zinc-700">
             <label className="flex items-center gap-2">
               {dict.uiLanguage}
@@ -231,7 +225,7 @@ export function App() {
           {view.kind === "list" ? (
             <p className="m-auto text-sm text-zinc-500">{dict.chooseGame}</p>
           ) : (
-            <Conversation key={view.id} dict={dict} sessionId={view.id} headerSlot={settingsSlot} />
+            <Conversation key={view.id} dict={dict} sessionId={view.id} />
           )}
         </main>
       </div>
