@@ -13,8 +13,8 @@ test("@smoke login de desarrollo, catálogo, nueva partida y un turno RAW", asyn
   await page.getByRole("button", { name: "Enter" }).click();
 
   // Catálogo: el selector de historias trae las historias de fixtures/stories/.
-  await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
-  const select = page.getByLabel("New game");
+  await expect(page.getByRole("heading", { name: "frotzia" })).toBeVisible();
+  const select = page.getByRole("combobox", { name: "New game" });
   await expect(select).toBeVisible();
   await expect(select.locator("option")).not.toHaveCount(0);
 

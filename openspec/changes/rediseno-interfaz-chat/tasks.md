@@ -45,3 +45,5 @@
 - [x] 7.7 Eliminar el botón "Volver" de la conversación (el panel lateral sustituye la navegación)
 - [x] 7.8 La conversación baja al final al enviar y al llegar turnos, provisional, avisos o errores
 - [ ] 7.9 Streaming visible: sin LLM configurado el servidor reproduce la salida final en trozos por SSE (no es texto del LLM). Pendiente de verificar en el servidor (`styling-turn` y `game-routes` integration requieren DFROTZ_PATH)
+- [x] 7.10 "Nueva partida" como icono junto al selector de juego; el título "frotzia" pasa al panel lateral y desaparece el encabezado "Tus partidas"
+- [x] 7.11 Botón de mostrar/ocultar en la parte derecha del panel (y en la cabecera cuando está oculto), con transición suave; las E2E esperan el título "frotzia"

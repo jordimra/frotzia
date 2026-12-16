@@ -32,6 +32,26 @@ function takeAuthErrorFromUrl(): string | null {
   return code;
 }
 
+/** Icono de panel lateral (mostrar/ocultar). */
+function PanelIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+    </svg>
+  );
+}
+
 export function App() {
   // undefined: cargando; null: sin sesión.
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -154,44 +174,62 @@ export function App() {
     <div className="flex h-dvh overflow-hidden bg-white text-zinc-900">
       <nav
         aria-label={dict.games}
-        className={`${
-          navOpen ? "fixed inset-y-0 left-0 z-30 flex md:static md:z-auto" : "hidden"
-        } w-72 shrink-0 flex-col gap-4 overflow-y-auto border-r border-zinc-200 bg-zinc-50 p-3`}
+        inert={!navOpen}
+        className={`fixed inset-y-0 left-0 z-30 flex w-72 shrink-0 flex-col overflow-hidden border-r border-zinc-200 bg-zinc-50 transition-[transform,width] duration-300 ease-in-out md:static md:z-auto md:translate-x-0 ${
+          navOpen ? "translate-x-0 md:w-72" : "-translate-x-full md:w-0 md:border-r-0"
+        }`}
       >
-        <GameList
-          dict={dict}
-          sessions={sessions}
-          games={games}
-          activeId={view.kind === "conversation" ? view.id : null}
-          onOpen={(id) => {
-            setView({ kind: "conversation", id });
-            // En pantallas estrechas la superposición se cierra al elegir partida.
-            if (window.innerWidth < 768) setNavOpen(false);
-          }}
-          onCreate={(gameId) => void createGame(gameId)}
-          onDelete={(id) => void deleteGame(id)}
-        />
+        <div className="flex h-full w-72 flex-col gap-4 overflow-y-auto p-3">
+          <div className="flex items-center justify-between gap-2">
+            <h1 className="text-base font-semibold tracking-tight">frotzia</h1>
+            <button
+              type="button"
+              aria-label={dict.games}
+              aria-expanded={navOpen}
+              title={dict.games}
+              onClick={() => setNavOpen(false)}
+              className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
+            >
+              <PanelIcon />
+            </button>
+          </div>
+          <GameList
+            dict={dict}
+            sessions={sessions}
+            games={games}
+            activeId={view.kind === "conversation" ? view.id : null}
+            onOpen={(id) => {
+              setView({ kind: "conversation", id });
+              // En pantallas estrechas la superposición se cierra al elegir partida.
+              if (window.innerWidth < 768) setNavOpen(false);
+            }}
+            onCreate={(gameId) => void createGame(gameId)}
+            onDelete={(id) => void deleteGame(id)}
+          />
+        </div>
       </nav>
-      {navOpen && (
-        <div
-          aria-hidden="true"
-          className="fixed inset-0 z-20 bg-black/50 md:hidden"
-          onClick={() => setNavOpen(false)}
-        />
-      )}
+      <div
+        aria-hidden="true"
+        className={`fixed inset-0 z-20 bg-black/50 transition-opacity duration-300 md:hidden ${
+          navOpen ? "opacity-100" : "pointer-events-none opacity-0"
+        }`}
+        onClick={() => setNavOpen(false)}
+      />
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-4 py-2">
-          <button
-            type="button"
-            aria-label={dict.games}
-            aria-expanded={navOpen}
-            onClick={() => setNavOpen((open) => !open)}
-            className="rounded-md border border-zinc-300 px-2 py-1 text-sm hover:bg-zinc-100"
-          >
-            ☰
-          </button>
-          <h1 className="text-base font-semibold tracking-tight">frotzia</h1>
+          {!navOpen && (
+            <button
+              type="button"
+              aria-label={dict.games}
+              aria-expanded={false}
+              title={dict.games}
+              onClick={() => setNavOpen(true)}
+              className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
+            >
+              <PanelIcon />
+            </button>
+          )}
           <div className="ml-auto flex items-center gap-3 text-sm text-zinc-700">
             <label className="flex items-center gap-2">
               {dict.uiLanguage}

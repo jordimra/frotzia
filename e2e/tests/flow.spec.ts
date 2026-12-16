@@ -16,7 +16,7 @@ test.describe.serial("flujo principal", () => {
   test("@phase1 login, nueva partida, turnos, edición y /deshacer", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("link", { name: "Sign in with Google" }).click();
-    await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "frotzia" })).toBeVisible();
 
     await page.getByRole("button", { name: "New game" }).click();
     await expect(page.getByText("Welcome to Adventure")).toBeVisible();
@@ -61,7 +61,7 @@ test.describe.serial("flujo principal", () => {
     await page.goto("/");
     // Cada test arranca con un navegador limpio: se vuelve a iniciar sesión (login simulado).
     await page.getByRole("link", { name: "Sign in with Google" }).click();
-    await expect(page.getByRole("heading", { name: "Your games" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "frotzia" })).toBeVisible();
     // La fila de la partida es el botón que la abre (sin botón "Open" separado).
     await page.locator("ul > li").first().locator("button").first().click();
 

@@ -31,15 +31,14 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
 
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">{dict.games}</h2>
       {games.length === 0 ? (
         <p className="text-sm text-zinc-500">{dict.noStoriesAvailable}</p>
       ) : (
-        <div className="flex flex-col gap-2">
-          <label className="flex flex-col gap-1 text-sm text-zinc-700">
-            {dict.newGame}
+        <div className="flex items-center gap-2">
+          <label className="min-w-0 flex-1">
+            <span className="sr-only">{dict.newGame}</span>
             <select
-              className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1.5 text-zinc-900"
+              className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1.5 text-sm text-zinc-900"
               value={gameId}
               onChange={(e) => setSelected(e.target.value)}
             >
@@ -52,11 +51,13 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
           </label>
           <button
             type="button"
+            aria-label={dict.newGame}
+            title={dict.newGame}
             disabled={!gameId}
             onClick={() => onCreate(gameId)}
-            className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
+            className="shrink-0 rounded-md bg-zinc-900 p-1.5 text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
           >
-            {dict.newGame}
+            <PlusIcon />
           </button>
         </div>
       )}
@@ -128,6 +129,23 @@ function TrashIcon() {
       strokeLinejoin="round"
     >
       <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+    </svg>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+    >
+      <path d="M12 5v14M5 12h14" />
     </svg>
   );
 }
