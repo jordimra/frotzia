@@ -6,6 +6,9 @@
  * en una sola transacción. Si el save falla, el turno no se persiste. Si la estilización falla, el
  * turno se persiste igualmente con la salida cruda y el motivo del fallback. El llamador debe tener
  * el lock de la sesión (D5) mientras dura runTurn.
+ *
+ * En un juego sin guardado (savesSupported = false) no se escribe ningún save: el turno se
+ * persiste con su salida y su entrada, y la partida no se puede rehidratar ni deshacer.
  */
 import type { MongoClient } from "mongodb";
 import { InterpreterError, type Interpreter } from "./interpreter.js";
@@ -23,6 +26,8 @@ export interface LiveGame {
   readonly story: ZHeader;
   readonly saveVerb: string;
   readonly saveDir: string;
+  /** false en los juegos que no admiten guardado: no se escriben saves. Por defecto, sí. */
+  readonly savesSupported?: boolean;
 }
 
 /** Estilización de la partida: proveedor, caché y los idiomas del turno. */
@@ -46,7 +51,8 @@ export type TurnOutcome =
       readonly rawOutput: string;
       readonly styledOutput: string | null;
       readonly fallbackReason: FallbackReason | null;
-      readonly saveId: string;
+      /** Id del save del turno; null en los juegos sin guardado. */
+      readonly saveId: string | null;
       readonly notices: readonly Notice[];
     }
   | {
@@ -117,6 +123,7 @@ export async function runTurn(
 
 /**
  * Turno 0: la intro de la partida (al crearla). Persiste el turno 0 con su save, sin entrada.
+ * En los juegos sin guardado persiste el turno 0 sin save.
  */
 export async function startGame(
   deps: TurnDeps,
@@ -156,21 +163,27 @@ interface PersistArgs {
 
 async function persistTurn(deps: TurnDeps, args: PersistArgs): Promise<TurnOutcome> {
   const now = deps.now ?? (() => new Date());
-  const save = await saveGame({
-    port: args.live.interpreter,
-    saveVerb: args.live.saveVerb,
-    saveDir: args.live.saveDir,
-    fileName: uniqueSaveName(args.sessionId, args.turnNumber),
-    story: args.live.story,
-  });
-  if (!save.ok) {
-    return {
-      ok: false,
-      reason: "save_failed",
-      detail: save.reason,
-      rawOutput: args.rawOutput,
-      notices: [notice("save_failed", "error", args.turnNumber - 1)],
-    };
+
+  // En un juego sin guardado no hay save: el turno se persiste solo con su salida.
+  let bytes: Uint8Array | null = null;
+  if (args.live.savesSupported !== false) {
+    const save = await saveGame({
+      port: args.live.interpreter,
+      saveVerb: args.live.saveVerb,
+      saveDir: args.live.saveDir,
+      fileName: uniqueSaveName(args.sessionId, args.turnNumber),
+      story: args.live.story,
+    });
+    if (!save.ok) {
+      return {
+        ok: false,
+        reason: "save_failed",
+        detail: save.reason,
+        rawOutput: args.rawOutput,
+        notices: [notice("save_failed", "error", args.turnNumber - 1)],
+      };
+    }
+    bytes = save.bytes;
   }
 
   // Estilización (9.3/9.4): sin partida activa o sin configuración no se llama al proveedor.
@@ -198,15 +211,18 @@ async function persistTurn(deps: TurnDeps, args: PersistArgs): Promise<TurnOutco
 
   try {
     const saveId = await runInTransaction(deps.client, async (session) => {
-      const id = await deps.repos.saves.insert(
-        {
-          playSessionId: args.sessionId,
-          turnNumber: args.turnNumber,
-          data: save.bytes,
-          createdAt: now(),
-        },
-        session,
-      );
+      let saveId: string | null = null;
+      if (bytes !== null) {
+        saveId = await deps.repos.saves.insert(
+          {
+            playSessionId: args.sessionId,
+            turnNumber: args.turnNumber,
+            data: bytes,
+            createdAt: now(),
+          },
+          session,
+        );
+      }
       await deps.repos.turns.insert(
         {
           playSessionId: args.sessionId,
@@ -216,7 +232,7 @@ async function persistTurn(deps: TurnDeps, args: PersistArgs): Promise<TurnOutco
           rawOutput: args.rawOutput,
           ...(styledOutput !== null ? { styledOutput } : {}),
           ...(fallbackReason !== null ? { fallbackReason } : {}),
-          saveId: id,
+          ...(saveId !== null ? { saveId } : {}),
           createdAt: now(),
         },
         session,
@@ -240,7 +256,7 @@ async function persistTurn(deps: TurnDeps, args: PersistArgs): Promise<TurnOutco
         { activeTurn: args.turnNumber, lastActivityAt: now() },
         session,
       );
-      return id;
+      return saveId;
     });
     return {
       ok: true,

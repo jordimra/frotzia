@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, setCsrfToken, type GameItem, type Me, type SessionSummary } from "./api.js";
-import { Conversation } from "./components/Conversation.js";
+import { Conversation, messageFor } from "./components/Conversation.js";
 import { GameList } from "./components/GameList.js";
 import { Login } from "./components/Login.js";
 import { dictFor, UI_LANGUAGES, type Dict, type UiLanguage } from "./i18n.js";
@@ -146,8 +146,8 @@ export function App() {
       const created = await api.createSession(gameId, "auto");
       setView({ kind: "conversation", id: created.id });
       await loadList();
-    } catch {
-      setError(dict.errorGeneric);
+    } catch (err) {
+      setError(messageFor(dict, err));
     }
   }
 

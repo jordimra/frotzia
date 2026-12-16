@@ -47,6 +47,13 @@ export interface Dict {
   readonly streaming: string;
   readonly logout: string;
   readonly inputPlaceholder: string;
+  readonly errorIntroNotReached: string;
+  readonly errorSaveUnavailable: string;
+  readonly errorSessionEnded: string;
+  readonly noSaveWarning: string;
+  readonly noSaveConfirm: string;
+  readonly noSaveNotice: string;
+  readonly lockedGame: string;
 }
 
 const EN: Dict = {
@@ -91,6 +98,16 @@ const EN: Dict = {
   streaming: "Stream output",
   logout: "Sign out",
   inputPlaceholder: "Type a command",
+  errorIntroNotReached:
+    "This game did not reach a playable prompt after its introduction, so the game could not be started.",
+  errorSaveUnavailable: "This game cannot be saved, so its turns cannot be edited.",
+  errorSessionEnded: "This game has ended and cannot be continued.",
+  noSaveWarning: "This game cannot be saved.",
+  noSaveConfirm:
+    "This game cannot be saved: the game will not be stored, and if you leave it you will not be able to continue it. Do you want to start it anyway?",
+  noSaveNotice:
+    "This game is not saved. If you leave it, you will not be able to continue it.",
+  lockedGame: "Finished game",
 };
 
 const DICTS: Record<UiLanguage, Dict> = {
@@ -137,6 +154,17 @@ const DICTS: Record<UiLanguage, Dict> = {
     streaming: "Mostrar salida en streaming",
     logout: "Cerrar sesión",
     inputPlaceholder: "Escribe un comando",
+    errorIntroNotReached:
+      "Este juego no llegó a un prompt jugable tras su introducción, así que no se pudo iniciar la partida.",
+    errorSaveUnavailable:
+      "Este juego no se puede guardar, así que sus turnos no se pueden editar.",
+    errorSessionEnded: "Esta partida ha terminado y no puede continuarse.",
+    noSaveWarning: "Este juego no se puede guardar.",
+    noSaveConfirm:
+      "Este juego no se puede guardar: la partida no se almacenará y, si la abandonas, no podrás continuarla. ¿Quieres empezarla de todos modos?",
+    noSaveNotice:
+      "Esta partida no se guarda. Si la abandonas, no podrás continuarla.",
+    lockedGame: "Partida finalizada",
   },
   de: {
     login: "Anmelden",
@@ -181,6 +209,17 @@ const DICTS: Record<UiLanguage, Dict> = {
     streaming: "Ausgabe streamen",
     logout: "Abmelden",
     inputPlaceholder: "Befehl eingeben",
+    errorIntroNotReached:
+      "Dieses Spiel hat nach seiner Einführung keinen spielbaren Prompt erreicht, daher konnte die Partie nicht gestartet werden.",
+    errorSaveUnavailable:
+      "Dieses Spiel kann nicht gespeichert werden, daher lassen sich seine Züge nicht bearbeiten.",
+    errorSessionEnded: "Diese Partie ist beendet und kann nicht fortgesetzt werden.",
+    noSaveWarning: "Dieses Spiel kann nicht gespeichert werden.",
+    noSaveConfirm:
+      "Dieses Spiel kann nicht gespeichert werden: Die Partie wird nicht gespeichert, und wenn du sie verlässt, kannst du sie nicht fortsetzen. Willst du sie trotzdem starten?",
+    noSaveNotice:
+      "Diese Partie wird nicht gespeichert. Wenn du sie verlässt, kannst du sie nicht fortsetzen.",
+    lockedGame: "Beendete Partie",
   },
   fr: {
     login: "Se connecter",
@@ -224,6 +263,17 @@ const DICTS: Record<UiLanguage, Dict> = {
     streaming: "Afficher la sortie en flux",
     logout: "Se déconnecter",
     inputPlaceholder: "Tape une commande",
+    errorIntroNotReached:
+      "Ce jeu n’a pas atteint une invite jouable après son introduction : la partie n’a pas pu démarrer.",
+    errorSaveUnavailable:
+      "Ce jeu ne peut pas être sauvegardé : ses tours ne peuvent donc pas être modifiés.",
+    errorSessionEnded: "Cette partie est terminée et ne peut pas être poursuivie.",
+    noSaveWarning: "Ce jeu ne peut pas être sauvegardé.",
+    noSaveConfirm:
+      "Ce jeu ne peut pas être sauvegardé : la partie ne sera pas conservée et, si tu la quittes, tu ne pourras pas la reprendre. Veux-tu quand même la commencer ?",
+    noSaveNotice:
+      "Cette partie n’est pas sauvegardée. Si tu la quittes, tu ne pourras pas la reprendre.",
+    lockedGame: "Partie terminée",
   },
   it: {
     login: "Accedi",
@@ -268,6 +318,17 @@ const DICTS: Record<UiLanguage, Dict> = {
     streaming: "Mostra output in streaming",
     logout: "Esci",
     inputPlaceholder: "Scrivi un comando",
+    errorIntroNotReached:
+      "Questo gioco non ha raggiunto un prompt giocabile dopo l’introduzione, quindi la partita non è potuta partire.",
+    errorSaveUnavailable:
+      "Questo gioco non può essere salvato, quindi i suoi turni non possono essere modificati.",
+    errorSessionEnded: "Questa partita è terminata e non può essere continuata.",
+    noSaveWarning: "Questo gioco non può essere salvato.",
+    noSaveConfirm:
+      "Questo gioco non può essere salvato: la partita non verrà conservata e, se la abbandoni, non potrai continuarla. Vuoi iniziare comunque?",
+    noSaveNotice:
+      "Questa partita non viene salvata. Se la abbandoni, non potrai continuarla.",
+    lockedGame: "Partita terminata",
   },
   pt: {
     login: "Entrar",
@@ -312,6 +373,17 @@ const DICTS: Record<UiLanguage, Dict> = {
     streaming: "Mostrar saída em streaming",
     logout: "Terminar sessão",
     inputPlaceholder: "Escreve um comando",
+    errorIntroNotReached:
+      "Este jogo não chegou a um prompt jogável após a introdução, por isso não foi possível iniciar a partida.",
+    errorSaveUnavailable:
+      "Este jogo não pode ser guardado, por isso os seus turnos não podem ser editados.",
+    errorSessionEnded: "Esta partida acabou e não pode ser retomada.",
+    noSaveWarning: "Este jogo não pode ser guardado.",
+    noSaveConfirm:
+      "Este jogo não pode ser guardado: a partida não será guardada e, se a abandonares, não poderás continuá-la. Queres começar na mesma?",
+    noSaveNotice:
+      "Esta partida não é guardada. Se a abandonares, não poderás continuá-la.",
+    lockedGame: "Partida terminada",
   },
 };
 

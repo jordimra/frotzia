@@ -15,6 +15,7 @@ import { notice, type Notice } from "./notices.js";
 import type { LiveGame } from "./turn-engine.js";
 import type { ZHeader } from "./zheader.js";
 import { ensureSaveDir, saveGame, uniqueSaveName } from "../save/save-cycle.js";
+import { runIntroSequence } from "./intro.js";
 import type { Repositories } from "../store/repositories.js";
 import { runInTransaction } from "../store/transaction.js";
 
@@ -26,6 +27,10 @@ export interface RestartOptions {
   readonly saveVerb: string;
   readonly limits: InterpreterLimits;
   readonly seed?: number;
+  /** false en los juegos sin guardado: el reinicio no escribe save. */
+  readonly savesSupported?: boolean;
+  /** Entradas de introducción del catálogo: se envían tras la introducción. */
+  readonly introInputs?: readonly string[];
 }
 
 export interface LifecycleDeps {
@@ -82,41 +87,53 @@ export async function restartGame(
     story: opts.story,
     saveVerb: opts.saveVerb,
     saveDir: opts.saveDir,
+    savesSupported: opts.savesSupported !== false,
   };
 
-  const save = await saveGame({
-    port: fresh.interpreter,
-    saveVerb: fresh.saveVerb,
-    saveDir: fresh.saveDir,
-    fileName: uniqueSaveName(sessionId, 0),
-    story: fresh.story,
-  });
-  if (!save.ok) {
-    await fresh.interpreter.kill();
-    return failed("restart_failed");
+  // Entradas de introducción: el turno 0 debe mostrar la escena de inicio, no el menú.
+  const introOutput = await runIntroSequence(fresh.interpreter, started.intro.output, opts.introInputs ?? []);
+
+  // En los juegos sin guardado no se escribe save: el turno 0 se persiste sin él.
+  let saveBytes: Uint8Array | null = null;
+  if (fresh.savesSupported) {
+    const save = await saveGame({
+      port: fresh.interpreter,
+      saveVerb: fresh.saveVerb,
+      saveDir: fresh.saveDir,
+      fileName: uniqueSaveName(sessionId, 0),
+      story: fresh.story,
+    });
+    if (!save.ok) {
+      await fresh.interpreter.kill();
+      return failed("restart_failed");
+    }
+    saveBytes = save.bytes;
   }
 
   try {
     await runInTransaction(deps.client, async (tx) => {
       await deps.repos.turns.deleteAfter(sessionId, -1, tx);
       await deps.repos.saves.deleteAfter(sessionId, -1, tx);
-      const saveId = await deps.repos.saves.insert(
-        {
-          playSessionId: sessionId,
-          turnNumber: 0,
-          data: save.bytes,
-          createdAt: (deps.now ?? (() => new Date()))(),
-        },
-        tx,
-      );
+      let saveId: string | undefined;
+      if (saveBytes !== null) {
+        saveId = await deps.repos.saves.insert(
+          {
+            playSessionId: sessionId,
+            turnNumber: 0,
+            data: saveBytes,
+            createdAt: (deps.now ?? (() => new Date()))(),
+          },
+          tx,
+        );
+      }
       await deps.repos.turns.insert(
         {
           playSessionId: sessionId,
           number: 0,
           input: "",
           command: "",
-          rawOutput: started.intro.output,
-          saveId,
+          rawOutput: introOutput,
+          ...(saveId !== undefined ? { saveId } : {}),
           createdAt: (deps.now ?? (() => new Date()))(),
         },
         tx,
@@ -134,7 +151,7 @@ export async function restartGame(
   }
 
   await old.interpreter.kill();
-  return { ok: true, live: fresh, introOutput: started.intro.output, notices: [] };
+  return { ok: true, live: fresh, introOutput, notices: [] };
 }
 
 export type DeleteOutcome =

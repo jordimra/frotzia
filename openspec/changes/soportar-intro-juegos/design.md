@@ -33,7 +33,7 @@ Alternativa descartada: una tabla fija en el código para PuebloFantasma y Aisle
 Al crear la partida, después de la introducción y antes del guardado:
 
 1. Se envía cada entrada de `introInputs` con `Interpreter.send`, en orden. Cada respuesta se acumula.
-2. La salida del turno 0 es la introducción más la salida de las entradas. Así el jugador ve la escena de inicio y no el menú.
+2. La salida del turno 0 es la salida de las entradas. Así el jugador ve la escena de inicio y no el menú. Si el juego no declara entradas, el turno 0 es la introducción, como antes.
 3. Se guarda con `saveGame` como hasta ahora.
 
 Si `saveGame` devuelve `no_dialog` (el juego no está en un prompt de juego), la creación falla con `intro_not_reached`. Si el juego termina durante la secuencia, se mapea a `session_ended`, igual que en el resto de la API.
@@ -54,7 +54,8 @@ Alternativa descartada: detectar el prompt de juego antes de guardar con una heu
 - Secuencia confirmada: `introInputs: ["j"]`. Un `save` sin `j` previa, como hace hoy el servidor, falla con `no_dialog`.
 
 **Aisle** (tarea 1.2, confirmado, no compatible):
-- La introducción necesita una pulsación para continuar. Después, el primer prompt (`>Say , dammit.`) acepta cualquier comando y el juego termina con "The end of story. But not the only story…".
+- La introducción necesita una pulsación para continuar: sin ella el juego responde `EOT` de inmediato. Con `introInputs: [" "]` (una pulsación) aparece la escena ("Late Thursday night…") y el prompt `>`.
+- Después, el primer prompt (`>Say , dammit.`) acepta cualquier comando y el juego termina con "The end of story. But not the only story…".
 - `save` en cualquier momento responde "You cannot save." y no abre el diálogo. Ninguna secuencia probada (una, dos, tres o cuatro pulsaciones; con o sin `look` antes) produce un estado guardable.
 - Conclusión: el juego impide guardar por diseño. Se trata como juego sin guardado (D5).
 
@@ -85,3 +86,21 @@ Alternativa descartada: excluir Aisle del catálogo. Es más simple, pero impide
 - Integración de `POST /sessions` con los tres juegos (requiere `DFROTZ_PATH` y fixtures), igual que `game-routes.dfrotz.integration.test.ts`.
 - E2E: crear partida de un juego que no sea el primero del selector y comprobar que la conversación muestra la escena de inicio.
 - Verificación manual en el servidor de producción antes de dar el cambio por cerrado.
+
+### Resultados de la verificación manual (tarea 6.3)
+
+Servidor real con `dfrotz` 2.54, MongoDB 7.0 en replica set y las historias de `fixtures/stories`:
+
+| Juego | Creación | Turno 0 | Guardado |
+| --- | --- | --- | --- |
+| Advent | 201 en 0,99 s | introducción original | turno 0 con save |
+| PuebloFantasma | 201 en 1,49 s | escena de inicio (sin el menú) | turno 0 con save |
+| Aisle | 201 en 0,88 s | escena tras la pulsación | sin save |
+
+- El catálogo expone `savesSupported` correcto para los tres juegos.
+- Editar un turno de Aisle responde 422 `save_unavailable`; el turno de Aisle responde 200 y el juego termina con "The end of story".
+- Si el intérprete de un juego sin guardado muere, el turno responde 410 `session_ended`, la sesión queda `finished` y el listado la marca `continuable: false`.
+- Con la configuración incorrecta (PuebloFantasma sin `introInputs`), la creación responde 422 `intro_not_reached` y el log recoge el `gameId`, el id de sesión y la salida completa del menú.
+- Tras reiniciar el servidor, una partida de PuebloFantasma se rehidrata desde su save y sigue admitiendo turnos.
+
+El coste de la secuencia de introducción es una entrada adicional por juego: PuebloFantasma tarda 0,5 s más que Advent. Ninguna partida superó los 1,5 s.

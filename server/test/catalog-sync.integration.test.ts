@@ -14,6 +14,8 @@ const game = (gameId: string, title = gameId): CatalogGame => ({
   title,
   absolutePath: `/srv/stories/${gameId}.z5`,
   header,
+  introInputs: [],
+  saves: true,
 });
 
 describe("sincronización del catálogo con MongoDB (4.3)", () => {

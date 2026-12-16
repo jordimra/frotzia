@@ -34,6 +34,28 @@ describe("loadCatalog", () => {
     expect(res.games[0]?.header.release).toBe(1);
   });
 
+  it("propaga introInputs y saves al catálogo de partidas", async () => {
+    const res = await loadCatalog(root, [
+      {
+        gameId: "pueblo",
+        relativePath: "aisle.z5",
+        title: "Pueblo",
+        introInputs: ["j"],
+        saves: false,
+      },
+    ]);
+    expect(res.games[0]?.introInputs).toEqual(["j"]);
+    expect(res.games[0]?.saves).toBe(false);
+  });
+
+  it("sin introInputs ni saves declarados, el juego tiene guardado y sin introducción", async () => {
+    const res = await loadCatalog(root, [
+      { gameId: "advent", relativePath: "aisle.z5", title: "Advent" },
+    ]);
+    expect(res.games[0]?.introInputs).toEqual([]);
+    expect(res.games[0]?.saves).toBe(true);
+  });
+
   it("excluye entradas con .. que escapan del directorio", async () => {
     const res = await loadCatalog(root, [
       {

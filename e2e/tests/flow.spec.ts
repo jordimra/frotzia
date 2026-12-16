@@ -72,4 +72,30 @@ test.describe.serial("flujo principal", () => {
     await expect(playerLine(page, "look")).toHaveCount(2);
     await expect(page.getByText("Welcome to Adventure")).toBeVisible();
   });
+
+  test("@phase1 un juego distinto de Advent muestra su escena de inicio", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Sign in with Google" }).click();
+    await expect(page.getByRole("heading", { name: "frotzia" })).toBeVisible();
+
+    // El selector de historias trae los tres juegos del catálogo; se elige uno que no sea Advent.
+    const select = page.getByRole("combobox", { name: "New game" });
+    const options = await select.locator("option").allTextContents();
+    const other = options.find((t) => t.trim() !== "Advent");
+    expect(other).toBeTruthy();
+
+    await select.selectOption({ label: other! });
+    await page.getByRole("button", { name: "New game" }).click();
+
+    // PuebloFantasma arranca en un menú: su entrada de introducción lo salta y muestra la escena.
+    // Aisle no admite guardado: pide confirmación antes de crear la partida.
+    const dialog = page.getByRole("dialog");
+    if (await dialog.isVisible().catch(() => false)) {
+      await dialog.getByRole("button", { name: "Confirm" }).click();
+    }
+
+    // La conversación arranca con la salida de la introducción, no con el menú del juego.
+    await expect(page.locator(".output").first()).not.toBeEmpty();
+    await expect(page.getByText("Iniciar el Juego")).toHaveCount(0);
+  });
 });

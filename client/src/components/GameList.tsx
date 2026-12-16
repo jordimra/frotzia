@@ -23,11 +23,26 @@ interface Props {
  * Panel lateral de partidas (rediseno-interfaz-chat, D3): selector de juego, crear y listado.
  * Pulsar la fila abre la partida; el borrado es un icono que solo se ve al pasar el ratón o al
  * enfocarlo con teclado (el botón sigue existiendo para lectores de pantalla).
+ *
+ * Las partidas que no pueden continuarse llevan un candado y el título atenuado. Las partidas de
+ * juegos sin guardado piden confirmación antes de crearse.
  */
 export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, onDelete }: Props) {
   const [selected, setSelected] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [pendingNoSave, setPendingNoSave] = useState<string | null>(null);
   const gameId = games.some((g) => g.id === selected) ? selected : (games[0]?.id ?? "");
+  const selectedGame = games.find((g) => g.id === gameId);
+
+  /** Un juego sin guardado pide confirmación antes de crear la partida. */
+  function requestCreate(id: string): void {
+    const game = games.find((g) => g.id === id);
+    if (game && !game.savesSupported) {
+      setPendingNoSave(id);
+      return;
+    }
+    onCreate(id);
+  }
 
   return (
     <section className="flex flex-col gap-4">
@@ -52,9 +67,9 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
           <button
             type="button"
             aria-label={dict.newGame}
-            title={dict.newGame}
+            title={selectedGame && !selectedGame.savesSupported ? dict.noSaveWarning : dict.newGame}
             disabled={!gameId}
-            onClick={() => onCreate(gameId)}
+            onClick={() => requestCreate(gameId)}
             className="shrink-0 rounded-md bg-zinc-900 p-1.5 text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
           >
             <PlusIcon />
@@ -67,6 +82,7 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
         <ul className="flex flex-col gap-1">
           {sortSessions(sessions).map((s) => {
             const active = s.id === activeId;
+            const locked = s.continuable === false;
             return (
               <li
                 key={s.id}
@@ -75,12 +91,26 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
                   active ? "bg-zinc-100 text-zinc-900" : "text-zinc-700 hover:bg-zinc-100/60"
                 }`}
               >
+                {locked && (
+                  <span
+                    role="img"
+                    aria-label={dict.lockedGame}
+                    title={dict.lockedGame}
+                    className="ml-1 shrink-0 text-zinc-400"
+                  >
+                    <LockIcon />
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => onOpen(s.id)}
                   className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-2 text-left"
                 >
-                  <span className="title truncate font-medium">{s.title || dict.untitled}</span>
+                  <span
+                    className={`title truncate font-medium ${locked ? "text-zinc-400" : ""}`}
+                  >
+                    {s.title || dict.untitled}
+                  </span>
                   <time className="text-xs text-zinc-400" dateTime={s.lastActivityAt}>
                     {dict.lastActivity}: {new Date(s.lastActivityAt).toLocaleString()}
                   </time>
@@ -109,6 +139,18 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
             setConfirming(null);
           }}
           onCancel={() => setConfirming(null)}
+        />
+      )}
+      {pendingNoSave !== null && (
+        <ConfirmDialog
+          dict={dict}
+          title={dict.newGame}
+          message={dict.noSaveConfirm}
+          onConfirm={() => {
+            onCreate(pendingNoSave);
+            setPendingNoSave(null);
+          }}
+          onCancel={() => setPendingNoSave(null)}
         />
       )}
     </section>
@@ -146,6 +188,25 @@ function PlusIcon() {
       strokeLinecap="round"
     >
       <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="4" y="10" width="16" height="11" rx="2" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
     </svg>
   );
 }

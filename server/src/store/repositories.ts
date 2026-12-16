@@ -36,6 +36,11 @@ export interface PlaySessionDoc {
   version: number;
   createdAt: Date;
   lastActivityAt: Date;
+  /**
+   * La partida terminó y no puede continuarse. Solo tiene sentido en los juegos sin guardado:
+   * los que tienen save se rehidratan y siguen siendo continuables.
+   */
+  finished?: boolean;
 }
 
 export interface GlossaryDoc {
@@ -284,6 +289,10 @@ export function createRepositories(db: Db) {
       },
       async touch(id: string, at: Date, session?: ClientSession) {
         await playSessions.updateOne({ _id: id }, { $set: { lastActivityAt: at } }, sess(session));
+      },
+      /** Marca la partida como terminada (juego sin guardado: proceso perdido o juego acabado). */
+      async setFinished(id: string, finished: boolean, session?: ClientSession) {
+        await playSessions.updateOne({ _id: id }, { $set: { finished } }, sess(session));
       },
       /** Borra el documento de la partida (parte del borrado atómico, D14). */
       async delete(id: string, session?: ClientSession) {

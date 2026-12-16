@@ -14,6 +14,8 @@ export interface Me {
 export interface GameItem {
   readonly id: string;
   readonly title: string;
+  /** false si el juego no admite guardado: se juega sin saves. */
+  readonly savesSupported: boolean;
 }
 
 export interface SessionSummary {
@@ -22,6 +24,8 @@ export interface SessionSummary {
   readonly title: string;
   readonly activeTurn: number;
   readonly lastActivityAt: string;
+  /** false si la partida terminó y no puede continuarse. */
+  readonly continuable: boolean;
 }
 
 export interface TurnView {
@@ -37,6 +41,10 @@ export interface SessionDetail {
   readonly gameId: string;
   readonly playerLanguage: string;
   readonly stylingEnabled: boolean;
+  /** false si el juego no admite guardado: no hay edición ni rehidratación. */
+  readonly savesSupported: boolean;
+  /** true si la partida terminó y no admite más turnos. */
+  readonly finished: boolean;
   readonly activeTurn: number;
   readonly turns: readonly TurnView[];
 }

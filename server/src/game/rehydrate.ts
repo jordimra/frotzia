@@ -59,7 +59,7 @@ export type RehydrateOutcome =
       readonly turnNumber: number;
       readonly notices: readonly Notice[];
     }
-  | { readonly ok: false; readonly reason: "not_found" | "unrecoverable" };
+  | { readonly ok: false; readonly reason: "not_found" | "unrecoverable" | "no_save" };
 
 export async function rehydrate(
   deps: RehydrateDeps,
@@ -68,6 +68,8 @@ export async function rehydrate(
 ): Promise<RehydrateOutcome> {
   const session = await deps.repos.playSessions.findById(sessionId);
   if (!session) return { ok: false, reason: "not_found" };
+  // Un juego sin guardado no deja save desde el que rehidratar: la partida terminó.
+  if (opts.savesSupported === false) return { ok: false, reason: "no_save" };
 
   const turns = await deps.repos.turns.listBySession(sessionId);
   const entries: TurnSave[] = [];

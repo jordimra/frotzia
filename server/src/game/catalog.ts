@@ -7,6 +7,10 @@ export interface CatalogEntryInput {
   /** Ruta relativa al directorio de historias. Nunca viene del cliente. */
   readonly relativePath: string;
   readonly title: string;
+  /** Entradas que se envían al juego tras la introducción, antes de guardar el turno 0. */
+  readonly introInputs?: readonly string[];
+  /** false si el juego no admite guardado (se juega sin saves). Por defecto, sí. */
+  readonly saves?: boolean;
 }
 
 export interface CatalogGame {
@@ -15,6 +19,10 @@ export interface CatalogGame {
   /** Ruta absoluta resuelta. Uso interno: no debe exponerse en la API. */
   readonly absolutePath: string;
   readonly header: ZHeader;
+  /** Entradas de introducción declaradas en el catálogo (vacía si no las hay). */
+  readonly introInputs: readonly string[];
+  /** false si el juego no admite guardado. */
+  readonly saves: boolean;
 }
 
 export type CatalogRejectReason =
@@ -96,6 +104,8 @@ export async function loadCatalog(
       title: entry.title,
       absolutePath: resolved.absolutePath,
       header: parsed.header,
+      introInputs: entry.introInputs ?? [],
+      saves: entry.saves ?? true,
     });
   }
   return { games, rejected };

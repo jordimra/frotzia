@@ -1,0 +1,7 @@
+{
+  "stories": [
+    { "file": "Advent.z5" },
+    { "file": "PuebloFantasma.z5", "introInputs": ["j"] },
+    { "file": "Aisle.z5", "introInputs": [" "], "saves": false }
+  ]
+}

@@ -17,6 +17,8 @@ export interface RestoreOptions {
   readonly saveVerb: string;
   readonly limits: InterpreterLimits;
   readonly seed?: number;
+  /** false en los juegos sin guardado: la partida no se puede rehidratar. */
+  readonly savesSupported?: boolean;
 }
 
 /**
@@ -46,6 +48,7 @@ export async function startFromSave(
       story: opts.story,
       saveVerb: opts.saveVerb,
       saveDir: opts.saveDir,
+      savesSupported: opts.savesSupported !== false,
     };
   } finally {
     // dfrotz ya leyó el fichero al arrancar; no debe quedar en el directorio.

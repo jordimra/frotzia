@@ -95,6 +95,50 @@ describe("orquestador de turno (integración)", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
+  it("un juego sin guardado persiste el turno sin escribir save", async () => {
+    const sid = await createSession();
+    const dir = await mkdtemp(join(tmpdir(), "frotzia-turn-nosave-"));
+    const fake = {
+      send: async () => ({ output: "The end of story.", endReason: "prompt", truncated: false }),
+    };
+    const live = {
+      interpreter: fake as unknown as Interpreter,
+      story,
+      saveVerb: "save",
+      saveDir: dir,
+      savesSupported: false,
+    } satisfies LiveGame;
+
+    const res = await runTurn({ client: conn.client, repos }, sid, "mirar", live);
+    expect(res).toMatchObject({ ok: true, turnNumber: 0, saveId: null });
+    expect(await conn.db.collection("saves").countDocuments({})).toBe(0);
+    const turn = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 0 });
+    expect(turn?.rawOutput).toBe("The end of story.");
+    expect(turn?.saveId).toBeUndefined();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("el turno 0 de un juego sin guardado se persiste sin save", async () => {
+    const sid = await createSession();
+    const dir = await mkdtemp(join(tmpdir(), "frotzia-start-nosave-"));
+    const fake = {
+      send: async () => ({ output: "", endReason: "prompt", truncated: false }),
+    };
+    const live = {
+      interpreter: fake as unknown as Interpreter,
+      story,
+      saveVerb: "save",
+      saveDir: dir,
+      savesSupported: false,
+    } satisfies LiveGame;
+
+    const res = await startGame({ client: conn.client, repos }, sid, live, "Introducción");
+    expect(res).toMatchObject({ ok: true, turnNumber: 0, saveId: null });
+    expect(await conn.db.collection("saves").countDocuments({})).toBe(0);
+    expect(await conn.db.collection("turns").countDocuments({ playSessionId: sid })).toBe(1);
+    await rm(dir, { recursive: true, force: true });
+  });
+
   it.skipIf(!dfrotz || !existsSync(ADVENT))(
     "turno 0 y un turno con save persisten turno, save y versión",
     async () => {

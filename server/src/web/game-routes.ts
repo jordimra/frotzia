@@ -22,6 +22,7 @@ import {
   type InterpreterLimits,
 } from "../game/interpreter.js";
 import { deleteGame, confirmSaved, restartGame } from "../game/lifecycle.js";
+import { IntroNotReachedError, runIntroSequence } from "../game/intro.js";
 import { editTurn, undoLastTurn } from "../game/rollback.js";
 import { rehydrate } from "../game/rehydrate.js";
 import type { RestoreOptions } from "../game/restore.js";
@@ -102,6 +103,17 @@ const FATAL_CODES = new Set(["timeout", "exited", "closed"]);
 type Reply = { status: number; body: Record<string, unknown> };
 type Use<R> = (slot: GameSlot, pending: Notice[]) => Promise<R>;
 
+/** Error de edición: la partida no admite guardado, así que no hay rollback posible. */
+const SAVE_UNAVAILABLE = "save_unavailable";
+
+/** Error de turno: la partida terminó y no admite más turnos. */
+class SessionEndedError extends Error {
+  constructor(message = "la partida ha terminado") {
+    super(message);
+    this.name = "SessionEndedError";
+  }
+}
+
 export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): void {
   const auth = authenticate(deps.auth);
   const gameById = new Map(deps.catalog.map((g) => [g.gameId, g]));
@@ -135,6 +147,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     } catch (err) {
       if (err instanceof InterpreterError && FATAL_CODES.has(err.code)) {
         await deps.pool.remove(session._id, session.userId).catch(() => undefined);
+        // Sin guardado no hay save desde el que rehidratar: la partida terminó.
+        const game = gameById.get(session.gameId);
+        if (game && game.saves === false) {
+          await deps.repos.playSessions.setFinished(session._id, true).catch(() => undefined);
+        }
       }
       const mapped = mapError(err);
       if (mapped) return mapped;
@@ -184,7 +201,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
   );
 
   app.get("/games", { preHandler: auth }, async () => ({
-    games: deps.catalog.map((g) => ({ id: g.gameId, title: g.title })),
+    games: deps.catalog.map((g) => ({
+      id: g.gameId,
+      title: g.title,
+      savesSupported: g.saves,
+    })),
   }));
 
   app.post("/sessions", { preHandler: auth }, async (req, reply) => {
@@ -226,16 +247,19 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
             story: game.header,
             saveVerb: game.saveVerb,
             saveDir,
+            savesSupported: game.saves,
           };
+          // Entradas de introducción (design.md, D2): el turno 0 muestra la escena de inicio.
+          const introOutput = await sendIntroInputs(started.interpreter, started.intro.output, game);
           const turn = await startGame(
             turnDepsOf(deps, ctx, gameLanguage),
             sid,
             live,
-            started.intro.output,
+            introOutput,
           );
           if (!turn.ok) {
             await started.interpreter.kill();
-            throw new Error(turn.reason);
+            throw introErrorOf(turn, introOutput);
           }
           introTurn = turn;
           return { live, pendingNotices: [], dispose: () => started.interpreter.kill() };
@@ -255,6 +279,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         gameId: game.gameId,
         playerLanguage: body.data.playerLanguage,
         stylingEnabled: Boolean(deps.stylingFor),
+        savesSupported: game.saves,
         intro:
           introTurn && introTurn.ok
             ? {
@@ -268,7 +293,10 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       });
     } catch (err) {
       // Sin logger de Fastify, este registro es la única pista del motivo (p. ej. intro o guardado inicial).
-      console.error(`[partida] no se pudo iniciar ${game.gameId} (sesión ${sid}):`, err);
+      console.error(
+        `[partida] no se pudo iniciar ${game.gameId} (sesión ${sid}):`,
+        err instanceof IntroNotReachedError ? { output: err.output, reason: err.message } : err,
+      );
       await deps.repos.playSessions.delete(sid).catch(() => undefined);
       await rm(saveDir, { recursive: true, force: true }).catch(() => undefined);
       const mapped = mapError(err);
@@ -288,6 +316,8 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         title: gameById.get(s.gameId)?.title ?? s.gameId,
         activeTurn: s.activeTurn,
         lastActivityAt: s.lastActivityAt,
+        // Con guardado la partida siempre se puede rehidratar; sin guardado solo si no terminó.
+        continuable: gameById.get(s.gameId)?.saves !== false ? true : s.finished !== true,
       })),
     };
   });
@@ -296,11 +326,14 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     const session = await ownedSession(req, reply);
     if (!session) return reply;
     const turns = await deps.repos.turns.listBySession(session._id);
+    const game = gameById.get(session.gameId);
     return reply.send({
       id: session._id,
       gameId: session.gameId,
       playerLanguage: session.playerLanguage,
       stylingEnabled: session.stylingEnabled,
+      savesSupported: game?.saves !== false,
+      finished: session.finished === true,
       activeTurn: session.activeTurn,
       turns: turns.map(turnView),
     });
@@ -426,6 +459,12 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       const game = await routeGame(session.gameId);
       if (!game)
         return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      // Sin guardado no hay save desde el que reconstruir: la edición no es posible.
+      if (!game.saves) {
+        return reply
+          .code(422)
+          .send({ error: SAVE_UNAVAILABLE, message: "esta partida no admite guardado" });
+      }
       const result = await guarded(session, () =>
         withSlot(deps, session, game, async (slot, pending) => {
           const edited = await editTurn(
@@ -470,7 +509,14 @@ function withSlot<R>(
         session._id,
         restoreOptsOf(deps, game, session._id),
       );
-      if (!r.ok) throw new SessionNotFoundError();
+      if (!r.ok) {
+        // Un juego sin guardado no se puede rehidratar: la partida terminó (410).
+        if (r.reason === "no_save") {
+          await deps.repos.playSessions.setFinished(session._id, true).catch(() => undefined);
+          throw new SessionEndedError();
+        }
+        throw new SessionNotFoundError();
+      }
       return {
         live: r.live,
         pendingNotices: [...r.notices],
@@ -479,6 +525,29 @@ function withSlot<R>(
     },
     (slot) => use(slot, slot.pendingNotices.splice(0)),
   );
+}
+
+/**
+ * Envía las entradas de introducción declaradas en el catálogo, en orden, y acumula su salida
+ * con la introducción (design.md, D2). Un juego sin entradas se comporta como antes.
+ */
+async function sendIntroInputs(
+  interpreter: Interpreter,
+  intro: string,
+  game: RouteGame,
+): Promise<string> {
+  return runIntroSequence(interpreter, intro, game.introInputs);
+}
+
+/**
+ * Convierte un fallo de la creación en un error identificable. Un `save_failed` con motivo
+ * `no_dialog` significa que el juego no llegó a un prompt donde el guardado funcione.
+ */
+function introErrorOf(turn: Extract<TurnOutcome, { ok: false }>, output: string): Error {
+  if (turn.reason === "save_failed" && turn.detail === "no_dialog") {
+    return new IntroNotReachedError(output);
+  }
+  return new Error(turn.reason);
 }
 
 interface InputRequest {
@@ -514,6 +583,13 @@ async function handleInput(r: InputRequest): Promise<Reply> {
   if (parsed.kind === "meta") {
     return withSlot(deps, session, game, async (slot, pending) => {
       if (parsed.command === "undo") {
+        // Sin guardado no hay save al que volver: el deshacer no es posible.
+        if (!game.saves) {
+          return {
+            status: 422,
+            body: { error: SAVE_UNAVAILABLE, message: "esta partida no admite guardado" },
+          };
+        }
         const out = await undoLastTurn(
           { client: deps.client, repos: deps.repos },
           session._id,
@@ -530,7 +606,10 @@ async function handleInput(r: InputRequest): Promise<Reply> {
         { client: deps.client, repos: deps.repos },
         session._id,
         slot.live,
-        restoreOptsOf(deps, game, session._id),
+        {
+          ...restoreOptsOf(deps, game, session._id),
+          introInputs: game.introInputs,
+        },
         true,
       );
       if (out.ok) slot.live = out.live;
@@ -584,6 +663,19 @@ async function handleInput(r: InputRequest): Promise<Reply> {
     if (turn.ok) {
       await observeGameOutput(deps.repos, game.gameId, turn.rawOutput, languageThresholdsOf(deps));
     }
+    // Sin guardado no hay save desde el que rehidratar: si el intérprete muere, la partida
+    // termina y no puede continuarse.
+    if (!turn.ok && turn.reason === "interpreter_failed" && game.saves === false) {
+      await deps.repos.playSessions.setFinished(session._id, true).catch(() => undefined);
+      return {
+        status: 410,
+        body: {
+          error: "session_ended",
+          message: "esta partida ha terminado y no admite más turnos",
+          notices: [...pending, ...turn.notices],
+        },
+      };
+    }
     const notes = [
       ...pending,
       ...translation.notices.map((code) => notice(code, "info", session.activeTurn)),
@@ -630,6 +722,7 @@ function restoreOptsOf(deps: GameRouteDeps, game: RouteGame, sid: string): Resto
     saveDir: join(deps.saveTmpDir, sid),
     saveVerb: game.saveVerb,
     limits: deps.limits,
+    savesSupported: game.saves,
   };
 }
 
@@ -638,6 +731,10 @@ function mapError(err: unknown): Reply | null {
     return { status: 409, body: { error: "busy", message: err.message } };
   if (err instanceof SessionNotFoundError)
     return { status: 404, body: { error: "not_found", message: err.message } };
+  if (err instanceof SessionEndedError)
+    return { status: 410, body: { error: "session_ended", message: err.message } };
+  if (err instanceof IntroNotReachedError)
+    return { status: 422, body: { error: "intro_not_reached", message: err.message } };
   if (err instanceof PoolBusyError) {
     return err.code === "user_limit"
       ? { status: 429, body: { error: err.code, message: err.message } }

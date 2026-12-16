@@ -41,7 +41,7 @@ describe("App: idioma de la interfaz (11.5)", () => {
   it("los textos de la interfaz se muestran en el uiLanguage del usuario", async () => {
     vi.mocked(api.me).mockResolvedValue(me);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
-    vi.mocked(api.listGames).mockResolvedValue({ games: [{ id: "advent", title: "Advent" }] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [{ id: "advent", title: "Advent", savesSupported: true }] });
     render(<App />);
     expect(await screen.findByText("Du hast noch keine Spiele.")).toBeTruthy();
     expect(setCsrfToken).toHaveBeenCalledWith("tok");
@@ -95,7 +95,7 @@ describe("App: sesión", () => {
     vi.mocked(api.authProviders).mockResolvedValue({ methods: ["dev"] });
     vi.mocked(api.devLogin).mockResolvedValue(undefined);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
-    vi.mocked(api.listGames).mockResolvedValue({ games: [{ id: "advent", title: "Advent" }] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [{ id: "advent", title: "Advent", savesSupported: true }] });
     render(<App />);
     fireEvent.change(await screen.findByRole("textbox"), { target: { value: "ana" } });
     fireEvent.click(screen.getByRole("button", { name: "Enter" }));

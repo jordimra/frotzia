@@ -14,6 +14,7 @@ const sessions = [
     title: "Advent",
     activeTurn: 1,
     lastActivityAt: "2026-01-01T10:00:00.000Z",
+    continuable: true,
   },
   {
     id: "new",
@@ -21,9 +22,10 @@ const sessions = [
     title: "Advent 2",
     activeTurn: 4,
     lastActivityAt: "2026-03-01T10:00:00.000Z",
+    continuable: true,
   },
 ];
-const games = [{ id: "advent", title: "Advent" }];
+const games = [{ id: "advent", title: "Advent", savesSupported: true }];
 
 describe("GameList (11.1)", () => {
   it("marca la partida activa con aria-current y no marca las demás (rediseno 2.4)", () => {
@@ -118,5 +120,105 @@ describe("GameList: catálogo vacío (5.4)", () => {
     expect(screen.getByText("There are no stories available on the server.")).toBeTruthy();
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("button", { name: "New game" })).toBeNull();
+  });
+});
+
+describe("GameList: partidas finalizadas (4b.10)", () => {
+  it("una partida no continuable muestra candado con nombre accesible y título atenuado", () => {
+    render(
+      <GameList
+        dict={dict}
+        sessions={[
+          {
+            id: "fin",
+            gameId: "aisle",
+            title: "Aisle",
+            activeTurn: 1,
+            lastActivityAt: "2026-03-01T10:00:00.000Z",
+            continuable: false,
+          },
+        ]}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    const lock = screen.getByRole("img", { name: dict.lockedGame });
+    expect(lock).toBeTruthy();
+    const title = screen.getByText("Aisle");
+    expect(title.className).toContain("text-zinc-400");
+  });
+
+  it("una partida continuable no muestra candado", () => {
+    render(
+      <GameList
+        dict={dict}
+        sessions={sessions}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("img", { name: dict.lockedGame })).toBeNull();
+  });
+});
+
+describe("GameList: juegos sin guardado (4b.8)", () => {
+  const noSaveGames = [{ id: "aisle", title: "Aisle", savesSupported: false }];
+
+  it("crear un juego sin guardado pide confirmación antes de llamar al servidor", () => {
+    const onCreate = vi.fn();
+    render(
+      <GameList
+        dict={dict}
+        sessions={[]}
+        games={noSaveGames}
+        onOpen={vi.fn()}
+        onCreate={onCreate}
+        onDelete={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "New game" }));
+    expect(onCreate).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(dict.noSaveConfirm)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    expect(onCreate).toHaveBeenCalledWith("aisle");
+  });
+
+  it("cancelar la confirmación no crea la partida", () => {
+    const onCreate = vi.fn();
+    render(
+      <GameList
+        dict={dict}
+        sessions={[]}
+        games={noSaveGames}
+        onOpen={vi.fn()}
+        onCreate={onCreate}
+        onDelete={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "New game" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
+  it("un juego con guardado se crea sin confirmación", () => {
+    const onCreate = vi.fn();
+    render(
+      <GameList
+        dict={dict}
+        sessions={[]}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={onCreate}
+        onDelete={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "New game" }));
+    expect(onCreate).toHaveBeenCalledWith("advent");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

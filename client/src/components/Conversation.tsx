@@ -21,7 +21,12 @@ interface Props {
 
 /** Mensaje de error al usuario. El texto escrito nunca se borra en un error. */
 export function messageFor(dict: Dict, err: unknown): string {
-  if (err instanceof ApiError && (err.status === 409 || err.code === "busy")) return dict.busy;
+  if (err instanceof ApiError) {
+    if (err.code === "intro_not_reached") return dict.errorIntroNotReached;
+    if (err.code === "save_unavailable") return dict.errorSaveUnavailable;
+    if (err.code === "session_ended") return dict.errorSessionEnded;
+    if (err.status === 409 || err.code === "busy") return dict.busy;
+  }
   return dict.errorGeneric;
 }
 
@@ -232,6 +237,22 @@ export function Conversation({ dict, sessionId }: Props) {
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+          {!detail.savesSupported && (
+            <p
+              role="status"
+              className="notice notice-warning m-0 rounded-md border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+            >
+              {dict.noSaveNotice}
+            </p>
+          )}
+          {detail.finished && (
+            <p
+              role="status"
+              className="notice notice-warning m-0 rounded-md border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+            >
+              {dict.errorSessionEnded}
+            </p>
+          )}
           <ol className="m-0 flex list-none flex-col gap-4 p-0">
             {detail.turns.map((t: TurnView) => (
               <li key={t.number} className="turn group flex flex-col gap-1">
@@ -276,18 +297,20 @@ export function Conversation({ dict, sessionId }: Props) {
                       <p className="player m-0 whitespace-pre-wrap rounded-2xl bg-zinc-100 px-4 py-2 text-zinc-900">
                         <span>{t.input}</span>
                       </p>
-                      <button
-                        type="button"
-                        aria-label={dict.edit}
-                        title={dict.edit}
-                        disabled={busy}
-                        onClick={() =>
-                          setEditing({ turn: t.number, text: originalInput(t.number) })
-                        }
-                        className="rounded p-1 text-zinc-400 opacity-0 hover:text-zinc-800 focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-0"
-                      >
-                        <PencilIcon />
-                      </button>
+                      {detail.savesSupported && (
+                        <button
+                          type="button"
+                          aria-label={dict.edit}
+                          title={dict.edit}
+                          disabled={busy}
+                          onClick={() =>
+                            setEditing({ turn: t.number, text: originalInput(t.number) })
+                          }
+                          className="rounded p-1 text-zinc-400 opacity-0 hover:text-zinc-800 focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-0"
+                        >
+                          <PencilIcon />
+                        </button>
+                      )}
                     </div>
                   )
                 )}

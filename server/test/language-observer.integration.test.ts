@@ -15,6 +15,8 @@ const game = (gameId: string): CatalogGame => ({
   title: gameId,
   absolutePath: `/srv/stories/${gameId}.z5`,
   header,
+  introInputs: [],
+  saves: true,
 });
 
 const SPANISH =

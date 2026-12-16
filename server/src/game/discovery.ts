@@ -7,21 +7,43 @@ import type { CatalogEntryInput } from "./catalog.js";
 const STORY_FILE = /\.z[1-8]$/i;
 /** Manifiesto opcional en el directorio de historias: títulos e ids asignados a mano. */
 export const MANIFEST_NAME = "catalog.json";
+/** Tope de entradas de introducción por historia y de longitud de cada entrada. */
+export const MAX_INTRO_INPUTS = 10;
+export const MAX_INTRO_INPUT_CHARS = 200;
 
-const manifestSchema = z.object({
-  stories: z
-    .array(
-      z.object({
-        file: z.string().min(1),
-        gameId: z
-          .string()
-          .regex(/^[a-z0-9-]{1,64}$/)
-          .optional(),
-        title: z.string().min(1).max(200).optional(),
-      }),
-    )
-    .default([]),
+/**
+ * Una entrada de introducción es una línea que el servidor envía al juego tras la introducción.
+ * La cadena vacía es una pulsación (Enter sin teclas). No puede llevar saltos de línea.
+ */
+const introInputSchema = z
+  .string()
+  .max(MAX_INTRO_INPUT_CHARS, "la entrada de introducción es demasiado larga")
+  .refine((s) => !/[\r\n]/.test(s), "la entrada de introducción no puede llevar saltos de línea");
+
+const storySchema = z.object({
+  file: z.string().min(1),
+  gameId: z
+    .string()
+    .regex(/^[a-z0-9-]{1,64}$/)
+    .optional(),
+  title: z.string().min(1).max(200).optional(),
+  introInputs: z
+    .array(introInputSchema)
+    .max(MAX_INTRO_INPUTS, "demasiadas entradas de introducción")
+    .optional(),
+  saves: z.boolean().optional(),
 });
+
+/** Entrada válida del manifiesto, ya normalizada. */
+interface ManifestStory {
+  readonly file: string;
+  readonly gameId: string | undefined;
+  readonly title: string | undefined;
+  readonly introInputs: readonly string[];
+  readonly saves: boolean;
+  /** true si la entrada del manifiesto no era válida: la historia queda fuera del catálogo. */
+  readonly invalid: boolean;
+}
 
 export interface DiscoveryResult {
   /** Entradas candidatas, ordenadas por nombre de fichero. La cabecera se valida después (catalog.ts). */
@@ -29,7 +51,6 @@ export interface DiscoveryResult {
   /** Incidencias no fatales: van al log del servidor. */
   readonly warnings: readonly string[];
 }
-
 /** gameId derivado del nombre: minúsculas y solo [a-z0-9-]. Vacío = no derivable. */
 export function deriveGameId(fileName: string): string {
   return fileName
@@ -40,8 +61,10 @@ export function deriveGameId(fileName: string): string {
 
 /**
  * Descubre las historias en el directorio (no recursivo). Sin manifiesto, el gameId sale del nombre
- * y el título es el nombre sin extensión. Con `catalog.json`, sus entradas fijan gameId y título
- * de un fichero. Los gameId duplicados excluyen a todos los ficheros que lo producen.
+ * y el título es el nombre sin extensión. Con `catalog.json`, sus entradas fijan gameId, título,
+ * entradas de introducción y si el juego admite guardado. Los gameId duplicados excluyen a todos
+ * los ficheros que lo producen. Una entrada del manifiesto inválida (introInputs, saves, título)
+ * excluye solo esa historia y su motivo queda en las incidencias.
  */
 export async function discoverStories(storiesDir: string): Promise<DiscoveryResult> {
   const warnings: string[] = [];
@@ -52,12 +75,22 @@ export async function discoverStories(storiesDir: string): Promise<DiscoveryResu
 
   const manifest = await readManifest(storiesDir, warnings);
   const byFile = new Map(manifest.map((m) => [m.file, m]));
+  /** Ficheros con una entrada de manifiesto inválida: quedan fuera del catálogo. */
+  const invalidFiles = new Set(
+    manifest.filter((m) => m.invalid === true).map((m) => m.file),
+  );
 
   const candidates = names.map((file) => {
     const override = byFile.get(file);
     const gameId = override?.gameId ?? deriveGameId(file);
     const title = override?.title ?? file.replace(STORY_FILE, "");
-    return { file, gameId, title };
+    return {
+      file,
+      gameId,
+      title,
+      introInputs: override?.introInputs ?? [],
+      saves: override?.saves ?? true,
+    };
   });
 
   for (const m of manifest) {
@@ -69,6 +102,7 @@ export async function discoverStories(storiesDir: string): Promise<DiscoveryResu
 
   const entries: CatalogEntryInput[] = [];
   for (const c of candidates) {
+    if (invalidFiles.has(c.file)) continue;
     if (c.gameId === "") {
       warnings.push(`${c.file}: no se puede derivar un gameId del nombre; renómbralo o usa ${MANIFEST_NAME}`);
       continue;
@@ -77,15 +111,22 @@ export async function discoverStories(storiesDir: string): Promise<DiscoveryResu
       warnings.push(`${c.file}: gameId "${c.gameId}" duplicado; ninguno de los ficheros entra en el catálogo`);
       continue;
     }
-    entries.push({ gameId: c.gameId, relativePath: c.file, title: c.title });
+    entries.push({
+      gameId: c.gameId,
+      relativePath: c.file,
+      title: c.title,
+      introInputs: c.introInputs,
+      saves: c.saves,
+    });
   }
   return { entries, warnings };
 }
 
-async function readManifest(
-  storiesDir: string,
-  warnings: string[],
-): Promise<z.infer<typeof manifestSchema>["stories"]> {
+/**
+ * Lee el manifiesto. Cada entrada se valida por separado: una inválida excluye solo esa historia.
+ * Si el JSON no se puede leer o no es válido, se ignora el manifiesto entero.
+ */
+async function readManifest(storiesDir: string, warnings: string[]): Promise<ManifestStory[]> {
   let text: string;
   try {
     text = await fs.readFile(join(storiesDir, MANIFEST_NAME), "utf8");
@@ -99,10 +140,38 @@ async function readManifest(
     warnings.push(`${MANIFEST_NAME}: JSON no válido; se ignora`);
     return [];
   }
-  const parsed = manifestSchema.safeParse(json);
-  if (!parsed.success) {
+  const raw = z.object({ stories: z.array(z.unknown()) }).safeParse(json);
+  if (!raw.success) {
     warnings.push(`${MANIFEST_NAME}: formato no válido; se ignora`);
     return [];
   }
-  return parsed.data.stories;
+  const stories: ManifestStory[] = [];
+  for (const item of raw.data.stories) {
+    const parsed = storySchema.safeParse(item);
+    if (!parsed.success) {
+      const file =
+        typeof item === "object" && item !== null && typeof (item as { file?: unknown }).file === "string"
+          ? (item as { file: string }).file
+          : "?";
+      warnings.push(`${MANIFEST_NAME}: entrada "${file}" no válida; la historia no entra en el catálogo`);
+      stories.push({
+        file,
+        gameId: undefined,
+        title: undefined,
+        introInputs: [],
+        saves: true,
+        invalid: true,
+      });
+      continue;
+    }
+    stories.push({
+      file: parsed.data.file,
+      gameId: parsed.data.gameId,
+      title: parsed.data.title,
+      introInputs: parsed.data.introInputs ?? [],
+      saves: parsed.data.saves ?? true,
+      invalid: false,
+    });
+  }
+  return stories;
 }

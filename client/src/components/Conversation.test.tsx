@@ -21,6 +21,8 @@ function detailWith(turns: SessionDetail["turns"]): SessionDetail {
     gameId: "advent",
     playerLanguage: "auto",
     stylingEnabled: false,
+    savesSupported: true,
+    finished: false,
     activeTurn: turns.length - 1,
     turns,
   };
@@ -281,5 +283,34 @@ describe("Conversation: avisos (11.6)", () => {
     const notice = await screen.findByText(/resumed_from_turn/);
     expect(notice.className).toContain("notice-warning");
     expect(notice.textContent).toContain("(2)");
+  });
+});
+
+describe("Conversation: juegos sin guardado (4b.6, 4b.8)", () => {
+  it("muestra el aviso permanente de que la partida no se guarda", async () => {
+    vi.mocked(api.getSession).mockResolvedValue({
+      ...detailWith(base),
+      savesSupported: false,
+    });
+    await open();
+    expect(screen.getByText(dict.noSaveNotice)).toBeTruthy();
+  });
+
+  it("oculta el icono de editar en una partida sin guardado", async () => {
+    vi.mocked(api.getSession).mockResolvedValue({
+      ...detailWith(base),
+      savesSupported: false,
+    });
+    await open();
+    expect(screen.queryByRole("button", { name: dict.edit })).toBeNull();
+  });
+
+  it("una partida finalizada informa de que no puede continuarse", async () => {
+    vi.mocked(api.getSession).mockResolvedValue({
+      ...detailWith(base),
+      finished: true,
+    });
+    await open();
+    expect(screen.getByText(dict.errorSessionEnded)).toBeTruthy();
   });
 });

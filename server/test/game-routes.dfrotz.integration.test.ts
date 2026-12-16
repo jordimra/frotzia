@@ -50,7 +50,14 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))(
       const parsed = parseZHeader(new Uint8Array(await readFile(ADVENT)));
       if (!parsed.ok) throw new Error("cabecera de Advent no válida");
       const catalog: CatalogGame[] = [
-        { gameId: "advent", title: "Advent", absolutePath: ADVENT, header: parsed.header },
+        {
+          gameId: "advent",
+          title: "Advent",
+          absolutePath: ADVENT,
+          header: parsed.header,
+          introInputs: [],
+          saves: true,
+        },
       ];
       await repos.games.upsert({
         _id: "advent",

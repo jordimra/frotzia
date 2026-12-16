@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Creación de partida
-El sistema SHALL permitir a un usuario autenticado crear una partida a partir de un `gameId` del catálogo y un `playerLanguage` opcional (`auto` por defecto). Antes de registrar el turno 0, el sistema MUST enviar al juego las entradas de introducción configuradas para ese juego, si las hay, y solo entonces MUST registrar la salida de introducción como turno 0 con su save asociado. Un juego sin entradas configuradas MUST comportarse como antes.
+El sistema SHALL permitir a un usuario autenticado crear una partida a partir de un `gameId` del catálogo y un `playerLanguage` opcional (`auto` por defecto). Antes de registrar el turno 0, el sistema MUST enviar al juego las entradas de introducción configuradas para ese juego, si las hay. El turno 0 MUST mostrar la escena de inicio, no el menú previo. Un juego sin entradas configuradas MUST comportarse como antes.
 
 #### Scenario: Partida nueva
 - **WHEN** un usuario crea una partida con un `gameId` válido
@@ -11,11 +11,11 @@ El sistema SHALL permitir a un usuario autenticado crear una partida a partir de
 
 #### Scenario: Partida con entradas de introducción
 - **WHEN** un usuario crea una partida de un juego cuya configuración declara entradas de introducción
-- **THEN** el sistema envía esas entradas, comprueba que el juego ha llegado a un prompt de juego en el que el guardado inicial funciona, y solo entonces registra el turno 0
+- **THEN** el sistema envía esas entradas, comprueba que el juego ha llegado a un prompt de juego en el que el guardado inicial funciona, y solo entonces registra el turno 0 con la salida de la secuencia, sin el menú previo
 
 #### Scenario: Introducción que no llega a un prompt de juego
 - **WHEN** tras las entradas de introducción el juego no muestra un prompt de juego en el que el guardado inicial funcione
-- **THEN** el sistema responde con un error de creación identificable (no un error interno genérico), no deja la partida en estado jugable y registra el motivo en el log
+- **THEN** el sistema responde con un error de creación identificable, no deja la partida en estado jugable y registra el motivo en el log
 
 #### Scenario: Fallo al lanzar el intérprete
 - **WHEN** dfrotz no arranca o termina antes de producir la introducción

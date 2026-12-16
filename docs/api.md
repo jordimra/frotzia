@@ -77,25 +77,33 @@ Cuerpo `{ "gameLanguage": "en" }` (ISO 639-1). Guarda `source: manual`, `confide
 ### GET /games · sesión
 
 ```json
-{ "games": [{ "id": "advent", "title": "Advent" }] }
+{ "games": [{ "id": "advent", "title": "Advent", "savesSupported": true }] }
 ```
 
-Nunca expone rutas del sistema de ficheros.
+Nunca expone rutas del sistema de ficheros. `savesSupported` es `false` en los juegos que no
+admiten guardado: se juegan sin saves y no se pueden editar ni rehidratar.
 
 ### POST /sessions · sesión
 
 Cuerpo `{ "gameId": "advent", "playerLanguage": "auto" | "es" | … }`. Crea la partida, arranca el
-intérprete y persiste el turno 0. 201 con `{ id, gameId, playerLanguage, stylingEnabled, intro }`.
-404 `unknown_game`, 400 `invalid_request`.
+intérprete, envía las entradas de introducción configuradas para ese juego y persiste el turno 0.
+201 con `{ id, gameId, playerLanguage, stylingEnabled, savesSupported, intro }`.
+404 `unknown_game`, 400 `invalid_request`, 422 `intro_not_reached` (el juego no llegó a un prompt
+donde el guardado funcione tras la introducción), 410 `session_ended` (el proceso terminó durante
+la introducción).
 
 ### GET /sessions · sesión
 
-Partidas del usuario, la más reciente primero: `{ "sessions": [ { id, gameId, title, activeTurn, lastActivityAt } ] }`.
+Partidas del usuario, la más reciente primero: `{ "sessions": [ { id, gameId, title, activeTurn, lastActivityAt, continuable } ] }`.
+`continuable` es `false` solo en las partidas sin guardado que ya no pueden continuarse (proceso
+perdido o juego terminado). Las partidas con guardado siempre son `true`: se rehidratan desde su
+save.
 
 ### GET /sessions/:id · sesión
 
-Detalle con los turnos en orden: `{ id, gameId, playerLanguage, stylingEnabled, activeTurn, turns: [ { number, input, rawOutput, styledOutput, fallbackReason } ] }`.
+Detalle con los turnos en orden: `{ id, gameId, playerLanguage, stylingEnabled, savesSupported, finished, activeTurn, turns: [ { number, input, rawOutput, styledOutput, fallbackReason } ] }`.
 `styledOutput` es null si se entregó la salida cruda; `fallbackReason` indica el motivo (`validation_failed`, `provider_unavailable`, `limit_reached`, `llm_disabled` si no hay LLM configurado).
+`savesSupported` indica si el juego admite guardado; `finished` que la partida ya no admite turnos.
 
 ### DELETE /sessions/:id · sesión
 
@@ -122,6 +130,7 @@ Resultado según la entrada (`kind`):
 Errores: 400 `invalid_input` (vacía o demasiado larga) y `unknown_command` (meta-comando desconocido),
 409 `busy` (operación en curso en esa partida), 429 `llm_limited` con `limit` (`rate_limited` o
 `budget_exhausted`) sin llamar al LLM, 422 `translation_failed` o `translation_invalid`, 410 `session_ended`,
+422 `save_unavailable` (la partida es de un juego sin guardado: no admite deshacer),
 504 `timeout`, 429 `user_limit` (demasiados procesos del usuario), 503 `global_limit` (sin capacidad global de procesos).
 
 Con `"stream": true` y éxito, la respuesta es `text/event-stream` con dos eventos:
@@ -132,4 +141,5 @@ para mostrar texto provisional aún no están implementados.
 
 Cuerpo `{ "input": "south" }`. Reconstruye desde el save del turno `n-1` y ejecuta la entrada como
 turno `n`, descartando los turnos posteriores. `n` debe ser ≥ 1 y ≤ turno activo. Responde
-`{ turn, notices }`. 400 para el turno 0, 404 si no existe.
+`{ turn, notices }`. 400 para el turno 0, 404 si no existe, 422 `save_unavailable` si la partida es
+de un juego sin guardado (no hay save desde el que reconstruir).

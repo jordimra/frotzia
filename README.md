@@ -32,6 +32,42 @@ poder reanudar, editar o deshacer.
 - Para iniciar sesión, **una** de estas opciones: un par OAuth completo (Google o GitHub) o
   `DEV_LOGIN=true` (solo fuera de producción; ver más abajo). El LLM es opcional.
 
+### Historias: `catalog.json`
+
+El directorio de historias puede incluir un `catalog.json` que configura cada historia. Si no
+existe, el `gameId` se deriva del nombre del fichero y el título es ese nombre sin extensión.
+
+```json
+{
+  "stories": [
+    { "file": "Advent.z5" },
+    { "file": "PuebloFantasma.z5", "introInputs": ["j"] },
+    { "file": "Aisle.z5", "introInputs": [" "], "saves": false }
+  ]
+}
+```
+
+| Clave | Tipo | Por defecto | Qué hace |
+| --- | --- | --- | --- |
+| `file` | `string` | — | Nombre del fichero de la historia dentro de `STORIES_DIR`. |
+| `gameId` | `string` | derivado del nombre | Identificador de la partida (`[a-z0-9-]`). |
+| `title` | `string` | nombre sin extensión | Título que se ve en la interfaz. |
+| `introInputs` | `string[]` | `[]` | Entradas que el servidor envía al juego tras la introducción y antes de guardar el turno 0. |
+| `saves` | `boolean` | `true` | `false` si el juego no admite guardado: se juega sin saves. |
+
+**`introInputs`**: algunos juegos no empiezan en un prompt de juego, sino en un menú o piden una
+pulsación para continuar. Cada entrada es una línea que se envía al intérprete, en orden; la
+cadena vacía `""` es una pulsación (Enter sin teclas). El turno 0 muestra la salida de esta
+secuencia: la escena de inicio, no el menú previo. Si el juego no llega a un prompt donde el
+guardado funcione, la creación falla con `intro_not_reached` (422) y el motivo queda en el log del
+servidor. Límites: hasta 10 entradas, de 200 caracteres cada una y sin saltos de línea. Una entrada
+inválida deja esa historia fuera del catálogo.
+
+**`saves: false`**: la partida se juega sin guardar. La creación y los turnos no escriben saves, la
+edición de mensajes (rollback) responde 422 `save_unavailable`, y si el proceso se pierde la
+partida termina en lugar de rehidratarse. La interfaz avisa antes de crearla, muestra un aviso
+permanente en la conversación y oculta el icono de editar.
+
 ## Estructura
 
 ```text

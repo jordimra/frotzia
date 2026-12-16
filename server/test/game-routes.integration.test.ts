@@ -51,7 +51,16 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     repos = createRepositories(conn.db);
     const parsed = parseZHeader(new Uint8Array(await readFile(ADVENT)));
     if (!parsed.ok) throw new Error("cabecera de Advent no válida");
-    catalog = [{ gameId: "advent", title: "Advent", absolutePath: ADVENT, header: parsed.header }];
+    catalog = [
+      {
+        gameId: "advent",
+        title: "Advent",
+        absolutePath: ADVENT,
+        header: parsed.header,
+        introInputs: [],
+        saves: true,
+      },
+    ];
     await repos.games.upsert({
       _id: "advent",
       storyPath: ADVENT,
@@ -204,7 +213,9 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     const u = await userWithSession("a");
     const res = await app.inject({ method: "GET", url: "/games", headers: { cookie: u.cookie } });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ games: [{ id: "advent", title: "Advent" }] });
+    expect(res.json()).toEqual({
+      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+    });
     expect(res.body).not.toContain("Advent.z5");
   });
 
@@ -495,5 +506,238 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     });
     expect(res.statusCode).toBe(403);
     expect(await repos.playSessions.findById(id)).not.toBeNull();
+  });
+});
+
+describe("partidas sin guardado (4b)", () => {
+  let repl: MongoMemoryReplSet;
+  let conn: MongoConnection;
+  let repos: Repositories;
+  let catalog: CatalogGame[];
+
+  beforeAll(async () => {
+    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+    conn = await connectMongo(repl.getUri("frotzia_nosave_test"), "frotzia_nosave_test");
+    await ensureIndexes(conn.db);
+    repos = createRepositories(conn.db);
+    const parsed = parseZHeader(new Uint8Array(await readFile(ADVENT)));
+    if (!parsed.ok) throw new Error("cabecera de Advent no válida");
+    catalog = [
+      {
+        gameId: "advent",
+        title: "Advent",
+        absolutePath: ADVENT,
+        header: parsed.header,
+        introInputs: [],
+        saves: true,
+      },
+      {
+        gameId: "aisle",
+        title: "Aisle",
+        absolutePath: ADVENT,
+        header: parsed.header,
+        introInputs: [" "],
+        saves: false,
+      },
+    ];
+    await repos.games.upsert({
+      _id: "aisle",
+      storyPath: ADVENT,
+      title: "Aisle",
+      header: {
+        version: parsed.header.version,
+        release: parsed.header.release,
+        serial: parsed.header.serial,
+        checksum: parsed.header.checksum,
+      },
+      gameLanguage: { code: "en", confidence: 1, source: "manual" },
+      status: "confirmed",
+      saveVerb: "save",
+    });
+  }, SETUP_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await conn?.close();
+    await repl?.stop();
+  }, SETUP_TIMEOUT_MS);
+
+  beforeEach(async () => {
+    for (const name of ["users", "authSessions", "playSessions", "turns", "saves"]) {
+      await conn.db.collection(name).deleteMany({});
+    }
+  });
+
+  async function userWithSession(externalId: string) {
+    const user = await repos.users.upsertByIdentity("google", externalId, { uiLanguage: "es" });
+    const s = await issueSession(repos, user._id, 30);
+    return { id: user._id, cookie: `${SESSION_COOKIE}=${s.token}`, csrf: s.csrfToken };
+  }
+
+  function buildApp(): FastifyInstance {
+    const app = Fastify({ logger: false });
+    registerGameRoutes(app, {
+      client: conn.client,
+      repos,
+      pool: new ProcessPool<GameSlot>({ maxGlobal: 5, maxPerUser: 2, idleTimeoutMs: 60_000 }),
+      catalog,
+      dfrotzPath: "/nonexistent/dfrotz",
+      saveTmpDir: join(here, "..", ".tmp-nosave"),
+      limits: { turnTimeoutMs: 2000, turnQuiescenceMs: 300, maxOutputChars: 20_000 },
+      maxInputChars: 300,
+      confidenceThreshold: 0.7,
+      translatorFor: () =>
+        ({ translate: async () => ({ command: "x" }) }) as never,
+      auth: {
+        repos,
+        providers: {} as never,
+        admins: [],
+        ttlDays: 30,
+        publicOrigin: ORIGIN,
+      },
+    });
+    return app;
+  }
+
+  it("el catálogo marca el juego sin guardado", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const res = await app.inject({ method: "GET", url: "/games", headers: { cookie: u.cookie } });
+    const games = res.json().games as Array<{ id: string; savesSupported: boolean }>;
+    expect(games.find((g) => g.id === "aisle")?.savesSupported).toBe(false);
+    expect(games.find((g) => g.id === "advent")?.savesSupported).toBe(true);
+  });
+
+  it("editar un turno de una partida sin guardado responde 422 save_unavailable", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const id = randomUUID();
+    await repos.playSessions.create({
+      _id: id,
+      userId: u.id,
+      gameId: "aisle",
+      playerLanguage: "en",
+      stylingEnabled: false,
+      activeTurn: 1,
+      version: 0,
+      createdAt: new Date(),
+      lastActivityAt: new Date(),
+    });
+    const res = await app.inject({
+      method: "POST",
+      url: `/sessions/${id}/turns/1/edit`,
+      headers: {
+        cookie: u.cookie,
+        origin: ORIGIN,
+        "x-csrf-token": u.csrf,
+        "content-type": "application/json",
+      },
+      payload: { input: "mirar" },
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toMatchObject({ error: "save_unavailable" });
+  });
+
+  it("el detalle expone savesSupported y el listado expone continuable", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const id = randomUUID();
+    await repos.playSessions.create({
+      _id: id,
+      userId: u.id,
+      gameId: "aisle",
+      playerLanguage: "en",
+      stylingEnabled: false,
+      activeTurn: 0,
+      version: 0,
+      createdAt: new Date(),
+      lastActivityAt: new Date(),
+    });
+    const detail = await app.inject({
+      method: "GET",
+      url: `/sessions/${id}`,
+      headers: { cookie: u.cookie },
+    });
+    expect(detail.json()).toMatchObject({ savesSupported: false, finished: false });
+
+    const list = await app.inject({
+      method: "GET",
+      url: "/sessions",
+      headers: { cookie: u.cookie },
+    });
+    expect(list.json().sessions[0]).toMatchObject({ continuable: true });
+
+    await repos.playSessions.setFinished(id, true);
+    const listAfter = await app.inject({
+      method: "GET",
+      url: "/sessions",
+      headers: { cookie: u.cookie },
+    });
+    expect(listAfter.json().sessions[0]).toMatchObject({ continuable: false });
+  });
+
+  it("una partida con guardado siempre es continuable aunque esté terminada", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const id = randomUUID();
+    await repos.playSessions.create({
+      _id: id,
+      userId: u.id,
+      gameId: "advent",
+      playerLanguage: "en",
+      stylingEnabled: false,
+      activeTurn: 0,
+      version: 0,
+      createdAt: new Date(),
+      lastActivityAt: new Date(),
+      finished: true,
+    });
+    const list = await app.inject({
+      method: "GET",
+      url: "/sessions",
+      headers: { cookie: u.cookie },
+    });
+    expect(list.json().sessions[0]).toMatchObject({ continuable: true });
+  });
+
+  it("perder el proceso de una partida sin guardado responde 410 session_ended y la marca terminada", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const id = randomUUID();
+    await repos.playSessions.create({
+      _id: id,
+      userId: u.id,
+      gameId: "aisle",
+      playerLanguage: "en",
+      stylingEnabled: false,
+      activeTurn: 0,
+      version: 0,
+      createdAt: new Date(),
+      lastActivityAt: new Date(),
+    });
+
+    // Sin proceso vivo no hay save desde el que rehidratar: la partida se da por terminada.
+    const res = await app.inject({
+      method: "POST",
+      url: `/sessions/${id}/turns`,
+      headers: {
+        cookie: u.cookie,
+        origin: ORIGIN,
+        "x-csrf-token": u.csrf,
+        "content-type": "application/json",
+      },
+      payload: { input: "look" },
+    });
+    expect(res.statusCode).toBe(410);
+    expect(res.json()).toMatchObject({ error: "session_ended" });
+
+    // El servidor persiste `finished`: el listado deja de ofrecer la partida como continuable.
+    const session = await repos.playSessions.findById(id);
+    expect(session?.finished).toBe(true);
+    const list = await app.inject({
+      method: "GET",
+      url: "/sessions",
+      headers: { cookie: u.cookie },
+    });
+    expect(list.json().sessions[0]).toMatchObject({ continuable: false });
   });
 });
