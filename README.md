@@ -47,13 +47,13 @@ existe, el `gameId` se deriva del nombre del fichero y el título es ese nombre 
 }
 ```
 
-| Clave | Tipo | Por defecto | Qué hace |
-| --- | --- | --- | --- |
-| `file` | `string` | — | Nombre del fichero de la historia dentro de `STORIES_DIR`. |
-| `gameId` | `string` | derivado del nombre | Identificador de la partida (`[a-z0-9-]`). |
-| `title` | `string` | nombre sin extensión | Título que se ve en la interfaz. |
-| `introInputs` | `string[]` | `[]` | Entradas que el servidor envía al juego tras la introducción y antes de guardar el turno 0. |
-| `saves` | `boolean` | `true` | `false` si el juego no admite guardado: se juega sin saves. |
+| Clave         | Tipo       | Por defecto          | Qué hace                                                                                    |
+| ------------- | ---------- | -------------------- | ------------------------------------------------------------------------------------------- |
+| `file`        | `string`   | —                    | Nombre del fichero de la historia dentro de `STORIES_DIR`.                                  |
+| `gameId`      | `string`   | derivado del nombre  | Identificador de la partida (`[a-z0-9-]`).                                                  |
+| `title`       | `string`   | nombre sin extensión | Título que se ve en la interfaz.                                                            |
+| `introInputs` | `string[]` | `[]`                 | Entradas que el servidor envía al juego tras la introducción y antes de guardar el turno 0. |
+| `saves`       | `boolean`  | `true`               | `false` si el juego no admite guardado: se juega sin saves.                                 |
 
 **`introInputs`**: algunos juegos no empiezan en un prompt de juego, sino en un menú o piden una
 pulsación para continuar. Cada entrada es una línea que se envía al intérprete, en orden; la
@@ -67,6 +67,13 @@ inválida deja esa historia fuera del catálogo.
 edición de mensajes (rollback) responde 422 `save_unavailable`, y si el proceso se pierde la
 partida termina en lugar de rehidratarse. La interfaz avisa antes de crearla, muestra un aviso
 permanente en la conversación y oculta el icono de editar.
+
+**Permisos del manifiesto**: el proceso del servidor debe poder leer `catalog.json`. Si el fichero
+existe pero no se puede leer (por ejemplo con permisos `600` y un servidor que corre como otro
+usuario), el catálogo se forma con los valores por defecto y el arranque registra el aviso
+`catálogo: catalog.json: no se puede leer (EACCES)...`. Ese aviso del log es la pista de que la
+partida fallará con `intro_not_reached`. El manifiesto se lee solo al arrancar: cambiarlo exige
+reiniciar el servidor.
 
 ## Estructura
 

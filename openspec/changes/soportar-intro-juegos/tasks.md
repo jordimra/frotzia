@@ -50,3 +50,10 @@
 - [x] 6.2 E2E: crear partida de un juego distinto de Advent y comprobar la escena de inicio
 - [x] 6.3 Verificación manual en el servidor de producción: crear una partida de cada juego y medir el tiempo de creación
 - [x] 6.4 `openspec validate soportar-intro-juegos --strict`, `npm test`, `npm run lint` y `npm run build` pasan
+
+## 7. Fallo en producción: manifiesto ilegible
+
+- [x] 7.1 Registrar en el log el motivo por el que `catalog.json` no se puede leer (permisos) en vez de ignorarlo en silencio
+- [x] 7.2 Registrar en el log las incidencias del descubrimiento (`discoverStories().warnings`)
+- [x] 7.3 Test de un manifiesto que existe pero no se puede leer
+- [x] 7.4 Documentar los permisos del manifiesto y que se lee solo al arrancar

@@ -59,6 +59,15 @@ export function deriveGameId(fileName: string): string {
     .replace(/[^a-z0-9-]/g, "");
 }
 
+/** Código de error de sistema de un error de Node ("EACCES", "ENOENT"...). Null si no lo tiene. */
+function errCode(err: unknown): string | null {
+  if (typeof err === "object" && err !== null && "code" in err) {
+    const code = (err as { code?: unknown }).code;
+    if (typeof code === "string") return code;
+  }
+  return null;
+}
+
 /**
  * Descubre las historias en el directorio (no recursivo). Sin manifiesto, el gameId sale del nombre
  * y el título es el nombre sin extensión. Con `catalog.json`, sus entradas fijan gameId, título,
@@ -76,9 +85,7 @@ export async function discoverStories(storiesDir: string): Promise<DiscoveryResu
   const manifest = await readManifest(storiesDir, warnings);
   const byFile = new Map(manifest.map((m) => [m.file, m]));
   /** Ficheros con una entrada de manifiesto inválida: quedan fuera del catálogo. */
-  const invalidFiles = new Set(
-    manifest.filter((m) => m.invalid === true).map((m) => m.file),
-  );
+  const invalidFiles = new Set(manifest.filter((m) => m.invalid === true).map((m) => m.file));
 
   const candidates = names.map((file) => {
     const override = byFile.get(file);
@@ -94,7 +101,8 @@ export async function discoverStories(storiesDir: string): Promise<DiscoveryResu
   });
 
   for (const m of manifest) {
-    if (!names.includes(m.file)) warnings.push(`${MANIFEST_NAME}: "${m.file}" no existe en el directorio`);
+    if (!names.includes(m.file))
+      warnings.push(`${MANIFEST_NAME}: "${m.file}" no existe en el directorio`);
   }
 
   const counts = new Map<string, number>();
@@ -104,11 +112,15 @@ export async function discoverStories(storiesDir: string): Promise<DiscoveryResu
   for (const c of candidates) {
     if (invalidFiles.has(c.file)) continue;
     if (c.gameId === "") {
-      warnings.push(`${c.file}: no se puede derivar un gameId del nombre; renómbralo o usa ${MANIFEST_NAME}`);
+      warnings.push(
+        `${c.file}: no se puede derivar un gameId del nombre; renómbralo o usa ${MANIFEST_NAME}`,
+      );
       continue;
     }
     if ((counts.get(c.gameId) ?? 0) > 1) {
-      warnings.push(`${c.file}: gameId "${c.gameId}" duplicado; ninguno de los ficheros entra en el catálogo`);
+      warnings.push(
+        `${c.file}: gameId "${c.gameId}" duplicado; ninguno de los ficheros entra en el catálogo`,
+      );
       continue;
     }
     entries.push({
@@ -130,7 +142,15 @@ async function readManifest(storiesDir: string, warnings: string[]): Promise<Man
   let text: string;
   try {
     text = await fs.readFile(join(storiesDir, MANIFEST_NAME), "utf8");
-  } catch {
+  } catch (err) {
+    // Un manifiesto que existe pero no se puede leer (permisos) no es lo mismo que no haberlo:
+    // sin él la historia se queda con los valores por defecto y falla al iniciar la partida.
+    const code = errCode(err);
+    if (code !== "ENOENT") {
+      warnings.push(
+        `${MANIFEST_NAME}: no se puede leer (${code ?? "error desconocido"}); se ignora y las historias usan los valores por defecto`,
+      );
+    }
     return [];
   }
   let json: unknown;
@@ -150,10 +170,14 @@ async function readManifest(storiesDir: string, warnings: string[]): Promise<Man
     const parsed = storySchema.safeParse(item);
     if (!parsed.success) {
       const file =
-        typeof item === "object" && item !== null && typeof (item as { file?: unknown }).file === "string"
+        typeof item === "object" &&
+        item !== null &&
+        typeof (item as { file?: unknown }).file === "string"
           ? (item as { file: string }).file
           : "?";
-      warnings.push(`${MANIFEST_NAME}: entrada "${file}" no válida; la historia no entra en el catálogo`);
+      warnings.push(
+        `${MANIFEST_NAME}: entrada "${file}" no válida; la historia no entra en el catálogo`,
+      );
       stories.push({
         file,
         gameId: undefined,

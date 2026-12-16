@@ -99,6 +99,18 @@ describe("discoverStories", () => {
     expect(found.entries).toEqual([]);
   });
 
+  it("manifiesto que existe pero no se puede leer: aviso con el motivo, no silencio", async () => {
+    // Un directorio donde debería estar el manifiesto no se puede leer como fichero.
+    // Ocurre igual con permisos restrictivos, que es el caso del despliegue real.
+    copyFileSync(join(FIXTURES, "Advent.z5"), join(dir, "Advent.z5"));
+    mkdirSync(join(dir, "catalog.json"));
+    const found = await discoverStories(dir);
+    // Sin manifiesto legible: la historia entra con los valores por defecto.
+    expect(found.entries.map((e) => e.gameId)).toEqual(["advent"]);
+    // Pero el problema queda registrado, no se pierde en silencio.
+    expect(found.warnings.some((w) => w.includes("catalog.json"))).toBe(true);
+  });
+
   it("las entradas descubiertas pasan la validación de cabecera del catálogo", async () => {
     copyFileSync(join(FIXTURES, "Advent.z5"), join(dir, "Advent.z5"));
     copyFileSync(join(FIXTURES, "Aisle.z5"), join(dir, "Aisle.z5"));

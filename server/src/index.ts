@@ -53,6 +53,9 @@ async function main(): Promise<void> {
 
   const discovered = await discoverStories(config.games.storiesDir);
   const loaded = await loadCatalog(config.games.storiesDir, discovered.entries);
+  for (const w of discovered.warnings) {
+    console.warn(`catálogo: ${w}`);
+  }
   for (const r of loaded.rejected) {
     console.warn(`catálogo: entrada ${r.gameId} excluida (${r.reason})`);
   }
