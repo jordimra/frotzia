@@ -267,6 +267,8 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
             : null,
       });
     } catch (err) {
+      // Sin logger de Fastify, este registro es la única pista del motivo (p. ej. intro o guardado inicial).
+      console.error(`[partida] no se pudo iniciar ${game.gameId} (sesión ${sid}):`, err);
       await deps.repos.playSessions.delete(sid).catch(() => undefined);
       await rm(saveDir, { recursive: true, force: true }).catch(() => undefined);
       const mapped = mapError(err);
