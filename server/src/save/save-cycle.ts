@@ -7,11 +7,19 @@
  *
  * Los bytes Quetzal son opacos: solo se comprueba la cabecera IFhd antes de entregarlos a dfrotz.
  */
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { FILE_DIALOG_PROMPT, OVERWRITE_PROMPT } from "../game/file-dialog.js";
 import type { ZHeader } from "../game/zheader.js";
 import { checkSaveForStory } from "./quetzal.js";
+
+/**
+ * Crea el directorio de saves de una partida si no existe. Tras recrear el contenedor, /tmp se
+ * vacía pero la partida sigue en Mongo: sin esto, restaurar o arrancar dfrotz falla (500 al editar).
+ */
+export async function ensureSaveDir(saveDir: string): Promise<void> {
+  await mkdir(saveDir, { recursive: true });
+}
 
 const SESSION_ID_PATTERN = /^[A-Za-z0-9-]{1,64}$/;
 

@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { dfrotzSaveArgs, Interpreter, type InterpreterLimits } from "./interpreter.js";
 import type { LiveGame } from "./turn-engine.js";
 import type { ZHeader } from "./zheader.js";
-import { uniqueSaveName, writeSaveForRestore } from "../save/save-cycle.js";
+import { ensureSaveDir, uniqueSaveName, writeSaveForRestore } from "../save/save-cycle.js";
 
 export interface RestoreOptions {
   readonly story: ZHeader;
@@ -30,6 +30,7 @@ export async function startFromSave(
   bytes: Uint8Array,
 ): Promise<LiveGame> {
   const fileName = uniqueSaveName(sessionId, turnNumber);
+  await ensureSaveDir(opts.saveDir);
   await writeSaveForRestore(opts.saveDir, fileName, bytes, opts.story);
   try {
     const started = await Interpreter.start(

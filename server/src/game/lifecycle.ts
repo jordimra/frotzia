@@ -14,7 +14,7 @@ import { dfrotzSaveArgs, Interpreter, type InterpreterLimits } from "./interpret
 import { notice, type Notice } from "./notices.js";
 import type { LiveGame } from "./turn-engine.js";
 import type { ZHeader } from "./zheader.js";
-import { saveGame, uniqueSaveName } from "../save/save-cycle.js";
+import { ensureSaveDir, saveGame, uniqueSaveName } from "../save/save-cycle.js";
 import type { Repositories } from "../store/repositories.js";
 import { runInTransaction } from "../store/transaction.js";
 
@@ -65,6 +65,7 @@ export async function restartGame(
 
   let started;
   try {
+    await ensureSaveDir(opts.saveDir);
     started = await Interpreter.start(
       {
         command: opts.dfrotzPath,
