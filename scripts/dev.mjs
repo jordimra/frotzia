@@ -45,7 +45,9 @@ const start = (label, args, options = {}) => {
   children.push(child);
   child.on("exit", (code, signal) => {
     if (shuttingDown) return;
-    console.error(`[dev] ${label} terminó (código ${code ?? signal}). Se detienen los demás procesos.`);
+    console.error(
+      `[dev] ${label} terminó (código ${code ?? signal}). Se detienen los demás procesos.`,
+    );
     shutdown(code ?? 1);
   });
   return child;

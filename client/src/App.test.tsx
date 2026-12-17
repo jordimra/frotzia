@@ -41,7 +41,9 @@ describe("App: idioma de la interfaz (11.5)", () => {
   it("los textos de la interfaz se muestran en el uiLanguage del usuario", async () => {
     vi.mocked(api.me).mockResolvedValue(me);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
-    vi.mocked(api.listGames).mockResolvedValue({ games: [{ id: "advent", title: "Advent", savesSupported: true }] });
+    vi.mocked(api.listGames).mockResolvedValue({
+      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+    });
     render(<App />);
     expect(await screen.findByText("Du hast noch keine Spiele.")).toBeTruthy();
     expect(setCsrfToken).toHaveBeenCalledWith("tok");
@@ -79,7 +81,9 @@ describe("App: sesión", () => {
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
     vi.mocked(api.listGames).mockResolvedValue({ games: [] });
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("Auf dem Server sind keine Geschichten verfügbar.")).toBeTruthy();
+    expect(
+      await screen.findByText("Auf dem Server sind keine Geschichten verfügbar."),
+    ).toBeTruthy();
   });
 
   it("un error 5xx del servidor también cuenta como servidor no disponible", async () => {
@@ -95,7 +99,9 @@ describe("App: sesión", () => {
     vi.mocked(api.authProviders).mockResolvedValue({ methods: ["dev"] });
     vi.mocked(api.devLogin).mockResolvedValue(undefined);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
-    vi.mocked(api.listGames).mockResolvedValue({ games: [{ id: "advent", title: "Advent", savesSupported: true }] });
+    vi.mocked(api.listGames).mockResolvedValue({
+      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+    });
     render(<App />);
     fireEvent.change(await screen.findByRole("textbox"), { target: { value: "ana" } });
     fireEvent.click(screen.getByRole("button", { name: "Enter" }));
@@ -116,8 +122,21 @@ describe("App: sesión", () => {
 
   it("el botón Confirm del diálogo sigue activo cuando el panel lateral está cerrado (inert)", async () => {
     vi.mocked(api.me).mockResolvedValue(me);
-    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [{ id: "old", gameId: "advent", title: "Advent", activeTurn: 1, lastActivityAt: "2026-01-01T10:00:00.000Z", continuable: true }] });
-    vi.mocked(api.listGames).mockResolvedValue({ games: [{ id: "advent", title: "Advent", savesSupported: true }] });
+    vi.mocked(api.listSessions).mockResolvedValue({
+      sessions: [
+        {
+          id: "old",
+          gameId: "advent",
+          title: "Advent",
+          activeTurn: 1,
+          lastActivityAt: "2026-01-01T10:00:00.000Z",
+          continuable: true,
+        },
+      ],
+    });
+    vi.mocked(api.listGames).mockResolvedValue({
+      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+    });
     render(<App />);
     // The Confirm dialog uses createPortal in document.body,
     // so its buttons are not constrained by the nav's inert state

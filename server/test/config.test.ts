@@ -152,9 +152,9 @@ describe("validación por grupos (runtime-config)", () => {
   });
 
   it("DEV_LOGIN con NODE_ENV=production impide arrancar", () => {
-    expect(() =>
-      loadConfig({ ...base, NODE_ENV: "production", DEV_LOGIN: "true" }),
-    ).toThrow(/DEV_LOGIN/);
+    expect(() => loadConfig({ ...base, NODE_ENV: "production", DEV_LOGIN: "true" })).toThrow(
+      /DEV_LOGIN/,
+    );
   });
 
   it("LLM parcial impide arrancar y nombra la variable que falta", () => {
@@ -198,7 +198,13 @@ describe("validación por grupos (runtime-config)", () => {
 
   it("informa de todas las incidencias en un único mensaje", () => {
     try {
-      loadConfig({ ...base, MONGODB_URI: "", LLM_BASE_URL: "", OAUTH_GITHUB_CLIENT_SECRET: "" , STORIES_DIR: "relativa" });
+      loadConfig({
+        ...base,
+        MONGODB_URI: "",
+        LLM_BASE_URL: "",
+        OAUTH_GITHUB_CLIENT_SECRET: "",
+        STORIES_DIR: "relativa",
+      });
       expect.unreachable();
     } catch (err) {
       const e = err as ConfigError;

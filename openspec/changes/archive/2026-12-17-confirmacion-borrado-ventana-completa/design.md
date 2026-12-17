@@ -9,10 +9,12 @@ Ver `proposal.md` (Why). `ConfirmDialog` se monta como hijo de `GameList`, que v
 ## Goals / Non-Goals
 
 **Goals:**
+
 - Que el diálogo cubra toda la ventana desde cualquier punto del árbol donde se monte.
 - No tocar la interfaz de `ConfirmDialog`, de modo que sus consumidores queden intactos.
 
 **Non-Goals:**
+
 - Rediseñar el panel lateral ni su animación.
 - Añadir captura de foco, cierre con Escape o bloqueo del scroll. Son mejoras de accesibilidad que no pertenecen a este defecto y se pueden proponer aparte.
 
@@ -22,9 +24,10 @@ Ver `proposal.md` (Why). `ConfirmDialog` se monta como hijo de `GameList`, que v
 El portal saca la superposición de cualquier ancestro con `transform`, `overflow` o contexto de apilamiento. La solución vive en el propio componente y se corrige en todos los puntos de uso.
 
 Alternativas descartadas:
-- *Quitar la `transform` del nav o mover el diálogo a `App`.* La transición del panel necesita `transform`, y subir el estado del diálogo a `App` obliga a cablear callbacks por `GameList`. Además cada futuro uso desde un contenedor transformado reabriría el fallo.
-- *Sustituir `fixed` por `absolute` sobre un contenedor raíz.* Acopla el diálogo a la estructura de `App` y es frágil con el scroll.
-- *Elemento `<dialog>` nativo con `showModal()`.* Resuelve la capa superior, pero cambia el marcado, el foco y el estilo, y es un cambio mayor del que pide el defecto.
+
+- _Quitar la `transform` del nav o mover el diálogo a `App`._ La transición del panel necesita `transform`, y subir el estado del diálogo a `App` obliga a cablear callbacks por `GameList`. Además cada futuro uso desde un contenedor transformado reabriría el fallo.
+- _Sustituir `fixed` por `absolute` sobre un contenedor raíz._ Acopla el diálogo a la estructura de `App` y es frágil con el scroll.
+- _Elemento `<dialog>` nativo con `showModal()`._ Resuelve la capa superior, pero cambia el marcado, el foco y el estilo, y es un cambio mayor del que pide el defecto.
 
 **D2. Mantener el marcado y las clases actuales dentro del portal.**
 La capa `fixed inset-0 z-40 bg-black/60` y el panel `role="dialog"` no cambian. Al estar en `body`, `z-40` queda por encima del nav (`z-30`) y de la capa de fondo del panel (`z-20`), que son hermanos del contenedor de `App` y comparten el contexto raíz.

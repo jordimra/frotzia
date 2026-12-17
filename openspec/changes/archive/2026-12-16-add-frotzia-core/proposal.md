@@ -24,6 +24,7 @@ Los juegos de ficción interactiva (Z-machine) solo se pueden jugar en el idioma
 ## Capabilities
 
 ### New Capabilities
+
 - `user-auth`: login OAuth Google/GitHub, sesiones en cookie, identidad del usuario y preferencia `uiLanguage`, autorización de administración.
 - `game-catalog`: catálogo de historias en ruta fija del servidor, detección y corrección de `gameLanguage` con estado de confirmación.
 - `game-runtime`: ciclo de vida del proceso dfrotz por partida, ejecución de turnos, límites, timeout de inactividad y rehidratación.
@@ -33,6 +34,7 @@ Los juegos de ficción interactiva (Z-machine) solo se pueden jugar en el idioma
 - `chat-interface`: API de partidas y turnos, streaming opcional y cliente web de chat con edición de mensajes.
 
 ### Modified Capabilities
+
 - Ninguna (proyecto sin specs previas).
 
 ## Impact

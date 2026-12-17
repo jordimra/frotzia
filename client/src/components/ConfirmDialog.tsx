@@ -41,6 +41,6 @@ export function ConfirmDialog({ dict, title, message, onConfirm, onCancel }: Pro
         </div>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }

@@ -250,13 +250,12 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
             savesSupported: game.saves,
           };
           // Entradas de introducción (design.md, D2): el turno 0 muestra la escena de inicio.
-          const introOutput = await sendIntroInputs(started.interpreter, started.intro.output, game);
-          const turn = await startGame(
-            turnDepsOf(deps, ctx, gameLanguage),
-            sid,
-            live,
-            introOutput,
+          const introOutput = await sendIntroInputs(
+            started.interpreter,
+            started.intro.output,
+            game,
           );
+          const turn = await startGame(turnDepsOf(deps, ctx, gameLanguage), sid, live, introOutput);
           if (!turn.ok) {
             await started.interpreter.kill();
             throw introErrorOf(turn, introOutput);
@@ -421,7 +420,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       if (result.status === 200) {
         // Sin LLM no hay deltas de estilización: se reproduce la salida final en trozos para que
         // el streaming sea visible. No es texto del LLM; el evento final sustituye el provisional.
-        const body = result.body as { kind?: string; styledOutput?: string | null; rawOutput?: string };
+        const body = result.body as {
+          kind?: string;
+          styledOutput?: string | null;
+          rawOutput?: string;
+        };
         if (!sentTokens && body.kind === "turn") {
           for (const chunk of chunkText(body.styledOutput ?? body.rawOutput ?? "")) {
             sse.send("token", { text: chunk });

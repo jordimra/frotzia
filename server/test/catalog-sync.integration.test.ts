@@ -52,12 +52,15 @@ describe("sincronización del catálogo con MongoDB (4.3)", () => {
 
   it("una corrección manual sobrevive a un reinicio del servidor", async () => {
     await syncCatalogToStore(repos, [game("pueblo")]);
-    await conn.db
-      .collection("games")
-      .updateOne(
-        { _id: "pueblo" as never },
-        { $set: { gameLanguage: { code: "es", confidence: 1, source: "manual" }, status: "confirmed" } },
-      );
+    await conn.db.collection("games").updateOne(
+      { _id: "pueblo" as never },
+      {
+        $set: {
+          gameLanguage: { code: "es", confidence: 1, source: "manual" },
+          status: "confirmed",
+        },
+      },
+    );
     await syncCatalogToStore(repos, [game("pueblo", "Pueblo nuevo")]);
     const doc = await repos.games.findById("pueblo");
     expect(doc?.gameLanguage).toEqual({ code: "es", confidence: 1, source: "manual" });
@@ -67,10 +70,9 @@ describe("sincronización del catálogo con MongoDB (4.3)", () => {
 
   it("actualiza la ruta y la cabecera sin tocar gameLanguage ni saveVerb", async () => {
     await syncCatalogToStore(repos, [game("aisle")]);
-    await conn.db.collection("games").updateOne(
-      { _id: "aisle" as never },
-      { $set: { saveVerb: "guardar" } },
-    );
+    await conn.db
+      .collection("games")
+      .updateOne({ _id: "aisle" as never }, { $set: { saveVerb: "guardar" } });
     const moved = { ...game("aisle"), absolutePath: "/otro/Aisle.z5" };
     await syncCatalogToStore(repos, [moved]);
     const doc = await repos.games.findById("aisle");
@@ -97,7 +99,12 @@ describe("sincronización del catálogo con MongoDB (4.3)", () => {
     // Una corrección posterior a mano (en) no se vuelve a tocar en arranques siguientes.
     await conn.db.collection("games").updateOne(
       { _id: "advent" as never },
-      { $set: { gameLanguage: { code: "en", confidence: 1, source: "manual" }, status: "confirmed" } },
+      {
+        $set: {
+          gameLanguage: { code: "en", confidence: 1, source: "manual" },
+          status: "confirmed",
+        },
+      },
     );
     const second = await syncCatalogToStore(repos, [game("advent")]);
     expect(second.migrated).toBe(0);
@@ -108,7 +115,12 @@ describe("sincronización del catálogo con MongoDB (4.3)", () => {
     await syncCatalogToStore(repos, [game("aisle")]);
     await conn.db.collection("games").updateOne(
       { _id: "aisle" as never },
-      { $set: { gameLanguage: { code: "en", confidence: 0.95, source: "auto" }, status: "confirmed" } },
+      {
+        $set: {
+          gameLanguage: { code: "en", confidence: 0.95, source: "auto" },
+          status: "confirmed",
+        },
+      },
     );
     await syncCatalogToStore(repos, [game("aisle")]);
     expect((await repos.games.findById("aisle"))?.gameLanguage.source).toBe("auto");

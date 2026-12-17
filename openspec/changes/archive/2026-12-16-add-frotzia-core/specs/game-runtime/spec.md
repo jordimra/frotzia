@@ -7,84 +7,107 @@ Gestiona el ciclo de vida del intérprete dfrotz de cada partida: creación de p
 ## ADDED Requirements
 
 ### Requirement: Un proceso dfrotz por partida
+
 El sistema SHALL ejecutar como máximo un proceso dfrotz por partida, lanzado sin shell, con argumentos fijos definidos por el servidor y con el acceso a ficheros del intérprete restringido a un directorio temporal propio de la partida. Ningún dato del cliente MUST formar parte de los argumentos del proceso.
 
 #### Scenario: Lanzamiento del proceso
+
 - **WHEN** el sistema necesita un proceso para una partida que no tiene ninguno activo
 - **THEN** lanza dfrotz con el fichero del catálogo y los argumentos fijos, sin pasar por un shell
 
 #### Scenario: Proceso ya activo
+
 - **WHEN** llega un turno para una partida con un proceso activo
 - **THEN** el sistema reutiliza ese proceso y no lanza otro
 
 ### Requirement: Creación de partida
+
 El sistema SHALL permitir a un usuario autenticado crear una partida a partir de un `gameId` del catálogo y un `playerLanguage` opcional (`auto` por defecto). La creación MUST registrar la salida de introducción del juego como turno 0 con su save asociado.
 
 #### Scenario: Partida nueva
+
 - **WHEN** un usuario crea una partida con un `gameId` válido
 - **THEN** el sistema crea la partida asociada a su `userId`, lanza dfrotz, registra el turno 0 con la introducción y devuelve el id de la partida y la salida del turno 0
 
 #### Scenario: Fallo al lanzar el intérprete
+
 - **WHEN** dfrotz no arranca o termina antes de producir la introducción
 - **THEN** el sistema responde con error, no deja la partida en estado jugable y registra el fallo
 
 ### Requirement: Ejecución de un turno
+
 El sistema SHALL enviar a dfrotz una única línea de comando por turno y considerar completa la salida cuando detecte el prompt de entrada del intérprete o transcurra un intervalo de inactividad configurable. La salida cruda MUST excluir el prompt final y MUST truncarse a un tamaño máximo configurable.
 
 #### Scenario: Turno normal
+
 - **WHEN** se envía el comando `open mailbox` a una partida activa
 - **THEN** el sistema devuelve la salida cruda producida por el juego hasta el siguiente prompt, sin el prompt
 
 #### Scenario: Salida excesiva
+
 - **WHEN** la salida de un turno supera el tamaño máximo configurado
 - **THEN** el sistema trunca la salida, lo indica en el turno y mantiene la partida jugable
 
 ### Requirement: Un turno a la vez por partida
+
 El sistema MUST procesar como máximo una operación de turno, rollback o reinicio a la vez por partida. Una petición concurrente sobre la misma partida MUST responder 409 sin efectos.
 
 #### Scenario: Turno concurrente
+
 - **WHEN** llega un segundo turno para una partida mientras el primero sigue en curso
 - **THEN** el sistema responde 409 al segundo y no envía nada a dfrotz por él
 
 ### Requirement: Timeout de turno
+
 Si dfrotz no completa un turno dentro de un límite de tiempo configurable, el sistema SHALL terminar el proceso, marcar el turno como fallido sin persistirlo y MUST dejar la partida recuperable desde su último save válido.
 
 #### Scenario: Intérprete bloqueado
+
 - **WHEN** un turno supera el límite de tiempo
 - **THEN** el sistema termina el proceso, responde con error de timeout y el siguiente turno se ejecuta sobre un proceso restaurado desde el último save válido
 
 ### Requirement: Diálogos de fichero iniciados por el juego
+
 El sistema SHALL detectar los prompts de nombre de fichero que el intérprete emite cuando el juego ejecuta sus propios verbos de guardar o restaurar, MUST cancelarlos sin escribir ni leer ficheros e informar al usuario de que use los meta-comandos del wrapper.
 
 #### Scenario: El jugador usa el verbo de guardar del juego
+
 - **WHEN** el comando del jugador provoca que dfrotz pida un nombre de fichero
 - **THEN** el sistema cancela el diálogo, no crea ningún fichero, no modifica los saves almacenados y muestra un aviso indicando el meta-comando `/guardar`
 
 ### Requirement: Terminación inesperada del proceso
+
 Si el proceso dfrotz termina fuera de una operación del sistema (por ejemplo, porque el juego ejecuta su verbo de salir), el sistema SHALL registrarlo y MUST reconstruir la partida desde su último save válido en la siguiente petición.
 
 #### Scenario: El juego termina el proceso
+
 - **WHEN** dfrotz finaliza tras un comando del jugador
 - **THEN** el sistema entrega la salida final, informa de que la partida se reanudará desde el último turno guardado y la siguiente petición encuentra un proceso restaurado
 
 ### Requirement: Inactividad y límite de procesos
+
 El sistema SHALL terminar los procesos de partidas sin actividad durante un tiempo configurable y MUST respetar un máximo configurable de procesos simultáneos, global y por usuario. Al alcanzar el máximo global, MUST liberar el proceso inactivo más antiguo o responder 503 si no hay ninguno.
 
 #### Scenario: Partida inactiva
+
 - **WHEN** una partida supera el tiempo de inactividad
 - **THEN** su proceso termina y el siguiente turno se ejecuta sobre un proceso restaurado desde el último save válido, sin pérdida de turnos
 
 #### Scenario: Límite por usuario
+
 - **WHEN** un usuario con el máximo de procesos activos juega en otra partida
 - **THEN** el sistema termina el proceso inactivo más antiguo de ese usuario antes de lanzar el nuevo
 
 #### Scenario: Límite global sin procesos liberables
+
 - **WHEN** se alcanza el máximo global y todos los procesos tienen una operación en curso
 - **THEN** el sistema responde 503 sin crear el proceso
 
 ### Requirement: Rehidratación bajo demanda
+
 Cuando una partida sin proceso activo recibe una petición que lo necesita (por ejemplo, tras un reinicio del servidor), el sistema SHALL lanzar dfrotz y restaurar el último save válido antes de procesarla.
 
 #### Scenario: Petición tras reinicio del servidor
+
 - **WHEN** tras reiniciar el servidor llega un turno para una partida existente
 - **THEN** el sistema restaura la partida desde su último save válido y ejecuta el turno sobre ese estado

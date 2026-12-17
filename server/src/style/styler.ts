@@ -6,10 +6,7 @@ import { containsTerm, normalize, validateStyled } from "./fact-validator.js";
 import type { LruCache } from "./lru.js";
 
 export type FallbackReason =
-  | "validation_failed"
-  | "provider_unavailable"
-  | "limit_reached"
-  | "llm_disabled";
+  "validation_failed" | "provider_unavailable" | "limit_reached" | "llm_disabled";
 
 export interface StylerOptions {
   readonly provider: Pick<LlmProvider, "styleTurn">;

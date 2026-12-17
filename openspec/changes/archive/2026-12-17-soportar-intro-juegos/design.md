@@ -49,11 +49,13 @@ Alternativa descartada: detectar el prompt de juego antes de guardar con una heu
 ### D4. Resultados de la investigación (contenedor de producción, `dfrotz` directo)
 
 **PuebloFantasma** (tarea 1.1, confirmado):
+
 - La introducción es un menú con las opciones "Iniciar el Juego", "Restaurar un juego salvado", "Mostrar Créditos", "Info sobre el juego" y "Salir". Responde a pulsaciones de una tecla, no a números: `1`, `n`, `s`, `a`, `e` no cambian el menú; `i` y `c` abren la información y los créditos.
 - La tecla `j` inicia el juego: aparece la escena ("Estás en un Pueblo Fantasma…") y el `save` abre el diálogo de fichero y escribe el fichero (`probe.qzl`).
 - Secuencia confirmada: `introInputs: ["j"]`. Un `save` sin `j` previa, como hace hoy el servidor, falla con `no_dialog`.
 
 **Aisle** (tarea 1.2, confirmado, no compatible):
+
 - La introducción necesita una pulsación para continuar: sin ella el juego responde `EOT` de inmediato. Con `introInputs: [" "]` (una pulsación) aparece la escena ("Late Thursday night…") y el prompt `>`.
 - Después, el primer prompt (`>Say , dammit.`) acepta cualquier comando y el juego termina con "The end of story. But not the only story…".
 - `save` en cualquier momento responde "You cannot save." y no abre el diálogo. Ninguna secuencia probada (una, dos, tres o cuatro pulsaciones; con o sin `look` antes) produce un estado guardable.
@@ -91,11 +93,11 @@ Alternativa descartada: excluir Aisle del catálogo. Es más simple, pero impide
 
 Servidor real con `dfrotz` 2.54, MongoDB 7.0 en replica set y las historias de `fixtures/stories`:
 
-| Juego | Creación | Turno 0 | Guardado |
-| --- | --- | --- | --- |
-| Advent | 201 en 0,99 s | introducción original | turno 0 con save |
+| Juego          | Creación      | Turno 0                        | Guardado         |
+| -------------- | ------------- | ------------------------------ | ---------------- |
+| Advent         | 201 en 0,99 s | introducción original          | turno 0 con save |
 | PuebloFantasma | 201 en 1,49 s | escena de inicio (sin el menú) | turno 0 con save |
-| Aisle | 201 en 0,88 s | escena tras la pulsación | sin save |
+| Aisle          | 201 en 0,88 s | escena tras la pulsación       | sin save         |
 
 - El catálogo expone `savesSupported` correcto para los tres juegos.
 - Editar un turno de Aisle responde 422 `save_unavailable`; el turno de Aisle responde 200 y el juego termina con "The end of story".

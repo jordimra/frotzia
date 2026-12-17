@@ -77,7 +77,12 @@ describe("detección de gameLanguage al jugar (game-catalog, 4.3)", () => {
     await syncCatalogToStore(repos, [game("manual")]);
     await conn.db.collection("games").updateOne(
       { _id: "manual" as never },
-      { $set: { gameLanguage: { code: "en", confidence: 1, source: "manual" }, status: "confirmed" } },
+      {
+        $set: {
+          gameLanguage: { code: "en", confidence: 1, source: "manual" },
+          status: "confirmed",
+        },
+      },
     );
     await observeGameOutput(repos, "manual", SPANISH, THRESHOLDS);
     const doc = await repos.games.findById("manual");
@@ -89,13 +94,20 @@ describe("detección de gameLanguage al jugar (game-catalog, 4.3)", () => {
     await syncCatalogToStore(repos, [game("fijo")]);
     await conn.db.collection("games").updateOne(
       { _id: "fijo" as never },
-      { $set: { gameLanguage: { code: "fr", confidence: 0.95, source: "auto" }, status: "confirmed" } },
+      {
+        $set: {
+          gameLanguage: { code: "fr", confidence: 0.95, source: "auto" },
+          status: "confirmed",
+        },
+      },
     );
     await observeGameOutput(repos, "fijo", SPANISH, THRESHOLDS);
     expect((await repos.games.findById("fijo"))?.gameLanguage.code).toBe("fr");
   });
 
   it("un juego inexistente se ignora sin error", async () => {
-    await expect(observeGameOutput(repos, "no-existe", SPANISH, THRESHOLDS)).resolves.toBeUndefined();
+    await expect(
+      observeGameOutput(repos, "no-existe", SPANISH, THRESHOLDS),
+    ).resolves.toBeUndefined();
   });
 });

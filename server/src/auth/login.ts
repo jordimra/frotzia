@@ -133,8 +133,7 @@ export async function completeLogin(
 }
 
 export type DevLoginResult =
-  | { ok: true; userId: string; session: IssuedSession }
-  | { ok: false; reason: "invalid_name" };
+  { ok: true; userId: string; session: IssuedSession } | { ok: false; reason: "invalid_name" };
 
 /**
  * Login de desarrollo (add-local-dev-onboarding): identidad (`dev`, nombre normalizado). No hay

@@ -105,8 +105,7 @@ const EN: Dict = {
   noSaveWarning: "This game cannot be saved.",
   noSaveConfirm:
     "This game cannot be saved: the game will not be stored, and if you leave it you will not be able to continue it. Do you want to start it anyway?",
-  noSaveNotice:
-    "This game is not saved. If you leave it, you will not be able to continue it.",
+  noSaveNotice: "This game is not saved. If you leave it, you will not be able to continue it.",
   lockedGame: "Finished game",
 };
 
@@ -156,14 +155,12 @@ const DICTS: Record<UiLanguage, Dict> = {
     inputPlaceholder: "Escribe un comando",
     errorIntroNotReached:
       "Este juego no llegó a un prompt jugable tras su introducción, así que no se pudo iniciar la partida.",
-    errorSaveUnavailable:
-      "Este juego no se puede guardar, así que sus turnos no se pueden editar.",
+    errorSaveUnavailable: "Este juego no se puede guardar, así que sus turnos no se pueden editar.",
     errorSessionEnded: "Esta partida ha terminado y no puede continuarse.",
     noSaveWarning: "Este juego no se puede guardar.",
     noSaveConfirm:
       "Este juego no se puede guardar: la partida no se almacenará y, si la abandonas, no podrás continuarla. ¿Quieres empezarla de todos modos?",
-    noSaveNotice:
-      "Esta partida no se guarda. Si la abandonas, no podrás continuarla.",
+    noSaveNotice: "Esta partida no se guarda. Si la abandonas, no podrás continuarla.",
     lockedGame: "Partida finalizada",
   },
   de: {
@@ -326,8 +323,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     noSaveWarning: "Questo gioco non può essere salvato.",
     noSaveConfirm:
       "Questo gioco non può essere salvato: la partita non verrà conservata e, se la abbandoni, non potrai continuarla. Vuoi iniziare comunque?",
-    noSaveNotice:
-      "Questa partita non viene salvata. Se la abbandoni, non potrai continuarla.",
+    noSaveNotice: "Questa partita non viene salvata. Se la abbandoni, non potrai continuarla.",
     lockedGame: "Partita terminata",
   },
   pt: {
@@ -381,8 +377,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     noSaveWarning: "Este jogo não pode ser guardado.",
     noSaveConfirm:
       "Este jogo não pode ser guardado: a partida não será guardada e, se a abandonares, não poderás continuá-la. Queres começar na mesma?",
-    noSaveNotice:
-      "Esta partida não é guardada. Se a abandonares, não poderás continuá-la.",
+    noSaveNotice: "Esta partida não é guardada. Se a abandonares, não poderás continuá-la.",
     lockedGame: "Partida terminada",
   },
 };

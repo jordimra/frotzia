@@ -91,7 +91,11 @@ export async function restartGame(
   };
 
   // Entradas de introducción: el turno 0 debe mostrar la escena de inicio, no el menú.
-  const introOutput = await runIntroSequence(fresh.interpreter, started.intro.output, opts.introInputs ?? []);
+  const introOutput = await runIntroSequence(
+    fresh.interpreter,
+    started.intro.output,
+    opts.introInputs ?? [],
+  );
 
   // En los juegos sin guardado no se escribe save: el turno 0 se persiste sin él.
   let saveBytes: Uint8Array | null = null;

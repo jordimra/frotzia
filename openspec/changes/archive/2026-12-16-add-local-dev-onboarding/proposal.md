@@ -19,10 +19,13 @@ Tras completar `add-frotzia-core` la aplicación solo funciona dentro de la pila
 ## Capabilities
 
 ### New Capabilities
+
 - `runtime-config`: validación y diagnóstico de la configuración y las dependencias al arrancar, métodos de login opcionales, LLM opcional y comando de comprobación.
 
 ### Modified Capabilities
+
 Las tres capacidades siguientes las define `add-frotzia-core`, que todavía no está archivado (`openspec/specs/` está vacío). Por eso este cambio solo **añade** requisitos (`ADDED`) y no modifica los existentes. `add-frotzia-core` debe archivarse antes que este cambio.
+
 - `user-auth`: login de desarrollo, publicación de los métodos de login disponibles y errores del flujo de login comprensibles.
 - `game-catalog`: descubrimiento de historias en el directorio configurado y conservación del estado del juego entre arranques.
 - `chat-interface`: pantalla de login según los métodos disponibles, aviso de errores de login y de servidor no disponible, y estado de catálogo vacío.

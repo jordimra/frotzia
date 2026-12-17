@@ -585,8 +585,7 @@ describe("partidas sin guardado (4b)", () => {
       limits: { turnTimeoutMs: 2000, turnQuiescenceMs: 300, maxOutputChars: 20_000 },
       maxInputChars: 300,
       confidenceThreshold: 0.7,
-      translatorFor: () =>
-        ({ translate: async () => ({ command: "x" }) }) as never,
+      translatorFor: () => ({ translate: async () => ({ command: "x" }) }) as never,
       auth: {
         repos,
         providers: {} as never,

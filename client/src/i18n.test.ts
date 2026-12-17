@@ -23,7 +23,9 @@ describe("messageFor: códigos de error del servidor", () => {
   const dict = dictFor("es");
 
   it("intro_not_reached tiene su propio mensaje", () => {
-    expect(messageFor(dict, new ApiError(422, "intro_not_reached"))).toBe(dict.errorIntroNotReached);
+    expect(messageFor(dict, new ApiError(422, "intro_not_reached"))).toBe(
+      dict.errorIntroNotReached,
+    );
   });
 
   it("save_unavailable tiene su propio mensaje", () => {

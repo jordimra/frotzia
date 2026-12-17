@@ -33,15 +33,16 @@ function configWith(storiesDir: string, dfrotzPath: string): AppConfig {
 
 describe("checkDependencies (runtime-config, D8)", () => {
   it("dfrotz ausente: incidencia que nombra DFROTZ_PATH", async () => {
-    const report = await checkDependencies(configWith(dir, join(dir, "no-existe")), { mongo: false });
+    const report = await checkDependencies(configWith(dir, join(dir, "no-existe")), {
+      mongo: false,
+    });
     expect(report.issues.map((i) => i.variable)).toContain("DFROTZ_PATH");
   });
 
   it("directorio de historias ausente: incidencia que nombra STORIES_DIR", async () => {
-    const report = await checkDependencies(
-      configWith(join(dir, "no-existe"), process.execPath),
-      { mongo: false },
-    );
+    const report = await checkDependencies(configWith(join(dir, "no-existe"), process.execPath), {
+      mongo: false,
+    });
     expect(report.issues.map((i) => i.variable)).toContain("STORIES_DIR");
   });
 

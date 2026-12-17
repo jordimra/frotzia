@@ -106,9 +106,7 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
                   onClick={() => onOpen(s.id)}
                   className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-2 text-left"
                 >
-                  <span
-                    className={`title truncate font-medium ${locked ? "text-zinc-400" : ""}`}
-                  >
+                  <span className={`title truncate font-medium ${locked ? "text-zinc-400" : ""}`}>
                     {s.title || dict.untitled}
                   </span>
                   <time className="text-xs text-zinc-400" dateTime={s.lastActivityAt}>

@@ -41,7 +41,8 @@ const HINTS: Readonly<Record<string, string>> = {
     "ruta absoluta a la carpeta con las historias (.z1 a .z8). En desarrollo, si se omite, se usa fixtures/stories.",
   DFROTZ_PATH:
     "ruta absoluta al ejecutable dfrotz. Con docker compose la imagen ya lo incluye en /usr/local/bin/dfrotz.",
-  CLIENT_DIST: "ruta absoluta a client/dist, o déjala vacía para no servir el cliente desde el servidor.",
+  CLIENT_DIST:
+    "ruta absoluta a client/dist, o déjala vacía para no servir el cliente desde el servidor.",
   OAUTH_GOOGLE_CLIENT_ID:
     "crea una aplicación OAuth en Google Cloud con la URL de callback <PUBLIC_ORIGIN>/auth/google/callback, o deja ambas variables de Google vacías.",
   OAUTH_GOOGLE_CLIENT_SECRET:
@@ -54,10 +55,12 @@ const HINTS: Readonly<Record<string, string>> = {
     "configura un par OAUTH_* de Google o GitHub, o pon DEV_LOGIN=true (solo desarrollo, nunca en producción).",
   LLM_BASE_URL:
     "endpoint compatible con OpenAI que empiece por http:// o https://. Si no usas LLM, deja vacías LLM_BASE_URL, LLM_MODEL y LLM_API_KEY.",
-  LLM_MODEL: "nombre del modelo del endpoint. Si no usas LLM, deja vacías las tres variables LLM_*.",
+  LLM_MODEL:
+    "nombre del modelo del endpoint. Si no usas LLM, deja vacías las tres variables LLM_*.",
   LLM_API_KEY: "clave del endpoint. Si no usas LLM, deja vacías las tres variables LLM_*.",
   SESSION_TTL_DAYS: "número entero de días mayor que cero, p. ej. 30.",
-  ADMIN_IDENTITIES: "lista separada por comas de provider:externalId, p. ej. google:123,github:456.",
+  ADMIN_IDENTITIES:
+    "lista separada por comas de provider:externalId, p. ej. google:123,github:456.",
 };
 
 function hintFor(variable: string): string {
@@ -227,8 +230,10 @@ function groupIssues(e: z.infer<typeof envSchema>): ConfigIssue[] {
     const id = e[`OAUTH_${provider}_CLIENT_ID`];
     const secret = e[`OAUTH_${provider}_CLIENT_SECRET`];
     if ((id === undefined) !== (secret === undefined)) {
-      const missing = id === undefined ? `OAUTH_${provider}_CLIENT_ID` : `OAUTH_${provider}_CLIENT_SECRET`;
-      const present = id === undefined ? `OAUTH_${provider}_CLIENT_SECRET` : `OAUTH_${provider}_CLIENT_ID`;
+      const missing =
+        id === undefined ? `OAUTH_${provider}_CLIENT_ID` : `OAUTH_${provider}_CLIENT_SECRET`;
+      const present =
+        id === undefined ? `OAUTH_${provider}_CLIENT_SECRET` : `OAUTH_${provider}_CLIENT_ID`;
       issues.push({
         variable: missing,
         problem: `falta, pero ${present} está definida; el par de ${provider === "GOOGLE" ? "Google" : "GitHub"} debe estar completo o vacío`,
@@ -295,10 +300,7 @@ function groupIssues(e: z.infer<typeof envSchema>): ConfigIssue[] {
   return issues;
 }
 
-function loginMethodsFor(
-  oauth: AppConfig["oauth"],
-  devLogin: boolean,
-): readonly LoginMethod[] {
+function loginMethodsFor(oauth: AppConfig["oauth"], devLogin: boolean): readonly LoginMethod[] {
   const methods: LoginMethod[] = [];
   if (oauth.google) methods.push("google");
   if (oauth.github) methods.push("github");
@@ -328,10 +330,16 @@ export function loadConfig(
 
   const oauth: { google?: OAuthCredentials; github?: OAuthCredentials } = {};
   if (e.OAUTH_GOOGLE_CLIENT_ID && e.OAUTH_GOOGLE_CLIENT_SECRET) {
-    oauth.google = { clientId: e.OAUTH_GOOGLE_CLIENT_ID, clientSecret: e.OAUTH_GOOGLE_CLIENT_SECRET };
+    oauth.google = {
+      clientId: e.OAUTH_GOOGLE_CLIENT_ID,
+      clientSecret: e.OAUTH_GOOGLE_CLIENT_SECRET,
+    };
   }
   if (e.OAUTH_GITHUB_CLIENT_ID && e.OAUTH_GITHUB_CLIENT_SECRET) {
-    oauth.github = { clientId: e.OAUTH_GITHUB_CLIENT_ID, clientSecret: e.OAUTH_GITHUB_CLIENT_SECRET };
+    oauth.github = {
+      clientId: e.OAUTH_GITHUB_CLIENT_ID,
+      clientSecret: e.OAUTH_GITHUB_CLIENT_SECRET,
+    };
   }
   const devLogin = e.DEV_LOGIN === "true";
 
