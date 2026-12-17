@@ -103,6 +103,54 @@ describe("GameList (11.1)", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
     expect(onDelete).toHaveBeenCalledWith("new");
   });
+
+  it("no quedan nodos dialog ni fondo tras cancelar ni confirmar", () => {
+    const onDelete = vi.fn();
+    render(
+      <GameList
+        dict={dict}
+        sessions={sessions}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={onDelete}
+      />,
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]!);
+    // Cancelar: no debe quedar dialog ni fondo en document.body
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const bg = document.querySelector("[class*='fixed'][class*='z-40'][class*='bg-black']");
+    expect(bg).toBeNull();
+
+    // Confirmar: no debe quedar dialog ni fondo en document.body
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]!);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const bg2 = document.querySelector("[class*='fixed'][class*='z-40'][class*='bg-black']");
+    expect(bg2).toBeNull();
+  });
+
+  it("el diálog de borrado no es descendiente del nav", () => {
+    const onDelete = vi.fn();
+    render(
+      <GameList
+        dict={dict}
+        sessions={sessions}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={onDelete}
+      />,
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]!);
+    const dialog = screen.getByRole("dialog");
+    // After the portal fix, the dialog renders in document.body,
+    // not as a descendant of GameList or any ancestor with transform/overflow.
+    expect(document.body.contains(dialog)).toBe(true);
+    const gameListElement = screen.getByRole("list");
+    expect(gameListElement).not.toContain(dialog);
+  });
 });
 
 describe("GameList: catálogo vacío (5.4)", () => {

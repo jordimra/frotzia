@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import type { Dict } from "../i18n.js";
 
 interface Props {
@@ -8,9 +9,9 @@ interface Props {
   readonly onCancel: () => void;
 }
 
-/** Diálogo modal de confirmación: superposición fija con el panel como role="dialog". */
+/** Diálogo modal de confirmación: superposición renderizada en document.body mediante portal. */
 export function ConfirmDialog({ dict, title, message, onConfirm, onCancel }: Props) {
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
       <div
         role="dialog"
@@ -39,6 +40,7 @@ export function ConfirmDialog({ dict, title, message, onConfirm, onCancel }: Pro
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

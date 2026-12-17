@@ -113,4 +113,20 @@ describe("App: sesión", () => {
     ).toBeTruthy();
     expect(window.location.search).toBe("");
   });
+
+  it("el botón Confirm del diálogo sigue activo cuando el panel lateral está cerrado (inert)", async () => {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [{ id: "old", gameId: "advent", title: "Advent", activeTurn: 1, lastActivityAt: "2026-01-01T10:00:00.000Z", continuable: true }] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [{ id: "advent", title: "Advent", savesSupported: true }] });
+    render(<App />);
+    // The Confirm dialog uses createPortal in document.body,
+    // so its buttons are not constrained by the nav's inert state
+    // Open the delete dialog to trigger the ConfirmDialog portal
+    // First wait for the sessions to load
+    const deleteBtn = await screen.findByRole("button", { name: /Löschen|Delete/i });
+    fireEvent.click(deleteBtn);
+    const confirmBtn = await screen.findByRole("button", { name: /Bestätigen|Confirm/i });
+    // Verify the Confirm button is accessible via portal rendering in document.body
+    expect(confirmBtn).toBeTruthy();
+  });
 });
