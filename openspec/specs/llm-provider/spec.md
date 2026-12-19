@@ -8,7 +8,7 @@ Define cómo frotzia selecciona y usa el proveedor LLM configurado (API compatib
 
 ### Requirement: Selección de proveedor
 
-La configuración SHALL admitir `LLM_PROVIDER` con los valores `openai` (por defecto cuando está ausente) u `ollama`. Cualquier otro valor MUST considerarse configuración inválida y el servidor MUST NOT arrancar. El proveedor OpenAI-compatible MUST mantener el comportamiento actual.
+La configuración SHALL admitir `LLM_PROVIDER` con los valores `openai` (por defecto cuando está ausente) u `ollama`. Cualquier otro valor MUST considerarse configuración inválida y el servidor MUST NOT arrancar. El proveedor usado en cada petición SHALL construirse con la configuración LLM efectiva del usuario solicitante: los valores guardados por el usuario en sus ajustes runtime sobrescriben los de entorno. El proveedor OpenAI-compatible MUST mantener el comportamiento actual.
 
 #### Scenario: Proveedor por defecto
 
@@ -19,6 +19,11 @@ La configuración SHALL admitir `LLM_PROVIDER` con los valores `openai` (por def
 
 - **WHEN** `LLM_PROVIDER` vale `localai`
 - **THEN** el servidor no arranca y el diagnóstico nombra `LLM_PROVIDER` y los valores admitidos
+
+#### Scenario: Proveedor efectivo por usuario
+
+- **WHEN** el despliegue usa `openai` y un usuario guarda `ollama` como proveedor con su URL y modelo
+- **THEN** las peticiones de ese usuario se envían a la API nativa del servidor configurado y las de los demás usuarios siguen usando `openai`
 
 ### Requirement: Ollama sin clave
 
@@ -73,7 +78,7 @@ Al completar una llamada, el proveedor Ollama SHALL informar de los tokens consu
 
 ### Requirement: Errores tipificados y límite de tiempo
 
-El proveedor Ollama SHALL aplicar `LLM_TIMEOUT_MS` por petición mediante cancelación de la petición y clasificar los fallos en `timeout`, `http_error` (respuesta HTTP no 2xx), `network` (fallo de conexión) o `invalid_response`. Ningún mensaje de error MUST incluir la clave del proveedor ni el contenido completo de la respuesta.
+El proveedor SHALL aplicar por petición el timeout efectivo del usuario —`LLM_TIMEOUT_MS` por defecto o el guardado en sus ajustes runtime— mediante cancelación de la petición, y clasificar los fallos en `timeout`, `http_error` (respuesta HTTP no 2xx), `network` (fallo de conexión) o `invalid_response`. Ningún mensaje de error MUST incluir la clave del proveedor ni el contenido completo de la respuesta.
 
 #### Scenario: Ollama detenido
 
@@ -84,6 +89,11 @@ El proveedor Ollama SHALL aplicar `LLM_TIMEOUT_MS` por petición mediante cancel
 
 - **WHEN** Ollama responde HTTP 404 porque `LLM_MODEL` no está descargado
 - **THEN** la llamada falla con error HTTP y el sistema no envía nada a dfrotz en la traducción
+
+#### Scenario: Timeout reducido por el usuario
+
+- **WHEN** un usuario guarda un timeout menor que el tiempo que tarda el proveedor en responder
+- **THEN** la llamada falla con error `timeout` y se aplica el fallback correspondiente
 
 ### Requirement: Aviso de disponibilidad del modelo local
 

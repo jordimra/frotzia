@@ -20,11 +20,23 @@ import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
 import { LlmQuota, LlmLimitError, type UsageStore } from "../src/llm/quota.js";
 import type { LlmProvider, TranslationResult } from "../src/llm/provider.js";
 import type { CatalogGame } from "../src/game/catalog.js";
+import type { EffectiveSettings } from "../src/settings/index.js";
 
 const SETUP_TIMEOUT_MS = 180_000;
 const ORIGIN = "http://localhost:3000";
 const here = dirname(fileURLToPath(import.meta.url));
 const ADVENT = join(here, "..", "..", "fixtures", "stories", "Advent.z5");
+
+/** Configuración efectiva por defecto de estos tests (sin LLM ni overrides). */
+const SETTINGS: EffectiveSettings = {
+  llm: null,
+  thresholds: {
+    gameLangMinTextChars: 400,
+    gameLangConfidence: 0.8,
+    inputTranslationConfidence: 0.7,
+  },
+  quotas: { requestsPerMinute: 60, dailyTokenBudget: 1000 },
+};
 
 function memoryUsage(): UsageStore {
   return {
@@ -108,11 +120,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   function buildApp(opts: { withStyling?: boolean } = {}): FastifyInstance {
     const app = Fastify({ logger: false });
-    const quota = new LlmQuota({
-      requestsPerMinute: 60,
-      dailyTokenBudget: 1000,
-      usage: memoryUsage(),
-    });
+    const quota = new LlmQuota({ usage: memoryUsage() });
     const authDeps = {
       repos,
       providers: {} as never,
@@ -129,12 +137,13 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       saveTmpDir: join(here, "..", ".tmp-routes"),
       limits: { turnTimeoutMs: 2000, turnQuiescenceMs: 300, maxOutputChars: 20_000 },
       maxInputChars: 300,
-      confidenceThreshold: 0.7,
+      settingsFor: async () => SETTINGS,
       translatorFor: (userId) =>
-        quota.guard(userId, { translate: (input) => translate(input) } as Pick<
-          LlmProvider,
-          "translate"
-        >),
+        quota.guard(
+          userId,
+          { translate: (input) => translate(input) } as Pick<LlmProvider, "translate">,
+          SETTINGS.quotas,
+        ),
       ...(opts.withStyling
         ? {
             stylingFor: () => ({
@@ -420,14 +429,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
   });
 
   it("entrada con cupo LLM agotado responde 429 y no crea turno", async () => {
-    const quota = new LlmQuota({
-      requestsPerMinute: 60,
-      dailyTokenBudget: 0,
-      usage: memoryUsage(),
-    });
     const app = buildApp();
-    // Sustituye el cupo por uno con presupuesto 0 para forzar el límite diario.
-    void quota;
+    // El traductor agotado simula el límite diario efectivo del usuario (llmUsage).
     translate = async () => {
       throw new LlmLimitError("budget_exhausted");
     };
@@ -670,7 +673,7 @@ describe("partidas sin guardado (4b)", () => {
       saveTmpDir: join(here, "..", ".tmp-nosave"),
       limits: { turnTimeoutMs: 2000, turnQuiescenceMs: 300, maxOutputChars: 20_000 },
       maxInputChars: 300,
-      confidenceThreshold: 0.7,
+      settingsFor: async () => SETTINGS,
       translatorFor: () => ({ translate: async () => ({ command: "x" }) }) as never,
       auth: {
         repos,

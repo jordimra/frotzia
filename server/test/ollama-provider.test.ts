@@ -257,6 +257,7 @@ describe("createOllamaProvider: errores", () => {
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ProviderError);
     expect((err as ProviderError).code).toBe("http_error");
+    expect((err as ProviderError).status).toBe(404);
     expect((err as ProviderError).message).toContain("404");
   });
 });

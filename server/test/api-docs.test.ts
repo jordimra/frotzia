@@ -5,6 +5,7 @@ import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
 import { registerAuthRoutes } from "../src/web/auth-routes.js";
 import { registerGameRoutes } from "../src/web/game-routes.js";
+import { registerSettingsRoutes } from "../src/web/settings-routes.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DOC = join(here, "..", "..", "docs", "api.md");
@@ -41,7 +42,7 @@ describe("docs/api.md (10.3)", () => {
     saveTmpDir: "/x",
     limits: { turnTimeoutMs: 1, turnQuiescenceMs: 1, maxOutputChars: 1 },
     maxInputChars: 300,
-    confidenceThreshold: 0.7,
+    settingsFor: async () => stub,
     translatorFor: () => stub,
     auth: {
       repos: stub,
@@ -50,6 +51,25 @@ describe("docs/api.md (10.3)", () => {
       ttlDays: 30,
       publicOrigin: "http://localhost:3000",
     },
+  });
+  registerSettingsRoutes(app, {
+    auth: {
+      repos: stub,
+      providers: stub,
+      admins: [],
+      ttlDays: 30,
+      publicOrigin: "http://localhost:3000",
+    },
+    defaults: {
+      llm: null,
+      thresholds: {
+        gameLangMinTextChars: 400,
+        gameLangConfidence: 0.8,
+        inputTranslationConfidence: 0.7,
+      },
+      quotas: { requestsPerMinute: 20, dailyTokenBudget: 1_000_000 },
+    },
+    quota: stub,
   });
 
   it("documenta al menos las rutas de auth, usuario, partidas y turnos", () => {

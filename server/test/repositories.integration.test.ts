@@ -25,7 +25,15 @@ describe("repositorios y transacciones (integración)", () => {
   }, SETUP_TIMEOUT_MS);
 
   beforeEach(async () => {
-    for (const name of ["users", "playSessions", "turns", "saves", "oauthStates", "llmUsage"]) {
+    for (const name of [
+      "users",
+      "playSessions",
+      "turns",
+      "saves",
+      "oauthStates",
+      "llmUsage",
+      "userSettings",
+    ]) {
       await conn.db.collection(name).deleteMany({});
     }
   });
@@ -206,6 +214,55 @@ describe("repositorios y transacciones (integración)", () => {
       expect(stuck?.statusError).toBe("creation_lost");
       expect(sessionStatus(await repos.playSessions.findById("ps-st-5"))).toBe("ready");
       expect(sessionStatus(await repos.playSessions.findById("ps-st-6"))).toBe("ready");
+    });
+  });
+
+  describe("userSettings (add-runtime-settings-dialog)", () => {
+    it("sin documento guardado, get devuelve null", async () => {
+      expect(await repos.userSettings.get("u-nadie")).toBeNull();
+    });
+
+    it("guarda y lee los tres grupos de overrides con updatedAt", async () => {
+      await repos.userSettings.set("u1", {
+        llm: { provider: "ollama", baseUrl: "http://127.0.0.1:11434", model: "gemma4:e2b" },
+        thresholds: { inputTranslationConfidence: 0.9 },
+        quotas: { requestsPerMinute: 30 },
+      });
+      const doc = await repos.userSettings.get("u1");
+      expect(doc).not.toBeNull();
+      expect(doc?._id).toBe("u1");
+      expect(doc?.llm).toMatchObject({ provider: "ollama", model: "gemma4:e2b" });
+      expect(doc?.thresholds).toEqual({ inputTranslationConfidence: 0.9 });
+      expect(doc?.quotas).toEqual({ requestsPerMinute: 30 });
+      expect(doc?.updatedAt).toBeInstanceOf(Date);
+    });
+
+    it("set reemplaza el documento: un campo ausente deja de ser override", async () => {
+      await repos.userSettings.set("u1", { llm: { model: "a" }, quotas: { requestsPerMinute: 5 } });
+      // El patch que elimina todos los campos de un grupo lo deja fuera del nuevo documento.
+      await repos.userSettings.set("u1", { llm: { model: "b" } });
+      const doc = await repos.userSettings.get("u1");
+      expect(doc?.llm).toEqual({ model: "b" });
+      expect(doc?.quotas).toBeUndefined();
+      expect(await conn.db.collection("userSettings").countDocuments({ _id: "u1" })).toBe(1);
+    });
+
+    it("delete elimina el documento del usuario", async () => {
+      await repos.userSettings.set("u1", { llm: { model: "a" } });
+      await repos.userSettings.delete("u1");
+      expect(await repos.userSettings.get("u1")).toBeNull();
+      expect(await conn.db.collection("userSettings").countDocuments({})).toBe(0);
+    });
+
+    it("el aislamiento por usuario: cada _id ve solo sus propios overrides", async () => {
+      await repos.userSettings.set("u1", { llm: { model: "modelo-de-u1" } });
+      await repos.userSettings.set("u2", { thresholds: { gameLangConfidence: 0.5 } });
+      const d1 = await repos.userSettings.get("u1");
+      const d2 = await repos.userSettings.get("u2");
+      expect(d1?.llm).toEqual({ model: "modelo-de-u1" });
+      expect(d1?.thresholds).toBeUndefined();
+      expect(d2?.llm).toBeUndefined();
+      expect(d2?.thresholds).toEqual({ gameLangConfidence: 0.5 });
     });
   });
 });

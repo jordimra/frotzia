@@ -63,6 +63,50 @@ Invalida la sesión y limpia la cookie. 204.
 Cuerpo `{ "uiLanguage": "de" }`. 200 con el idioma guardado; 400 `invalid_language` si no es un
 código soportado (el valor anterior se conserva).
 
+### GET /me/settings · sesión
+
+Ajustes efectivos del usuario (defaults del despliegue + sus overrides):
+
+```json
+{
+  "uiLanguage": "es",
+  "llm": {
+    "provider": "openai",
+    "baseUrl": "https://api.example/v1",
+    "model": "model-x",
+    "timeoutMs": 15000,
+    "hasApiKey": true
+  },
+  "thresholds": {
+    "gameLangMinTextChars": 400,
+    "gameLangConfidence": 0.8,
+    "inputTranslationConfidence": 0.7
+  },
+  "quotas": { "requestsPerMinute": 20, "dailyTokenBudget": 1000000 }
+}
+```
+
+El valor de la clave de API nunca se expone: `hasApiKey` indica si hay clave disponible (del usuario
+o del despliegue). Los campos que no resuelven son `null` (`baseUrl`, `model`).
+
+### PATCH /me/settings · sesión
+
+Cuerpo parcial `{ "uiLanguage"?, "llm"?, "thresholds"?, "quotas"? }`. Por campo: valor = guardar
+override, `null` = eliminar el override (vuelve al valor del despliegue), ausente = sin cambios.
+`llm` admite `provider` (`openai` | `ollama`), `baseUrl`, `model`, `apiKey` y `timeoutMs`. Valores
+no válidos, o una configuración LLM efectiva que tras el patch queda incompleta (p. ej. `openai`
+sin clave): 400 `invalid_settings` sin guardado parcial. 200 con la nueva vista efectiva (la misma
+de `GET /me/settings`).
+
+### POST /me/settings/llm/test · sesión
+
+Prueba de conexión con candidatos fusionados sobre la configuración guardada (todos opcionales):
+`{ "llm"?: { "provider"?, "baseUrl"?, "model"?, "apiKey"?, "timeoutMs"? } }`. Ollama se sondea vía
+`/api/tags` (no consume cuota); openai-compatible realiza una llamada mínima real (entrada fija
+corta, `max_tokens` pequeño, timeout efectivo, consume cuota). Respuesta:
+`{ "ok": true }` o `{ "ok": false, "reason": "unreachable" | "timeout" | "invalid_response" }`.
+Cupo agotado: 429 `llm_limited`. La respuesta no contiene secretos.
+
 ### GET /admin/status · sesión de administrador
 
 403 para usuarios que no son administradores. 200 con `{ "users": n }`.

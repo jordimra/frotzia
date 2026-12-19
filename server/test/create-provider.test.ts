@@ -8,8 +8,6 @@ const base: LlmConfig = {
   model: "model-x",
   apiKey: "k",
   timeoutMs: 2000,
-  requestsPerMinute: 20,
-  dailyTokenBudget: 1000,
 };
 
 interface Seen {

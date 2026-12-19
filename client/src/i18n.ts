@@ -61,6 +61,31 @@ export interface Dict {
   readonly noSaveConfirm: string;
   readonly noSaveNotice: string;
   readonly lockedGame: string;
+  readonly settingsSectionInterface: string;
+  readonly settingsSectionLlm: string;
+  readonly settingsSectionAdvanced: string;
+  readonly settingsLlmProvider: string;
+  readonly settingsLlmBaseUrl: string;
+  readonly settingsLlmModel: string;
+  readonly settingsLlmApiKey: string;
+  readonly settingsLlmApiKeyStored: string;
+  readonly settingsLlmApiKeyEmpty: string;
+  readonly settingsLlmTimeout: string;
+  readonly settingsTestConnection: string;
+  readonly settingsTestTesting: string;
+  readonly settingsTestOk: string;
+  readonly settingsTestUnreachable: string;
+  readonly settingsTestTimeout: string;
+  readonly settingsTestNotConfigured: string;
+  readonly settingsTestHttpError: string;
+  readonly settingsTestInvalidResponse: string;
+  readonly settingsGameLangMinText: string;
+  readonly settingsGameLangConfidence: string;
+  readonly settingsInputConfidence: string;
+  readonly settingsRequestsPerMinute: string;
+  readonly settingsDailyTokenBudget: string;
+  readonly settingsSave: string;
+  readonly errorInvalidSettings: string;
 }
 
 const EN: Dict = {
@@ -118,6 +143,31 @@ const EN: Dict = {
     "This game cannot be saved: the game will not be stored, and if you leave it you will not be able to continue it. Do you want to start it anyway?",
   noSaveNotice: "This game is not saved. If you leave it, you will not be able to continue it.",
   lockedGame: "Finished game",
+  settingsSectionInterface: "Interface",
+  settingsSectionLlm: "Language model (LLM)",
+  settingsSectionAdvanced: "Advanced",
+  settingsLlmProvider: "Provider",
+  settingsLlmBaseUrl: "Base URL",
+  settingsLlmModel: "Model",
+  settingsLlmApiKey: "API key",
+  settingsLlmApiKeyStored: "Stored — leave empty to keep it",
+  settingsLlmApiKeyEmpty: "No key stored",
+  settingsLlmTimeout: "Timeout (ms)",
+  settingsTestConnection: "Test connection",
+  settingsTestTesting: "Testing…",
+  settingsTestOk: "Connection OK",
+  settingsTestUnreachable: "The server cannot be reached",
+  settingsTestTimeout: "The server did not answer in time",
+  settingsTestNotConfigured: "Incomplete configuration; the connection was not attempted",
+  settingsTestHttpError: "The provider responded with an HTTP error {status}",
+  settingsTestInvalidResponse: "Invalid response from the model",
+  settingsGameLangMinText: "Minimum characters for language detection",
+  settingsGameLangConfidence: "Language detection confidence",
+  settingsInputConfidence: "Input translation confidence",
+  settingsRequestsPerMinute: "Requests per minute",
+  settingsDailyTokenBudget: "Daily token budget",
+  settingsSave: "Save",
+  errorInvalidSettings: "The settings are not valid.",
 };
 
 const DICTS: Record<UiLanguage, Dict> = {
@@ -177,6 +227,31 @@ const DICTS: Record<UiLanguage, Dict> = {
       "Este juego no se puede guardar: la partida no se almacenará y, si la abandonas, no podrás continuarla. ¿Quieres empezarla de todos modos?",
     noSaveNotice: "Esta partida no se guarda. Si la abandonas, no podrás continuarla.",
     lockedGame: "Partida finalizada",
+    settingsSectionInterface: "Interfaz",
+    settingsSectionLlm: "Modelo de lenguaje (LLM)",
+    settingsSectionAdvanced: "Avanzado",
+    settingsLlmProvider: "Proveedor",
+    settingsLlmBaseUrl: "URL base",
+    settingsLlmModel: "Modelo",
+    settingsLlmApiKey: "Clave de API",
+    settingsLlmApiKeyStored: "Guardada: déjala vacía para conservarla",
+    settingsLlmApiKeyEmpty: "Sin clave guardada",
+    settingsLlmTimeout: "Espera (ms)",
+    settingsTestConnection: "Probar conexión",
+    settingsTestTesting: "Probando…",
+    settingsTestOk: "Conexión correcta",
+    settingsTestUnreachable: "No se puede contactar con el servidor",
+    settingsTestTimeout: "El servidor no respondió a tiempo",
+    settingsTestNotConfigured: "Configuración incompleta; no se intentó la conexión",
+    settingsTestHttpError: "El proveedor respondió con un error HTTP {status}",
+    settingsTestInvalidResponse: "Respuesta no válida del modelo",
+    settingsGameLangMinText: "Mínimo de caracteres para detectar el idioma",
+    settingsGameLangConfidence: "Confianza de detección de idioma",
+    settingsInputConfidence: "Confianza de traducción de la entrada",
+    settingsRequestsPerMinute: "Peticiones por minuto",
+    settingsDailyTokenBudget: "Presupuesto diario de tokens",
+    settingsSave: "Guardar",
+    errorInvalidSettings: "Los ajustes no son válidos.",
   },
   de: {
     login: "Anmelden",
@@ -237,6 +312,31 @@ const DICTS: Record<UiLanguage, Dict> = {
     noSaveNotice:
       "Diese Partie wird nicht gespeichert. Wenn du sie verlässt, kannst du sie nicht fortsetzen.",
     lockedGame: "Beendete Partie",
+    settingsSectionInterface: "Oberfläche",
+    settingsSectionLlm: "Sprachmodell (LLM)",
+    settingsSectionAdvanced: "Erweitert",
+    settingsLlmProvider: "Anbieter",
+    settingsLlmBaseUrl: "Basis-URL",
+    settingsLlmModel: "Modell",
+    settingsLlmApiKey: "API-Schlüssel",
+    settingsLlmApiKeyStored: "Gespeichert — leer lassen zum Behalten",
+    settingsLlmApiKeyEmpty: "Kein Schlüssel gespeichert",
+    settingsLlmTimeout: "Zeitlimit (ms)",
+    settingsTestConnection: "Verbindung testen",
+    settingsTestTesting: "Wird getestet…",
+    settingsTestOk: "Verbindung in Ordnung",
+    settingsTestUnreachable: "Der Server ist nicht erreichbar",
+    settingsTestTimeout: "Der Server hat nicht rechtzeitig geantwortet",
+    settingsTestNotConfigured: "Unvollständige Konfiguration; die Verbindung wurde nicht versucht",
+    settingsTestHttpError: "Der Provider antwortete mit einem HTTP-Fehler {status}",
+    settingsTestInvalidResponse: "Ungültige Antwort des Modells",
+    settingsGameLangMinText: "Mindestzeichen für die Spracherkennung",
+    settingsGameLangConfidence: "Vertrauen der Spracherkennung",
+    settingsInputConfidence: "Vertrauen der Eingabeübersetzung",
+    settingsRequestsPerMinute: "Anfragen pro Minute",
+    settingsDailyTokenBudget: "Tägliches Token-Budget",
+    settingsSave: "Speichern",
+    errorInvalidSettings: "Die Einstellungen sind nicht gültig.",
   },
   fr: {
     login: "Se connecter",
@@ -295,6 +395,31 @@ const DICTS: Record<UiLanguage, Dict> = {
     noSaveNotice:
       "Cette partie n’est pas sauvegardée. Si tu la quittes, tu ne pourras pas la reprendre.",
     lockedGame: "Partie terminée",
+    settingsSectionInterface: "Interface",
+    settingsSectionLlm: "Modèle de langage (LLM)",
+    settingsSectionAdvanced: "Avancé",
+    settingsLlmProvider: "Fournisseur",
+    settingsLlmBaseUrl: "URL de base",
+    settingsLlmModel: "Modèle",
+    settingsLlmApiKey: "Clé API",
+    settingsLlmApiKeyStored: "Enregistrée — laisse vide pour la conserver",
+    settingsLlmApiKeyEmpty: "Aucune clé enregistrée",
+    settingsLlmTimeout: "Délai d'attente (ms)",
+    settingsTestConnection: "Tester la connexion",
+    settingsTestTesting: "Test en cours…",
+    settingsTestOk: "Connexion réussie",
+    settingsTestUnreachable: "Le serveur est injoignable",
+    settingsTestTimeout: "Le serveur n'a pas répondu à temps",
+    settingsTestNotConfigured: "Configuration incomplète ; la connexion n'a pas été tentée",
+    settingsTestHttpError: "Le fournisseur a répondu avec une erreur HTTP {status}",
+    settingsTestInvalidResponse: "Réponse non valide du modèle",
+    settingsGameLangMinText: "Caractères minimum pour détecter la langue",
+    settingsGameLangConfidence: "Confiance de détection de langue",
+    settingsInputConfidence: "Confiance de traduction de la saisie",
+    settingsRequestsPerMinute: "Requêtes par minute",
+    settingsDailyTokenBudget: "Budget quotidien de tokens",
+    settingsSave: "Enregistrer",
+    errorInvalidSettings: "Les réglages ne sont pas valides.",
   },
   it: {
     login: "Accedi",
@@ -354,6 +479,31 @@ const DICTS: Record<UiLanguage, Dict> = {
       "Questo gioco non può essere salvato: la partita non verrà conservata e, se la abbandoni, non potrai continuarla. Vuoi iniziare comunque?",
     noSaveNotice: "Questa partita non viene salvata. Se la abbandoni, non potrai continuarla.",
     lockedGame: "Partita terminata",
+    settingsSectionInterface: "Interfaccia",
+    settingsSectionLlm: "Modello di linguaggio (LLM)",
+    settingsSectionAdvanced: "Avanzate",
+    settingsLlmProvider: "Fornitore",
+    settingsLlmBaseUrl: "URL base",
+    settingsLlmModel: "Modello",
+    settingsLlmApiKey: "Chiave API",
+    settingsLlmApiKeyStored: "Salvata — lasciala vuota per conservarla",
+    settingsLlmApiKeyEmpty: "Nessuna chiave salvata",
+    settingsLlmTimeout: "Attesa (ms)",
+    settingsTestConnection: "Prova connessione",
+    settingsTestTesting: "Test in corso…",
+    settingsTestOk: "Connessione riuscita",
+    settingsTestUnreachable: "Impossibile contattare il server",
+    settingsTestTimeout: "Il server non ha risposto in tempo",
+    settingsTestNotConfigured: "Configurazione incompleta; la connessione non è stata tentata",
+    settingsTestHttpError: "Il provider ha risposto con un errore HTTP {status}",
+    settingsTestInvalidResponse: "Risposta non valida del modello",
+    settingsGameLangMinText: "Caratteri minimi per rilevare la lingua",
+    settingsGameLangConfidence: "Affidabilità del rilevamento della lingua",
+    settingsInputConfidence: "Affidabilità della traduzione dell'input",
+    settingsRequestsPerMinute: "Richieste al minuto",
+    settingsDailyTokenBudget: "Budget giornaliero di token",
+    settingsSave: "Salva",
+    errorInvalidSettings: "Le impostazioni non sono valide.",
   },
   pt: {
     login: "Entrar",
@@ -412,6 +562,31 @@ const DICTS: Record<UiLanguage, Dict> = {
       "Este jogo não pode ser guardado: a partida não será guardada e, se a abandonares, não poderás continuá-la. Queres começar na mesma?",
     noSaveNotice: "Esta partida não é guardada. Se a abandonares, não poderás continuá-la.",
     lockedGame: "Partida terminada",
+    settingsSectionInterface: "Interface",
+    settingsSectionLlm: "Modelo de linguagem (LLM)",
+    settingsSectionAdvanced: "Avançado",
+    settingsLlmProvider: "Fornecedor",
+    settingsLlmBaseUrl: "URL base",
+    settingsLlmModel: "Modelo",
+    settingsLlmApiKey: "Chave de API",
+    settingsLlmApiKeyStored: "Guardada — deixa vazia para a manter",
+    settingsLlmApiKeyEmpty: "Sem chave guardada",
+    settingsLlmTimeout: "Espera (ms)",
+    settingsTestConnection: "Testar ligação",
+    settingsTestTesting: "A testar…",
+    settingsTestOk: "Ligação correta",
+    settingsTestUnreachable: "Não é possível contactar o servidor",
+    settingsTestTimeout: "O servidor não respondeu a tempo",
+    settingsTestNotConfigured: "Configuração incompleta; a ligação não foi tentada",
+    settingsTestHttpError: "O fornecedor respondeu com um erro HTTP {status}",
+    settingsTestInvalidResponse: "Resposta não válida do modelo",
+    settingsGameLangMinText: "Mínimo de caracteres para detetar o idioma",
+    settingsGameLangConfidence: "Confiança da deteção de idioma",
+    settingsInputConfidence: "Confiança da tradução da entrada",
+    settingsRequestsPerMinute: "Pedidos por minuto",
+    settingsDailyTokenBudget: "Orçamento diário de tokens",
+    settingsSave: "Guardar",
+    errorInvalidSettings: "As definições não são válidas.",
   },
 };
 

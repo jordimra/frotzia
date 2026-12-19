@@ -113,6 +113,7 @@ describe("createOpenAiCompatibleProvider", () => {
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ProviderError);
     expect((err as ProviderError).code).toBe("http_error");
+    expect((err as ProviderError).status).toBe(500);
   });
 
   it("aplica el timeout y devuelve ProviderError timeout", async () => {

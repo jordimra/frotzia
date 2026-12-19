@@ -59,7 +59,7 @@ El sistema SHALL almacenar por juego un `gameLanguage` con `code` (ISO 639-1), `
 
 ### Requirement: Detección automática de gameLanguage
 
-El sistema SHALL detectar `gameLanguage` a partir de la salida cruda del juego (introducción y primeros turnos) cuando acumule texto suficiente según un umbral configurable. MUST guardar el resultado con `source: auto` y marcarlo `confirmed` solo si la confianza alcanza el umbral configurado (0,8 por defecto).
+El sistema SHALL detectar `gameLanguage` a partir de la salida cruda del juego (introducción y primeros turnos) cuando acumule texto suficiente según un umbral configurable. MUST guardar el resultado con `source: auto` y marcarlo `confirmed` solo si la confianza alcanza el umbral configurado (0,8 por defecto). Los umbrales efectivos son los del usuario cuyo turno produce la salida: valores por defecto del despliegue, sobrescritos en sus ajustes runtime.
 
 #### Scenario: Detección con confianza alta
 
@@ -75,6 +75,11 @@ El sistema SHALL detectar `gameLanguage` a partir de la salida cruda del juego (
 
 - **WHEN** la salida acumulada no alcanza el umbral de texto
 - **THEN** el sistema no modifica `gameLanguage` y sigue acumulando salida en turnos posteriores
+
+#### Scenario: Texto mínimo elevado por el usuario
+
+- **WHEN** un usuario sube el texto mínimo de detección y su salida acumulada supera el umbral predeterminado pero no el suyo
+- **THEN** el sistema no evalúa la detección sobre esa salida y sigue acumulando texto
 
 ### Requirement: Reevaluación de juegos pendientes
 

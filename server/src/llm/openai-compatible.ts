@@ -11,10 +11,13 @@ export type ProviderErrorCode = "timeout" | "http_error" | "network" | "invalid_
 
 export class ProviderError extends Error {
   readonly code: ProviderErrorCode;
-  constructor(code: ProviderErrorCode, message: string) {
+  /** Status HTTP cuando `code` es `"http_error"` (diagnóstico en la prueba de conexión). */
+  readonly status?: number;
+  constructor(code: ProviderErrorCode, message: string, status?: number) {
     super(message);
     this.name = "ProviderError";
     this.code = code;
+    if (status !== undefined) this.status = status;
   }
 }
 
@@ -26,6 +29,8 @@ export interface OpenAiCompatibleOptions {
   /** Recibe los tokens consumidos por cada llamada correcta (para llmUsage). */
   readonly onUsage?: (totalTokens: number) => void;
   readonly fetchImpl?: typeof fetch;
+  /** Tope de tokens de la respuesta (llamada mínima de prueba de conexión). */
+  readonly maxTokens?: number;
 }
 
 const TRANSLATION_SCHEMA = {
@@ -97,6 +102,7 @@ export function createOpenAiCompatibleProvider(opts: OpenAiCompatibleOptions): L
           ],
           response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
           temperature: 0,
+          ...(opts.maxTokens !== undefined ? { max_tokens: opts.maxTokens } : {}),
           ...(streaming ? { stream: true, stream_options: { include_usage: true } } : {}),
         }),
         signal: AbortSignal.timeout(opts.timeoutMs),
@@ -108,7 +114,11 @@ export function createOpenAiCompatibleProvider(opts: OpenAiCompatibleOptions): L
       throw new ProviderError("network", "fallo de red al contactar con el proveedor");
     }
     if (!res.ok) {
-      throw new ProviderError("http_error", `el proveedor respondió HTTP ${res.status}`);
+      throw new ProviderError(
+        "http_error",
+        `el proveedor respondió HTTP ${res.status}`,
+        res.status,
+      );
     }
     if (streaming) {
       const streamed = await readDeltas(res, onDelta).catch(() => {

@@ -19,9 +19,16 @@ export interface UsageStore {
   add(userId: string, day: string, requests: number, tokens: number): Promise<void>;
 }
 
-export interface LlmQuotaOptions {
+/**
+ * Límites de uso del LLM (add-runtime-settings-dialog): los fija la configuración efectiva de
+ * cada petición (override del usuario o defaults del despliegue), no el constructor del cupo.
+ */
+export interface LlmLimits {
   readonly requestsPerMinute: number;
   readonly dailyTokenBudget: number;
+}
+
+export interface LlmQuotaOptions {
   readonly usage: UsageStore;
   readonly now?: () => Date;
 }
@@ -31,7 +38,7 @@ const MINUTE_MS = 60_000;
 /**
  * Límites de uso del LLM (8.5): token bucket por usuario en memoria (capacidad = peticiones por
  * minuto) y presupuesto diario de tokens en `llmUsage`. El bucket es por proceso; el presupuesto
- * diario es persistente.
+ * diario es persistente. Los límites se pasan en cada llamada porque pueden variar por usuario.
  */
 export class LlmQuota {
   private readonly buckets = new Map<string, { tokens: number; updatedAt: number }>();
@@ -39,12 +46,13 @@ export class LlmQuota {
   constructor(private readonly opts: LlmQuotaOptions) {}
 
   /** Comprueba ambos límites y devuelve el día contable; lanza LlmLimitError si alguno se excede. */
-  async acquire(userId: string): Promise<{ day: string }> {
+  async acquire(userId: string, limits: LlmLimits): Promise<{ day: string }> {
     const now = this.opts.now?.() ?? new Date();
-    if (!this.takeToken(userId, now.getTime())) throw new LlmLimitError("rate_limited");
+    if (!this.takeToken(userId, now.getTime(), limits.requestsPerMinute))
+      throw new LlmLimitError("rate_limited");
     const day = now.toISOString().slice(0, 10);
     const used = await this.opts.usage.get(userId, day);
-    if ((used?.tokens ?? 0) >= this.opts.dailyTokenBudget) {
+    if ((used?.tokens ?? 0) >= limits.dailyTokenBudget) {
       throw new LlmLimitError("budget_exhausted");
     }
     return { day };
@@ -71,10 +79,11 @@ export class LlmQuota {
   guard(
     userId: string,
     translator: Pick<LlmProvider, "translate">,
+    limits: LlmLimits,
   ): Pick<LlmProvider, "translate"> {
     return {
       translate: async (input: string, ctx: TranslateContext): Promise<TranslationResult> => {
-        const { day } = await this.acquire(userId);
+        const { day } = await this.acquire(userId, limits);
         try {
           return await translator.translate(input, ctx);
         } finally {
@@ -88,10 +97,11 @@ export class LlmQuota {
   guardStyle(
     userId: string,
     styler: Pick<LlmProvider, "styleTurn">,
+    limits: LlmLimits,
   ): Pick<LlmProvider, "styleTurn"> {
     return {
       styleTurn: async (raw, ctx) => {
-        const { day } = await this.acquire(userId);
+        const { day } = await this.acquire(userId, limits);
         try {
           return await styler.styleTurn(raw, ctx);
         } finally {
@@ -101,8 +111,7 @@ export class LlmQuota {
     };
   }
 
-  private takeToken(userId: string, nowMs: number): boolean {
-    const capacity = this.opts.requestsPerMinute;
+  private takeToken(userId: string, nowMs: number, capacity: number): boolean {
     const refillPerMs = capacity / MINUTE_MS;
     const bucket = this.buckets.get(userId) ?? { tokens: capacity, updatedAt: nowMs };
     const refilled = Math.min(capacity, bucket.tokens + (nowMs - bucket.updatedAt) * refillPerMs);

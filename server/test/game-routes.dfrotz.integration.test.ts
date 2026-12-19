@@ -22,12 +22,24 @@ import { removeDirRetry } from "../src/game/lifecycle.js";
 import type { CatalogGame } from "../src/game/catalog.js";
 import { LruCache } from "../src/style/lru.js";
 import type { StyleResult } from "../src/llm/provider.js";
+import type { EffectiveSettings } from "../src/settings/index.js";
 
 const SETUP_TIMEOUT_MS = 180_000;
 const ORIGIN = "http://localhost:3000";
 const dfrotz = process.env.DFROTZ_PATH;
 const here = dirname(fileURLToPath(import.meta.url));
 const ADVENT = join(here, "..", "..", "fixtures", "stories", "Advent.z5");
+
+/** Configuración efectiva por defecto de estos tests (sin LLM ni overrides). */
+const SETTINGS: EffectiveSettings = {
+  llm: null,
+  thresholds: {
+    gameLangMinTextChars: 400,
+    gameLangConfidence: 0.8,
+    inputTranslationConfidence: 0.7,
+  },
+  quotas: { requestsPerMinute: 60, dailyTokenBudget: 1000 },
+};
 
 describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
   "partidas por HTTP con dfrotz (integración)",
@@ -94,7 +106,7 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
         saveTmpDir,
         limits: { turnTimeoutMs: 8000, turnQuiescenceMs: 500, maxOutputChars: 20_000 },
         maxInputChars: 300,
-        confidenceThreshold: 0.7,
+        settingsFor: async () => SETTINGS,
         translatorFor: () => ({
           translate: async () => {
             throw new Error("no usado");

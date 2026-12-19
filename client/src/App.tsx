@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, setCsrfToken, type GameItem, type Me, type SessionSummary } from "./api.js";
+import {
+  api,
+  ApiError,
+  setCsrfToken,
+  type GameItem,
+  type Me,
+  type MySettings,
+  type SessionSummary,
+} from "./api.js";
 import { Conversation, messageFor } from "./components/Conversation.js";
 import { GameList } from "./components/GameList.js";
 import { Login } from "./components/Login.js";
 import type { NewGameOptions } from "./components/NewGameDialog.js";
+import { SettingsDialog } from "./components/SettingsDialog.js";
 import {
   removeSessionStreaming,
   setLastNewGameOptions,
   setSessionStreaming,
 } from "./session-prefs.js";
-import { dictFor, UI_LANGUAGES, type Dict, type UiLanguage } from "./i18n.js";
+import { dictFor, type Dict } from "./i18n.js";
 
 type View = { readonly kind: "list" } | { readonly kind: "conversation"; readonly id: string };
 
@@ -76,6 +85,8 @@ export function App() {
    * en estrechas empieza cerrado y se muestra como superposición.
    */
   const [navOpen, setNavOpen] = useState(() => window.innerWidth >= 768);
+  /** Diálogo de ajustes abierto (add-runtime-settings-dialog, D8). */
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const dict = dictFor(me?.uiLanguage ?? "en");
 
@@ -193,9 +204,10 @@ export function App() {
     }
   }
 
-  async function changeUiLanguage(lang: UiLanguage): Promise<void> {
-    await api.setUiLanguage(lang);
-    setMe((m) => (m ? { ...m, uiLanguage: lang } : m));
+  /** Guardado correcto del diálogo: refresca el idioma de la interfaz y cierra (D8). */
+  function onSettingsSaved(settings: MySettings): void {
+    setMe((m) => (m ? { ...m, uiLanguage: settings.uiLanguage } : m));
+    setSettingsOpen(false);
   }
 
   async function logout(): Promise<void> {
@@ -212,7 +224,7 @@ export function App() {
           navOpen ? "translate-x-0 md:w-72" : "-translate-x-full md:w-0 md:border-r-0"
         }`}
       >
-        <div className="flex h-full w-72 flex-col gap-4 overflow-y-auto p-3">
+        <div className="flex h-full w-72 flex-col gap-4 p-3">
           <div className="flex items-center justify-between gap-2">
             <h1 className="text-base font-semibold tracking-tight">frotzia</h1>
             <button
@@ -226,20 +238,39 @@ export function App() {
               <PanelIcon />
             </button>
           </div>
-          <GameList
-            dict={dict}
-            sessions={sessions}
-            games={games}
-            activeId={view.kind === "conversation" ? view.id : null}
-            onOpen={(id) => {
-              setView({ kind: "conversation", id });
-              setActiveTitle(sessions.find((s) => s.id === id)?.title ?? null);
-              // En pantallas estrechas la superposición se cierra al elegir partida.
-              if (window.innerWidth < 768) setNavOpen(false);
-            }}
-            onCreate={createGame}
-            onDelete={(id) => void deleteGame(id)}
-          />
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <GameList
+              dict={dict}
+              sessions={sessions}
+              games={games}
+              activeId={view.kind === "conversation" ? view.id : null}
+              onOpen={(id) => {
+                setView({ kind: "conversation", id });
+                setActiveTitle(sessions.find((s) => s.id === id)?.title ?? null);
+                // En pantallas estrechas la superposición se cierra al elegir partida.
+                if (window.innerWidth < 768) setNavOpen(false);
+              }}
+              onCreate={createGame}
+              onDelete={(id) => void deleteGame(id)}
+            />
+          </div>
+          {/* Pie fijo del panel: Ajustes encima de Cerrar sesión (add-runtime-settings-dialog, D8). */}
+          <div className="flex shrink-0 flex-col gap-2 border-t border-zinc-200 pt-3">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="w-full rounded-md border border-zinc-300 px-2 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
+            >
+              {dict.settings}
+            </button>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="w-full rounded-md border border-zinc-300 px-2 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
+            >
+              {dict.logout}
+            </button>
+          </div>
         </div>
       </nav>
       <div
@@ -269,29 +300,6 @@ export function App() {
               {activeTitle}
             </span>
           )}
-          <div className="ml-auto flex items-center gap-3 text-sm text-zinc-700">
-            <label className="flex items-center gap-2">
-              {dict.uiLanguage}
-              <select
-                className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
-                value={me.uiLanguage}
-                onChange={(e) => void changeUiLanguage(e.target.value as UiLanguage)}
-              >
-                {UI_LANGUAGES.map((l) => (
-                  <option key={l} value={l}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              onClick={() => void logout()}
-              className="rounded-md border border-zinc-300 px-2 py-1 hover:bg-zinc-100"
-            >
-              {dict.logout}
-            </button>
-          </div>
         </header>
         {error !== null && (
           <p role="alert" className="m-0 bg-red-50 px-4 py-2 text-sm text-red-700">
@@ -306,6 +314,13 @@ export function App() {
           )}
         </main>
       </div>
+      {settingsOpen && (
+        <SettingsDialog
+          dict={dict}
+          onSaved={onSettingsSaved}
+          onCancel={() => setSettingsOpen(false)}
+        />
+      )}
     </div>
   );
 }

@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { Binary, type ClientSession, type Db, type Filter } from "mongodb";
+import type {
+  LlmSettingsOverride,
+  QuotasOverride,
+  SettingsOverride,
+  ThresholdsOverride,
+} from "../settings/resolve.js";
 
 /** Repositorios sobre las colecciones de D4. Cada método acepta una sesión opcional para transacciones. */
 
@@ -119,6 +125,19 @@ export interface LlmUsageDoc {
   tokens: number;
 }
 
+/**
+ * Ajustes runtime de un usuario (add-runtime-settings-dialog): un documento por usuario
+ * (`_id` = userId) con grupos de overrides opcionales. La clave de API es un secreto: nunca se
+ * expone en respuestas ni se registra en logs.
+ */
+export interface UserSettingsDoc {
+  _id: string;
+  llm?: LlmSettingsOverride;
+  thresholds?: ThresholdsOverride;
+  quotas?: QuotasOverride;
+  updatedAt: Date;
+}
+
 /** Otra operación avanzó la partida antes: la versión esperada ya no coincide (guarda optimista, D5). */
 export class VersionConflictError extends Error {
   constructor(playSessionId: string, expectedVersion: number) {
@@ -152,6 +171,7 @@ export function createRepositories(db: Db) {
   const oauthStates = db.collection<OAuthStateDoc>("oauthStates");
   const llmUsage = db.collection<LlmUsageDoc>("llmUsage");
   const settings = db.collection<BootstrapDoc>("settings");
+  const userSettings = db.collection<UserSettingsDoc>("userSettings");
   const glossary = db.collection<GlossaryDoc>("glossary");
 
   return {
@@ -438,6 +458,40 @@ export function createRepositories(db: Db) {
           if (isDuplicateKey(err)) return false;
           throw err;
         }
+      },
+    },
+
+    userSettings: {
+      /** Overrides del usuario o null si no tiene ninguno guardado. */
+      async get(userId: string, session?: ClientSession): Promise<UserSettingsDoc | null> {
+        const doc = await userSettings.findOne({ _id: userId }, sess(session));
+        if (!doc) return null;
+        return {
+          _id: doc._id,
+          ...(doc.llm !== undefined ? { llm: doc.llm } : {}),
+          ...(doc.thresholds !== undefined ? { thresholds: doc.thresholds } : {}),
+          ...(doc.quotas !== undefined ? { quotas: doc.quotas } : {}),
+          updatedAt: doc.updatedAt,
+        };
+      },
+      /**
+       * Reemplaza el documento completo (upsert): los campos ausentes en `override` dejan de ser
+       * overrides. La ruta borra el documento cuando el patch deja el override vacío.
+       */
+      async set(
+        userId: string,
+        override: SettingsOverride,
+        session?: ClientSession,
+      ): Promise<void> {
+        // El _id lo aporta el filtro al hacer upsert: el reemplazo no lo incluye.
+        await userSettings.replaceOne(
+          { _id: userId },
+          { ...override, updatedAt: new Date() },
+          { upsert: true, ...sess(session) },
+        );
+      },
+      async delete(userId: string, session?: ClientSession): Promise<void> {
+        await userSettings.deleteOne({ _id: userId }, sess(session));
       },
     },
 

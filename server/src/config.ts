@@ -171,6 +171,10 @@ export interface LlmConfig {
   /** Obligatoria con provider "openai"; ausente con "ollama" si no se definió. */
   readonly apiKey?: string;
   readonly timeoutMs: number;
+}
+
+/** Límites de uso del LLM por usuario (8.5). Son del despliegue; el usuario puede sobrescribirlos. */
+export interface LlmQuotasConfig {
   readonly requestsPerMinute: number;
   readonly dailyTokenBudget: number;
 }
@@ -199,6 +203,8 @@ export interface AppConfig {
   readonly admins: readonly AdminIdentity[];
   /** null: sin LLM configurado. La traducción y la estilización quedan desactivadas. */
   readonly llm: LlmConfig | null;
+  /** Límites de uso del LLM por usuario (defaults; el usuario puede sobrescribirlos). */
+  readonly quotas: LlmQuotasConfig;
   readonly thresholds: {
     readonly gameLangMinTextChars: number;
     readonly gameLangConfidence: number;
@@ -370,8 +376,6 @@ export function loadConfig(
           model: e.LLM_MODEL,
           ...(e.LLM_API_KEY !== undefined ? { apiKey: e.LLM_API_KEY } : {}),
           timeoutMs: e.LLM_TIMEOUT_MS,
-          requestsPerMinute: e.LLM_REQUESTS_PER_MINUTE,
-          dailyTokenBudget: e.LLM_DAILY_TOKEN_BUDGET,
         }
       : null;
 
@@ -396,6 +400,10 @@ export function loadConfig(
       return { provider, externalId };
     }),
     llm,
+    quotas: {
+      requestsPerMinute: e.LLM_REQUESTS_PER_MINUTE,
+      dailyTokenBudget: e.LLM_DAILY_TOKEN_BUDGET,
+    },
     thresholds: {
       gameLangMinTextChars: e.GAME_LANG_MIN_TEXT_CHARS,
       gameLangConfidence: e.GAME_LANG_CONFIDENCE,

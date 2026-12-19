@@ -16,6 +16,9 @@ vi.mock("./api.js", async () => {
     api: {
       me: vi.fn(),
       setUiLanguage: vi.fn(),
+      getMySettings: vi.fn(),
+      updateMySettings: vi.fn(),
+      testLlmConnection: vi.fn(),
       logout: vi.fn(),
       listGames: vi.fn(),
       listSessions: vi.fn(),
@@ -45,6 +48,24 @@ const me = {
   csrfToken: "tok",
 };
 
+/** Vista de GET /me/settings para el diálogo de ajustes. */
+const settingsView = {
+  uiLanguage: "de",
+  llm: {
+    provider: "openai" as const,
+    baseUrl: "https://llm.example/v1",
+    model: "model-x",
+    timeoutMs: 15000,
+    hasApiKey: true,
+  },
+  thresholds: {
+    gameLangMinTextChars: 400,
+    gameLangConfidence: 0.8,
+    inputTranslationConfidence: 0.7,
+  },
+  quotas: { requestsPerMinute: 60, dailyTokenBudget: 1000000 },
+};
+
 describe("App: idioma de la interfaz (11.5)", () => {
   it("los textos de la interfaz se muestran en el uiLanguage del usuario", async () => {
     vi.mocked(api.me).mockResolvedValue(me);
@@ -57,16 +78,54 @@ describe("App: idioma de la interfaz (11.5)", () => {
     expect(setCsrfToken).toHaveBeenCalledWith("tok");
   });
 
-  it("cambiar el idioma llama a PATCH /me/language y actualiza la interfaz", async () => {
+  it("cambiar el idioma desde el diálogo de Ajustes actualiza la interfaz (add-runtime-settings-dialog)", async () => {
     vi.mocked(api.me).mockResolvedValue(me);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
     vi.mocked(api.listGames).mockResolvedValue({ games: [] });
-    vi.mocked(api.setUiLanguage).mockResolvedValue({ uiLanguage: "fr" });
+    vi.mocked(api.getMySettings).mockResolvedValue(settingsView);
+    vi.mocked(api.updateMySettings).mockResolvedValue({ ...settingsView, uiLanguage: "fr" });
     render(<App />);
     await screen.findByText("Du hast noch keine Spiele.");
-    fireEvent.change(screen.getByLabelText("Oberflächensprache"), { target: { value: "fr" } });
-    await waitFor(() => expect(api.setUiLanguage).toHaveBeenCalledWith("fr"));
+    // El selector de idioma ya no está en la cabecera: se cambia desde el diálogo.
+    fireEvent.click(screen.getByRole("button", { name: "Einstellungen" }));
+    const dialog = await screen.findByRole("dialog");
+    const langSelect = await within(dialog).findByLabelText("Oberflächensprache");
+    fireEvent.change(langSelect, { target: { value: "fr" } });
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Speichern" }));
+    await waitFor(() => expect(api.updateMySettings).toHaveBeenCalledWith({ uiLanguage: "fr" }));
+    // Guardado correcto: el diálogo se cierra y la interfaz pasa a francés.
     expect(await screen.findByText("Tu n’as encore aucune partie.")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("los controles de cuenta están en el pie del panel y la cabecera no los lleva", async () => {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    vi.mocked(api.getMySettings).mockResolvedValue(settingsView);
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+    // Cabecera sin selector de idioma ni logout (retirados en add-runtime-settings-dialog).
+    expect(screen.queryByLabelText("Oberflächensprache")).toBeNull();
+    const settingsBtn = screen.getByRole("button", { name: "Einstellungen" });
+    const logoutBtn = screen.getByRole("button", { name: "Abmelden" });
+    // "Ajustes" aparece encima de "Cerrar sesión" en el pie del panel.
+    expect(
+      settingsBtn.compareDocumentPosition(logoutBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // Abrir el diálogo de ajustes y cerrarlo con Cancelar.
+    fireEvent.click(settingsBtn);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // Logout desde el panel: la app vuelve a la pantalla de login.
+    vi.mocked(api.logout).mockResolvedValue(undefined);
+    fireEvent.click(logoutBtn);
+    await waitFor(() => expect(api.logout).toHaveBeenCalled());
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(screen.getByRole("status")).toBeTruthy();
   });
 });
 

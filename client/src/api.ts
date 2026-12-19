@@ -83,6 +83,75 @@ export interface MetaResult {
 
 export type InputResult = TurnResult | ClarifyResult | MetaResult;
 
+/** Proveedor LLM disponible en el diálogo de ajustes. */
+export type LlmProviderKind = "openai" | "ollama";
+
+/** Vista de ajustes del usuario (GET/PATCH /me/settings). La clave nunca se expone: solo `hasApiKey`. */
+export interface MySettings {
+  readonly uiLanguage: string;
+  readonly llm: {
+    readonly provider: LlmProviderKind;
+    readonly baseUrl: string | null;
+    readonly model: string | null;
+    readonly timeoutMs: number;
+    readonly hasApiKey: boolean;
+  };
+  readonly thresholds: {
+    readonly gameLangMinTextChars: number;
+    readonly gameLangConfidence: number;
+    readonly inputTranslationConfidence: number;
+  };
+  readonly quotas: {
+    readonly requestsPerMinute: number;
+    readonly dailyTokenBudget: number;
+  };
+}
+
+/**
+ * Parche de ajustes: por campo, valor = guardar override, `null` = eliminar el override
+ * (vuelve al valor del despliegue), ausente = sin cambios.
+ */
+export interface SettingsPatchPayload {
+  readonly uiLanguage?: string;
+  readonly llm?: {
+    readonly provider?: LlmProviderKind | null;
+    readonly baseUrl?: string | null;
+    readonly model?: string | null;
+    readonly apiKey?: string | null;
+    readonly timeoutMs?: number | null;
+  };
+  readonly thresholds?: {
+    readonly gameLangMinTextChars?: number | null;
+    readonly gameLangConfidence?: number | null;
+    readonly inputTranslationConfidence?: number | null;
+  };
+  readonly quotas?: {
+    readonly requestsPerMinute?: number | null;
+    readonly dailyTokenBudget?: number | null;
+  };
+}
+
+/** Candidatos de la prueba de conexión: valores sin guardar, todos opcionales. */
+export interface LlmTestCandidate {
+  readonly provider?: LlmProviderKind;
+  readonly baseUrl?: string;
+  readonly model?: string;
+  readonly apiKey?: string;
+  readonly timeoutMs?: number;
+}
+
+export type LlmTestReason =
+  "not_configured" | "unreachable" | "timeout" | "http_error" | "invalid_response";
+
+/**
+ * Resultado de la prueba de conexión: éxito o fallo tipificado (sin secretos). `status` sólo
+ * acompaña a `http_error` (D3 del cambio distinguish-llm-test-failures).
+ */
+export type LlmTestOutcome =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: Exclude<LlmTestReason, "http_error"> }
+  | { readonly ok: false; readonly reason: "http_error"; readonly status: number };
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -122,6 +191,20 @@ export const api = {
   devLogin: (name: string) => request<void>("POST", "/auth/dev/login", { name }),
   setUiLanguage: (uiLanguage: string) =>
     request<{ uiLanguage: string }>("PATCH", "/me/language", { uiLanguage }),
+  /** Ajustes efectivos del usuario (defaults del despliegue + sus overrides). */
+  getMySettings: () => request<MySettings>("GET", "/me/settings"),
+  updateMySettings: (payload: SettingsPatchPayload) =>
+    request<MySettings>("PATCH", "/me/settings", payload),
+  /**
+   * Prueba de conexión LLM con candidatos sin guardar (fusionados sobre lo guardado). El cuerpo
+   * envuelve los candidatos en el grupo `llm`, con la misma forma que el PATCH /me/settings.
+   */
+  testLlmConnection: (candidate?: LlmTestCandidate) =>
+    request<LlmTestOutcome>(
+      "POST",
+      "/me/settings/llm/test",
+      candidate !== undefined ? { llm: candidate } : {},
+    ),
   logout: () => request<void>("POST", "/auth/logout"),
   listGames: () => request<{ games: GameItem[] }>("GET", "/games"),
   listSessions: () => request<{ sessions: SessionSummary[] }>("GET", "/sessions"),

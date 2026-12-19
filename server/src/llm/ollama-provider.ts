@@ -103,7 +103,11 @@ export function createOllamaProvider(opts: OllamaProviderOptions): LlmProvider {
       throw new ProviderError("network", "fallo de red al contactar con el proveedor");
     }
     if (!res.ok) {
-      throw new ProviderError("http_error", `el proveedor respondió HTTP ${res.status}`);
+      throw new ProviderError(
+        "http_error",
+        `el proveedor respondió HTTP ${res.status}`,
+        res.status,
+      );
     }
     if (streaming) {
       const streamed = await readNdjson(res, onDelta).catch(() => {

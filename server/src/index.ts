@@ -13,11 +13,18 @@ import { createRepositories } from "./store/repositories.js";
 import { createOAuthProviders } from "./auth/oauth.js";
 import { registerAuthRoutes } from "./web/auth-routes.js";
 import { registerGameRoutes, type GameSlot } from "./web/game-routes.js";
+import { registerSettingsRoutes } from "./web/settings-routes.js";
 import { registerClient } from "./web/static.js";
 import { createProviderFor } from "./llm/create-provider.js";
 import { DisabledLlmProvider } from "./llm/disabled-provider.js";
 import { LlmQuota } from "./llm/quota.js";
 import type { LlmProvider } from "./llm/provider.js";
+import {
+  DEFAULT_LLM_TIMEOUT_MS,
+  effectiveSettings,
+  type EffectiveSettings,
+  type SettingsDefaults,
+} from "./settings/index.js";
 import { LruCache } from "./style/lru.js";
 import type { StyleResult } from "./llm/provider.js";
 import { checkDependencies } from "./check.js";
@@ -81,20 +88,22 @@ async function main(): Promise<void> {
   const gamePool = new ProcessPool<GameSlot>(poolLimits);
 
   // LLM opcional (runtime-config): sin configuración, la traducción y la estilización se desactivan.
-  const llm = config.llm;
+  // La configuración efectiva de cada usuario (defaults del despliegue + sus overrides) rige
+  // proveedor, cupo y umbrales de sus peticiones (add-runtime-settings-dialog).
   for (const notice of startupNotices(config)) console.warn(`aviso: ${notice}`);
-  const quota = llm
-    ? new LlmQuota({
-        requestsPerMinute: llm.requestsPerMinute,
-        dailyTokenBudget: llm.dailyTokenBudget,
-        usage: repos.llmUsage,
-      })
-    : null;
-  const llmFor = (userId: string): LlmProvider => {
-    if (!llm) return new DisabledLlmProvider();
-    return createProviderFor(llm, {
+  const quota = new LlmQuota({ usage: repos.llmUsage });
+  const settingsDefaults: SettingsDefaults = {
+    llm: config.llm,
+    thresholds: config.thresholds,
+    quotas: config.quotas,
+  };
+  const settingsFor = async (userId: string): Promise<EffectiveSettings> =>
+    effectiveSettings(settingsDefaults, await repos.userSettings.get(userId));
+  const providerFor = (userId: string, settings: EffectiveSettings): LlmProvider => {
+    if (!settings.llm) return new DisabledLlmProvider();
+    return createProviderFor(settings.llm, {
       onUsage: (tokens) => {
-        if (tokens > 0 && quota) void quota.recordTokens(userId, tokens).catch(() => undefined);
+        if (tokens > 0) void quota.recordTokens(userId, tokens).catch(() => undefined);
       },
     });
   };
@@ -151,18 +160,20 @@ async function main(): Promise<void> {
     saveTmpDir: config.games.saveTmpDir,
     limits,
     maxInputChars: config.limits.maxInputChars,
-    confidenceThreshold: config.thresholds.inputTranslationConfidence,
-    languageThresholds: {
-      minTextChars: config.thresholds.gameLangMinTextChars,
-      confidence: config.thresholds.gameLangConfidence,
-    },
-    translatorFor: (userId) => (quota ? quota.guard(userId, llmFor(userId)) : llmFor(userId)),
-    stylingFor: (userId) => ({
-      provider: quota ? quota.guardStyle(userId, llmFor(userId)) : llmFor(userId),
-      timeoutMs: llm?.timeoutMs ?? 15_000,
+    settingsFor,
+    translatorFor: (userId, settings) =>
+      quota.guard(userId, providerFor(userId, settings), settings.quotas),
+    stylingFor: (userId, settings) => ({
+      provider: quota.guardStyle(userId, providerFor(userId, settings), settings.quotas),
+      timeoutMs: settings.llm?.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS,
       cache: styleCache,
     }),
     auth: authDeps,
+  });
+  registerSettingsRoutes(app, {
+    auth: authDeps,
+    defaults: settingsDefaults,
+    quota,
   });
 
   const sweeper = setInterval(() => {

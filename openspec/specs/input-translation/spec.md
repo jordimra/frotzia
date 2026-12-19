@@ -68,7 +68,7 @@ Con `playerLanguage` `auto`, si el `sourceLanguage` devuelto coincide con el `ga
 
 ### Requirement: Desambiguación
 
-Si el resultado indica `ambiguous` o su `confidence` es inferior a un umbral configurable (0,7 por defecto), el sistema MUST NOT enviar nada a dfrotz ni crear turno, y SHALL devolver al usuario las interpretaciones candidatas para que elija una o reformule.
+Si el resultado indica `ambiguous` o su `confidence` es inferior al umbral efectivo del usuario —0,7 por defecto, configurable en sus ajustes runtime—, el sistema MUST NOT enviar nada a dfrotz ni crear turno, y SHALL devolver al usuario las interpretaciones candidatas para que elija una o reformule.
 
 #### Scenario: Entrada ambigua
 
@@ -79,6 +79,11 @@ Si el resultado indica `ambiguous` o su `confidence` es inferior a un umbral con
 
 - **WHEN** el usuario elige una de las alternativas propuestas
 - **THEN** el sistema sanea y envía ese comando a dfrotz y registra el turno con la entrada original del usuario
+
+#### Scenario: Umbral elevado por el usuario
+
+- **WHEN** un usuario sube su umbral de confianza y una traducción devuelve una confianza por debajo del nuevo umbral pero por encima del predeterminado
+- **THEN** el sistema pide desambiguación en lugar de enviar el comando a dfrotz
 
 ### Requirement: gameLanguage no determinado
 
@@ -100,7 +105,7 @@ Cada turno SHALL registrar la entrada original del jugador, el comando realmente
 
 ### Requirement: Límites de uso del LLM para la entrada
 
-El sistema SHALL aplicar límites configurables de peticiones por usuario y un presupuesto diario de uso del LLM. Si una entrada que requiere traducción excede un límite, el sistema MUST responder 429 sin enviar nada a dfrotz.
+El sistema SHALL aplicar los límites efectivos de cada usuario —peticiones por minuto y presupuesto diario de uso del LLM—, con los valores por defecto del despliegue sobrescritos por sus ajustes runtime. Si una entrada que requiere traducción excede su límite, el sistema MUST responder 429 sin enviar nada a dfrotz.
 
 #### Scenario: Límite excedido
 
@@ -111,3 +116,8 @@ El sistema SHALL aplicar límites configurables de peticiones por usuario y un p
 
 - **WHEN** un usuario que ha agotado su límite envía una entrada en el mismo idioma del juego
 - **THEN** el sistema la envía a dfrotz sin llamar al LLM
+
+#### Scenario: Cuota ampliada por el usuario
+
+- **WHEN** un usuario aumenta su límite de peticiones por minuto y lo supera el límite predeterminado pero no el suyo
+- **THEN** la traducción se realiza sin responder 429

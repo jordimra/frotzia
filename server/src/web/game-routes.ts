@@ -44,6 +44,7 @@ import {
 } from "../game/turn-engine.js";
 import { resolveInput } from "../lang/resolve-input.js";
 import type { LlmProvider } from "../llm/provider.js";
+import type { EffectiveSettings } from "../settings/index.js";
 import { sessionStatus, type PlaySessionDoc, type Repositories } from "../store/repositories.js";
 import { authenticate, requireAdmin, type AuthContext } from "./auth-routes.js";
 import {
@@ -63,8 +64,11 @@ export interface GameSlot {
 }
 
 export interface GameRouteDeps {
-  /** Umbrales de detección de gameLanguage (config: GAME_LANG_*). */
-  readonly languageThresholds?: DetectionThresholds;
+  /**
+   * Configuración efectiva del usuario (defaults del despliegue + sus overrides,
+   * add-runtime-settings-dialog): umbrales, cuotas y LLM de cada petición.
+   */
+  readonly settingsFor: (userId: string) => Promise<EffectiveSettings>;
   readonly client: MongoClient;
   readonly repos: Repositories;
   readonly pool: ProcessPool<GameSlot>;
@@ -73,11 +77,16 @@ export interface GameRouteDeps {
   readonly saveTmpDir: string;
   readonly limits: InterpreterLimits;
   readonly maxInputChars: number;
-  readonly confidenceThreshold: number;
-  /** Traductor de entrada del usuario, con cupo aplicado. */
-  readonly translatorFor: (userId: string) => Pick<LlmProvider, "translate">;
+  /** Traductor de entrada del usuario, con cupo y configuración efectivos. */
+  readonly translatorFor: (
+    userId: string,
+    settings: EffectiveSettings,
+  ) => Pick<LlmProvider, "translate">;
   /** Estilización del usuario (proveedor con cupo, caché, timeout). Sin ella, los turnos salen en crudo. */
-  readonly stylingFor?: (userId: string) => Omit<TurnStyling, "uiLanguage" | "gameLanguage">;
+  readonly stylingFor?: (
+    userId: string,
+    settings: EffectiveSettings,
+  ) => Omit<TurnStyling, "uiLanguage" | "gameLanguage">;
   readonly auth: AuthDeps & { publicOrigin: string };
 }
 
@@ -640,14 +649,16 @@ async function handleInput(r: InputRequest): Promise<Reply> {
     });
   }
 
+  // La configuración efectiva del usuario se resuelve una vez por turno (defaults + overrides).
+  const settings = await deps.settingsFor(session.userId);
   const translation = await resolveInput({
     rawInput: r.input,
     playerLanguage: session.playerLanguage,
     gameLanguage: { code: r.gameLanguage },
     recentOutput: "",
     maxInputChars: deps.maxInputChars,
-    confidenceThreshold: deps.confidenceThreshold,
-    translator: deps.translatorFor(session.userId),
+    confidenceThreshold: settings.thresholds.inputTranslationConfidence,
+    translator: deps.translatorFor(session.userId, settings),
   });
   if (translation.kind === "rejected") {
     const status =
@@ -670,13 +681,18 @@ async function handleInput(r: InputRequest): Promise<Reply> {
 
   return withSlot(deps, session, game, async (slot, pending) => {
     const turn = await runTurn(
-      turnDepsOf(deps, ctx, r.gameLanguage, r.onToken),
+      turnDepsOf(deps, ctx, r.gameLanguage, r.onToken, settings),
       session._id,
       translation.command,
       slot.live,
     );
     if (turn.ok) {
-      await observeGameOutput(deps.repos, game.gameId, turn.rawOutput, languageThresholdsOf(deps));
+      await observeGameOutput(
+        deps.repos,
+        game.gameId,
+        turn.rawOutput,
+        languageThresholdsOf(settings),
+      );
     } else {
       // Sin logger de Fastify, este log es la única constancia del motivo de un turno fallido (D5).
       console.error(`[turno] partida ${session._id}, comando "${translation.command}":`, {
@@ -717,11 +733,16 @@ async function handleInput(r: InputRequest): Promise<Reply> {
   });
 }
 
-/** Idioma del juego desde el documento de la partida; sin idioma conocido no hay traducción ni estilización. */
-const DEFAULT_LANGUAGE_THRESHOLDS: DetectionThresholds = { minTextChars: 400, confidence: 0.8 };
-
-function languageThresholdsOf(deps: GameRouteDeps): DetectionThresholds {
-  return deps.languageThresholds ?? DEFAULT_LANGUAGE_THRESHOLDS;
+/**
+ * Umbrales de detección de gameLanguage de la configuración efectiva del usuario. Exportada
+ * para verificar el mapeo; el comportamiento de observeGameOutput con umbrales se prueba en
+ * language-observer.integration.test.ts.
+ */
+export function languageThresholdsOf(settings: EffectiveSettings): DetectionThresholds {
+  return {
+    minTextChars: settings.thresholds.gameLangMinTextChars,
+    confidence: settings.thresholds.gameLangConfidence,
+  };
 }
 
 async function gameLanguageOf(deps: GameRouteDeps, gameId: string): Promise<string | null> {
@@ -733,9 +754,10 @@ function turnDepsOf(
   deps: GameRouteDeps,
   ctx: AuthContext,
   gameLanguage: string | null,
-  onToken?: (text: string) => void,
+  onToken: ((text: string) => void) | undefined,
+  settings: EffectiveSettings,
 ): TurnDeps {
-  const base = deps.stylingFor?.(ctx.userId);
+  const base = deps.stylingFor?.(ctx.userId, settings);
   const styling =
     base && gameLanguage
       ? { ...base, uiLanguage: ctx.user.uiLanguage, gameLanguage, ...(onToken ? { onToken } : {}) }
@@ -846,6 +868,8 @@ async function prepareSession(
 ): Promise<void> {
   const { game, ctx, gameLanguage, sid, saveDir } = p;
   try {
+    // La configuración efectiva del usuario rige la estilización del turno 0 y la detección.
+    const settings = await deps.settingsFor(ctx.userId);
     let introTurn: TurnOutcome | undefined;
     await deps.pool.run(
       sid,
@@ -866,9 +890,15 @@ async function prepareSession(
         const introOutput = await sendIntroInputs(started.interpreter, started.intro.output, game);
         // Los tokens de la estilización del turno 0 alimentan el stream de introducción (D2).
         const turn = await startGame(
-          turnDepsOf(deps, ctx, gameLanguage, (text) => {
-            void introStreams.publish(sid, { event: "token", data: { text } });
-          }),
+          turnDepsOf(
+            deps,
+            ctx,
+            gameLanguage,
+            (text) => {
+              void introStreams.publish(sid, { event: "token", data: { text } });
+            },
+            settings,
+          ),
           sid,
           live,
           introOutput,
@@ -888,7 +918,7 @@ async function prepareSession(
         deps.repos,
         game.gameId,
         introTurn.rawOutput,
-        languageThresholdsOf(deps),
+        languageThresholdsOf(settings),
       ).catch((err: unknown) =>
         console.error(`[partida] detección de idioma fallida (sesión ${sid}):`, err),
       );

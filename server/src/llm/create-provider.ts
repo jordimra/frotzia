@@ -6,6 +6,8 @@ import type { LlmProvider } from "./provider.js";
 export interface CreateProviderOptions {
   readonly onUsage?: (totalTokens: number) => void;
   readonly fetchImpl?: typeof fetch;
+  /** Tope de tokens de la respuesta (solo openai-compatible; prueba de conexión mínima). */
+  readonly maxTokens?: number;
 }
 
 /** Construye el adaptador LlmProvider según `LLM_PROVIDER` (openai por defecto u ollama). */
@@ -26,5 +28,9 @@ export function createProviderFor(llm: LlmConfig, opts: CreateProviderOptions = 
   if (llm.apiKey === undefined) {
     throw new Error("LLM_API_KEY es obligatoria con LLM_PROVIDER=openai");
   }
-  return createOpenAiCompatibleProvider({ ...common, apiKey: llm.apiKey });
+  return createOpenAiCompatibleProvider({
+    ...common,
+    apiKey: llm.apiKey,
+    ...(opts.maxTokens !== undefined ? { maxTokens: opts.maxTokens } : {}),
+  });
 }
