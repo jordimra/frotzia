@@ -141,15 +141,13 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
     let sid = "";
 
     const getDetail = (id: string) =>
-      app
-        .inject({ method: "GET", url: `/sessions/${id}`, headers: { cookie } })
-        .then(
-          (r) =>
-            r.json() as {
-              status: string;
-              turns: Array<{ number: number; rawOutput: string }>;
-            },
-        );
+      app.inject({ method: "GET", url: `/sessions/${id}`, headers: { cookie } }).then(
+        (r) =>
+          r.json() as {
+            status: string;
+            turns: Array<{ number: number; rawOutput: string }>;
+          },
+      );
 
     it("el stream de intro entrega la preparación en vivo: token y final con el turno 0", async () => {
       // Primera estilización de esta intro con la caché del arnés vacía: el proveedor se llama

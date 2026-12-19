@@ -38,10 +38,7 @@ describe("IntroStreamRegistry", () => {
     // …y después los nuevos, sin perder texto.
     for (const ev of subscription.events) late.sub.send(ev.event, ev.data);
     await reg.publish("s1", { event: "token", data: { text: " Mundo" } });
-    expect(late.events.map((e) => (e.data as { text: string }).text)).toEqual([
-      "Hola",
-      " Mundo",
-    ]);
+    expect(late.events.map((e) => (e.data as { text: string }).text)).toEqual(["Hola", " Mundo"]);
   });
 
   it("el terminal cierra a los suscriptores y descarta el registro", async () => {
@@ -77,9 +74,12 @@ describe("IntroStreamRegistry", () => {
     const text = "0123456789abcdefghijklmno"; // 25 caracteres: dos trozos (16 + 9).
     await reg.publish("s1", { event: "final", data: { rawOutput: text } });
     expect(sub.events.map((e) => e.event)).toEqual(["token", "token", "final"]);
-    expect(sub.events.slice(0, -1).map((e) => (e.data as { text: string }).text).join("")).toBe(
-      text,
-    );
+    expect(
+      sub.events
+        .slice(0, -1)
+        .map((e) => (e.data as { text: string }).text)
+        .join(""),
+    ).toBe(text);
     expect(STREAM_REPLAY_DELAY_MS).toBeGreaterThan(0);
   });
 
