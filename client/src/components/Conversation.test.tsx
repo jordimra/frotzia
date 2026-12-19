@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, streamIntro, streamTurn, type SessionDetail } from "../api.js";
 import { dictFor } from "../i18n.js";
-import { getSessionStreaming } from "../session-prefs.js";
+import { getSessionStreaming, setSessionStreaming } from "../session-prefs.js";
 import { Conversation } from "./Conversation.js";
 
 vi.mock("../api.js", async () => {
@@ -195,6 +195,24 @@ describe("Conversation: streaming (11.3)", () => {
     await waitFor(() => expect(screen.getAllByText(dict.rawNotice).length).toBeGreaterThan(0));
     expect(screen.getByText("Hello")).toBeTruthy();
     expect(screen.queryByText("Hel")).toBeNull();
+  });
+
+  it("alternar el streaming en medio de un turno no borra el provisional en curso", async () => {
+    vi.mocked(api.getSession).mockResolvedValue(detailWith(base));
+    vi.mocked(streamTurn).mockImplementation(async (_id, _input, h) => {
+      h.onToken("Parcial");
+      await new Promise(() => {}); // el turno nunca termina
+    });
+    await open();
+    fireEvent.click(screen.getByRole("checkbox", { name: dict.streaming }));
+    typeAndSend("look");
+    await waitFor(() => expect(screen.getByText("Parcial")).toBeTruthy());
+    // El checkbox de streaming no depende de `busy`: alternarlo re-ejecuta los efectos de la
+    // conversación, pero solo el terminal del stream de intro debe tocar el provisional
+    // (fix-intro-stream-duplication, design.md D1).
+    fireEvent.click(screen.getByRole("checkbox", { name: dict.streaming }));
+    expect(screen.getByText("Parcial")).toBeTruthy();
+    expect(document.querySelector(".provisional")).not.toBeNull();
   });
 });
 
@@ -437,6 +455,47 @@ describe("Conversation: creación asíncrona de la partida (fix-new-game-startup
       "disabled",
       true,
     );
+  });
+
+  it("el terminal final sustituye el provisional sin duplicar la introducción", async () => {
+    setSessionStreaming("s1", true);
+    vi.mocked(api.getSession)
+      .mockResolvedValueOnce(creatingDetail())
+      .mockResolvedValue(detailWith(base));
+    vi.mocked(streamIntro).mockImplementation(async (_id, _stream, h) => {
+      h.onToken("Intro");
+      h.onFinal({
+        kind: "turn",
+        ok: true,
+        turnNumber: 0,
+        rawOutput: "Intro",
+        styledOutput: null,
+        fallbackReason: null,
+        notices: [],
+      });
+    });
+    render(<Conversation dict={dict} sessionId="s1" />);
+    // El turno 0 persistido sustituye al texto provisional: la introducción aparece una sola vez.
+    await waitFor(() => expect(screen.getAllByText("Intro").length).toBe(1));
+    expect(document.querySelector(".provisional")).toBeNull();
+    expect(screen.queryByText(dict.creatingGame)).toBeNull();
+  });
+
+  it("el terminal de error retira el texto provisional de la intro", async () => {
+    setSessionStreaming("s1", true);
+    vi.mocked(api.getSession)
+      .mockResolvedValueOnce(creatingDetail())
+      .mockResolvedValue({ ...creatingDetail(), status: "failed", statusError: "spawn_failed" });
+    vi.mocked(streamIntro).mockImplementation(async (_id, _stream, h) => {
+      h.onToken("Intro parcial");
+      h.onError(500, "spawn_failed");
+    });
+    render(<Conversation dict={dict} sessionId="s1" />);
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      dict.errorCreationFailed,
+    );
+    expect(document.querySelector(".provisional")).toBeNull();
   });
 });
 

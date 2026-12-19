@@ -96,8 +96,9 @@ export function Conversation({ dict, sessionId }: Props) {
   }, [sessionId, dict.errorGeneric]);
 
   // Mientras la partida se prepara (status `creating`), la conversación se suscribe al stream de
-  // introducción (D2): los tokens solo se muestran con streaming activo; el terminal (`final` o
-  // `error`) dispara un recarga para reflejar `ready` (turno 0) o `failed` (bandera de error).
+  // introducción (D2): los tokens solo se muestran con streaming activo; el terminal sustituye el
+  // texto provisional (fix-intro-stream-duplication): `final` da paso a la salida del turno 0
+  // y `error` lo retira, y ambos disparan una recarga para reflejar `ready` o `failed`.
   useEffect(() => {
     if (detail?.status !== "creating") return;
     let alive = true;
@@ -108,14 +109,22 @@ export function Conversation({ dict, sessionId }: Props) {
         () => undefined,
       );
     };
+    const terminal = (): void => {
+      if (!alive) return;
+      setProvisional(null);
+      refresh();
+    };
     void streamIntro(sessionId, streaming, {
       onToken: (t) => {
         if (alive && streaming) setProvisional((p) => (p ?? "") + t);
       },
-      onFinal: refresh,
-      onError: refresh,
+      onFinal: terminal,
+      onError: terminal,
     }).catch(() => {
-      if (alive) setError(dict.errorGeneric);
+      if (alive) {
+        setProvisional(null);
+        setError(dict.errorGeneric);
+      }
     });
     return () => {
       alive = false;
