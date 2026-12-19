@@ -73,9 +73,15 @@ export interface TurnResult {
   readonly notices: readonly NoticeView[];
 }
 
+/** Candidata de desambiguación: comando en el idioma del juego, texto en el del jugador. */
+export interface AlternativeOption {
+  readonly command: string;
+  readonly display: string;
+}
+
 export interface ClarifyResult {
   readonly kind: "clarify";
-  readonly alternatives: readonly string[];
+  readonly alternatives: readonly AlternativeOption[];
 }
 
 export interface MetaResult {
@@ -232,8 +238,13 @@ export const api = {
     id: string,
     settings: { playerLanguage?: string; gameLanguage?: string; stylingEnabled?: boolean },
   ) => request<unknown>("PATCH", `/sessions/${encodeURIComponent(id)}/settings`, settings),
-  postTurn: (id: string, input: string, confirmed = false) =>
-    request<InputResult>("POST", `/sessions/${encodeURIComponent(id)}/turns`, { input, confirmed }),
+  /** `resolved`: la entrada ya es un comando en el idioma del juego (elección de alternativa). */
+  postTurn: (id: string, input: string, confirmed = false, resolved = false) =>
+    request<InputResult>("POST", `/sessions/${encodeURIComponent(id)}/turns`, {
+      input,
+      confirmed,
+      resolved,
+    }),
   editTurn: (id: string, turnNumber: number, input: string) =>
     request<EditOutcome>("POST", `/sessions/${encodeURIComponent(id)}/turns/${turnNumber}/edit`, {
       input,
@@ -262,6 +273,7 @@ export async function streamTurn(
   input: string,
   handlers: StreamHandlers,
   confirmed = false,
+  resolved = false,
 ): Promise<void> {
   const res = await fetch(`/sessions/${encodeURIComponent(id)}/turns`, {
     method: "POST",
@@ -271,7 +283,7 @@ export async function streamTurn(
       "x-csrf-token": csrfToken,
       accept: "text/event-stream",
     },
-    body: JSON.stringify({ input, confirmed, stream: true }),
+    body: JSON.stringify({ input, confirmed, resolved, stream: true }),
   });
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { error?: string };

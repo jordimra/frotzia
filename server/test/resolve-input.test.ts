@@ -58,17 +58,33 @@ describe("resolveInput", () => {
   });
 
   it("pide desambiguación si la traducción es ambigua y no envía nada", async () => {
-    const res = await resolveInput(
-      opts({ translate: tr({ ambiguous: true, alternatives: ["open mailbox", "open box"] }) }),
-    );
-    expect(res).toEqual({ kind: "clarify", alternatives: ["open mailbox", "open box"] });
+    const alternatives = [
+      { command: "open mailbox", display: "abrir el buzón" },
+      { command: "open box", display: "abrir la caja" },
+    ];
+    const res = await resolveInput(opts({ translate: tr({ ambiguous: true, alternatives }) }));
+    expect(res).toEqual({ kind: "clarify", alternatives });
   });
 
   it("pide desambiguación si la confianza es baja", async () => {
+    const alternatives = [{ command: "x", display: "x" }];
+    const res = await resolveInput(opts({ translate: tr({ confidence: 0.4, alternatives }) }));
+    expect(res).toEqual({ kind: "clarify", alternatives });
+  });
+
+  it("rellena un display vacío con el command", async () => {
     const res = await resolveInput(
-      opts({ translate: tr({ confidence: 0.4, alternatives: ["x"] }) }),
+      opts({
+        translate: tr({
+          ambiguous: true,
+          alternatives: [{ command: "open mailbox", display: "  " }],
+        }),
+      }),
     );
-    expect(res).toEqual({ kind: "clarify", alternatives: ["x"] });
+    expect(res).toEqual({
+      kind: "clarify",
+      alternatives: [{ command: "open mailbox", display: "open mailbox" }],
+    });
   });
 
   it("envía sin traducir y avisa si el idioma del juego es desconocido", async () => {

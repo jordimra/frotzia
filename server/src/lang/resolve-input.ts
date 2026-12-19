@@ -26,7 +26,10 @@ export type ResolveInputResult =
       readonly command: string;
       readonly notices: readonly "game_language_unknown"[];
     }
-  | { readonly kind: "clarify"; readonly alternatives: readonly string[] }
+  | {
+      readonly kind: "clarify";
+      readonly alternatives: readonly { readonly command: string; readonly display: string }[];
+    }
   | {
       readonly kind: "rejected";
       readonly error: SanitizeError | "translation_invalid" | "translation_failed" | "llm_limited";
@@ -74,7 +77,12 @@ export async function resolveInput(opts: ResolveInputOptions): Promise<ResolveIn
   }
 
   if (translation.ambiguous || translation.confidence < opts.confidenceThreshold) {
-    return { kind: "clarify", alternatives: translation.alternatives };
+    // Un display vacío se rellena con el comando (design D2 del cambio).
+    const alternatives = translation.alternatives.map((a) => ({
+      command: a.command,
+      display: a.display.trim() === "" ? a.command : a.display,
+    }));
+    return { kind: "clarify", alternatives };
   }
 
   // En modo auto, si el idioma detectado es el del juego se respeta la entrada original

@@ -43,7 +43,18 @@ const TRANSLATION_SCHEMA = {
     sourceLanguage: { type: "string" },
     confidence: { type: "number", minimum: 0, maximum: 1 },
     ambiguous: { type: "boolean" },
-    alternatives: { type: "array", items: { type: "string" } },
+    alternatives: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["command", "display"],
+        properties: {
+          command: { type: "string" },
+          display: { type: "string" },
+        },
+      },
+    },
   },
 };
 
@@ -155,10 +166,14 @@ export function createOpenAiCompatibleProvider(opts: OpenAiCompatibleOptions): L
 
   return {
     async translate(input, ctx): Promise<TranslationResult> {
+      const displayLanguage =
+        ctx.playerLanguage === "auto" ? "el detectado en la entrada" : ctx.playerLanguage;
       const system =
         `Traduce el comando del jugador al idioma del parser del juego (${ctx.gameLanguage}). ` +
         `Devuelve command en ese idioma, el sourceLanguage ISO 639-1 de la entrada, una confidence de 0 a 1, ` +
-        `ambiguous si hay más de una interpretación razonable y alternatives con las candidatas.`;
+        `ambiguous si hay más de una interpretación razonable y alternatives con las candidatas. ` +
+        `Cada alternativa es un par { command, display }: command en el idioma del juego y ` +
+        `display en el idioma del jugador (${displayLanguage}).`;
       const user = `Entrada: ${input}\nContexto reciente del juego:\n${ctx.recentOutput}`;
       const raw = await call("translation", TRANSLATION_SCHEMA, system, user);
       const parsed = TranslationResultSchema.safeParse(raw);

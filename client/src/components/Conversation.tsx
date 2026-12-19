@@ -5,6 +5,7 @@ import {
   streamEdit,
   streamIntro,
   streamTurn,
+  type AlternativeOption,
   type EditOutcome,
   type InputResult,
   type NoticeView,
@@ -59,7 +60,7 @@ export function Conversation({ dict, sessionId }: Props) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [provisional, setProvisional] = useState<string | null>(null);
-  const [alternatives, setAlternatives] = useState<readonly string[]>([]);
+  const [alternatives, setAlternatives] = useState<readonly AlternativeOption[]>([]);
   const [notices, setNotices] = useState<readonly NoticeView[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [restartPending, setRestartPending] = useState(false);
@@ -150,7 +151,8 @@ export function Conversation({ dict, sessionId }: Props) {
     await reload();
   }
 
-  async function runInput(text: string, confirmed = false): Promise<void> {
+  /** `resolved`: la entrada ya es un comando en el idioma del juego (elección de alternativa). */
+  async function runInput(text: string, confirmed = false, resolved = false): Promise<void> {
     setBusy(true);
     setElapsed(0);
     setError(null);
@@ -175,6 +177,7 @@ export function Conversation({ dict, sessionId }: Props) {
             },
           },
           confirmed,
+          resolved,
         );
         setProvisional(null);
         if (streamError.current !== null)
@@ -182,7 +185,7 @@ export function Conversation({ dict, sessionId }: Props) {
         if (final === null) throw new ApiError(0, "no_final");
         await applyResult(final);
       } else {
-        await applyResult(await api.postTurn(sessionId, text, confirmed));
+        await applyResult(await api.postTurn(sessionId, text, confirmed, resolved));
       }
     } catch (err) {
       setProvisional(null);
@@ -531,12 +534,12 @@ export function Conversation({ dict, sessionId }: Props) {
               <div className="flex flex-wrap gap-2">
                 {alternatives.map((a) => (
                   <button
-                    key={a}
+                    key={a.command}
                     type="button"
-                    onClick={() => void runInput(a)}
+                    onClick={() => void runInput(a.command, false, true)}
                     className="rounded-full border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100"
                   >
-                    {a}
+                    {a.display || a.command}
                   </button>
                 ))}
               </div>

@@ -108,7 +108,13 @@ describe("Conversation: envío (11.2)", () => {
 
   it("la desambiguación muestra alternativas y al elegir una la envía sin añadir turno", async () => {
     vi.mocked(api.postTurn)
-      .mockResolvedValueOnce({ kind: "clarify", alternatives: ["take lamp", "take lantern"] })
+      .mockResolvedValueOnce({
+        kind: "clarify",
+        alternatives: [
+          { command: "take lamp", display: "coger la lámpara" },
+          { command: "take lantern", display: "coger el farol" },
+        ],
+      })
       .mockResolvedValueOnce({
         kind: "turn",
         ok: true,
@@ -122,8 +128,11 @@ describe("Conversation: envío (11.2)", () => {
     typeAndSend("take l");
     const group = await screen.findByRole("group", { name: dict.alternatives });
     expect(vi.mocked(api.getSession)).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(group).getByRole("button", { name: "take lamp" }));
-    await waitFor(() => expect(api.postTurn).toHaveBeenLastCalledWith("s1", "take lamp", false));
+    // El botón muestra el display (idioma de escritura) y envía el command como entrada resuelta.
+    fireEvent.click(within(group).getByRole("button", { name: "coger la lámpara" }));
+    await waitFor(() =>
+      expect(api.postTurn).toHaveBeenLastCalledWith("s1", "take lamp", false, true),
+    );
   });
 });
 
@@ -639,7 +648,10 @@ describe("Conversation: edición (11.4)", () => {
     // cambió, así que no hay recarga y el spinner se libera.
     vi.mocked(api.editTurn).mockResolvedValue({
       kind: "clarify",
-      alternatives: ["open mailbox", "open box"],
+      alternatives: [
+        { command: "open mailbox", display: "abrir el buzón" },
+        { command: "open box", display: "abrir la caja" },
+      ],
     });
     await open();
     fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]!);
@@ -650,8 +662,8 @@ describe("Conversation: edición (11.4)", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Send" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
     const group = await screen.findByRole("group", { name: dict.alternatives });
-    expect(within(group).getByRole("button", { name: "open mailbox" })).toBeTruthy();
-    expect(within(group).getByRole("button", { name: "open box" })).toBeTruthy();
+    expect(within(group).getByRole("button", { name: "abrir el buzón" })).toBeTruthy();
+    expect(within(group).getByRole("button", { name: "abrir la caja" })).toBeTruthy();
     // Sin recarga (una sola carga inicial) y el turno 2 reaparece con su aviso RAW.
     expect(vi.mocked(api.getSession)).toHaveBeenCalledTimes(1);
     expect(screen.getByText(dict.rawNotice)).toBeTruthy();
@@ -661,7 +673,13 @@ describe("Conversation: edición (11.4)", () => {
   it("una edición ambigua con streaming entrega la desambiguación en el final", async () => {
     setSessionStreaming("s1", true);
     vi.mocked(streamEdit).mockImplementation(async (_id, _n, _input, h) => {
-      h.onFinal({ kind: "clarify", alternatives: ["open mailbox", "open box"] });
+      h.onFinal({
+        kind: "clarify",
+        alternatives: [
+          { command: "open mailbox", display: "abrir el buzón" },
+          { command: "open box", display: "abrir la caja" },
+        ],
+      });
     });
     await open();
     fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]!);
@@ -672,7 +690,7 @@ describe("Conversation: edición (11.4)", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Send" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
     const group = await screen.findByRole("group", { name: dict.alternatives });
-    expect(within(group).getByRole("button", { name: "open box" })).toBeTruthy();
+    expect(within(group).getByRole("button", { name: "abrir la caja" })).toBeTruthy();
     expect(vi.mocked(api.getSession)).toHaveBeenCalledTimes(1);
     expect(screen.getByText(dict.rawNotice)).toBeTruthy();
     expect(document.querySelector(".provisional")).toBeNull();
@@ -696,7 +714,7 @@ describe("Conversation: reinicio (11.4)", () => {
     fireEvent.click(
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Confirm" }),
     );
-    await waitFor(() => expect(api.postTurn).toHaveBeenCalledWith("s1", "/reiniciar", true));
+    await waitFor(() => expect(api.postTurn).toHaveBeenCalledWith("s1", "/reiniciar", true, false));
   });
 });
 

@@ -159,7 +159,13 @@ describe("api: streamEdit (fix-edit-turn-parity)", () => {
 
   it("el final del stream de edición puede ser la desambiguación de la entrada", async () => {
     // fix-edit-input-translation: una edición ambigua llega por el mismo canal (turn + final).
-    const clarify = { kind: "clarify", alternatives: ["open mailbox", "open box"] };
+    const clarify = {
+      kind: "clarify",
+      alternatives: [
+        { command: "open mailbox", display: "abrir el buzón" },
+        { command: "open box", display: "abrir la caja" },
+      ],
+    };
     const body =
       `event: turn\ndata: ${JSON.stringify(clarify)}\n\n` +
       `event: final\ndata: ${JSON.stringify(clarify)}\n\n`;
@@ -179,7 +185,13 @@ describe("api: streamEdit (fix-edit-turn-parity)", () => {
   });
 
   it("api.editTurn entrega la desambiguación de la resolución", async () => {
-    const clarify = { kind: "clarify", alternatives: ["open mailbox", "open box"] };
+    const clarify = {
+      kind: "clarify",
+      alternatives: [
+        { command: "open mailbox", display: "abrir el buzón" },
+        { command: "open box", display: "abrir la caja" },
+      ],
+    };
     mockFetch(clarify);
     await expect(api.editTurn("s1", 2, "sur")).resolves.toEqual(clarify);
   });

@@ -85,7 +85,10 @@ const AMBIGUOUS_CONTENT = JSON.stringify({
   sourceLanguage: "es",
   confidence: 0.9,
   ambiguous: true,
-  alternatives: ["open mailbox", "open box"],
+  alternatives: [
+    { command: "open mailbox", display: "abrir el buzón" },
+    { command: "open box", display: "abrir la caja" },
+  ],
 });
 
 /** Traducción no ambigua con confianza 0.9: pasa el umbral por defecto (0.7) pero no 0.95. */

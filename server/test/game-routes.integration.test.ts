@@ -502,14 +502,23 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       sourceLanguage: "es",
       confidence: 0.2,
       ambiguous: true,
-      alternatives: ["open mailbox", "open box"],
+      alternatives: [
+        { command: "open mailbox", display: "abrir el buzón" },
+        { command: "open box", display: "abrir la caja" },
+      ],
     });
     const app = buildApp();
     const a = await userWithSession("a");
     const id = await seedSession(a.id, { playerLanguage: "es" });
     const res = await post(app, `/sessions/${id}/turns`, a, { input: "abre" });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ kind: "clarify", alternatives: ["open mailbox", "open box"] });
+    expect(res.json()).toEqual({
+      kind: "clarify",
+      alternatives: [
+        { command: "open mailbox", display: "abrir el buzón" },
+        { command: "open box", display: "abrir la caja" },
+      ],
+    });
     expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(0);
   });
 
@@ -563,6 +572,44 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     ).toBe(400);
   });
 
+  it("entrada resuelta se envía directa sin llamar al traductor", async () => {
+    let called = false;
+    translate = async () => {
+      called = true;
+      throw new Error("no debe llamarse");
+    };
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { playerLanguage: "es" });
+    // Sin dfrotz el turno no llega a ejecutarse, pero la decisión ya es no traducir (D4).
+    await post(app, `/sessions/${id}/turns`, a, { input: "open mailbox", resolved: true });
+    expect(called).toBe(false);
+  });
+
+  it("entrada resuelta conserva los meta-comandos", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { playerLanguage: "es" });
+    const res = await post(app, `/sessions/${id}/turns`, a, { input: "/save", resolved: true });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ kind: "meta", command: "save" });
+  });
+
+  it("entrada resuelta vacía responde 400 sin llamar al traductor", async () => {
+    let called = false;
+    translate = async () => {
+      called = true;
+      throw new Error("no debe llamarse");
+    };
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { playerLanguage: "es" });
+    const res = await post(app, `/sessions/${id}/turns`, a, { input: "   ", resolved: true });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({ error: "empty" });
+    expect(called).toBe(false);
+  });
+
   it("editar el turno 0 responde 400 sin reconstruir la partida", async () => {
     const app = buildApp();
     const a = await userWithSession("a");
@@ -577,14 +624,23 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       sourceLanguage: "es",
       confidence: 0.2,
       ambiguous: true,
-      alternatives: ["open mailbox", "open box"],
+      alternatives: [
+        { command: "open mailbox", display: "abrir el buzón" },
+        { command: "open box", display: "abrir la caja" },
+      ],
     });
     const app = buildApp();
     const a = await userWithSession("a");
     const id = await seedSession(a.id, { playerLanguage: "es", turns: 2 });
     const res = await post(app, `/sessions/${id}/turns/1/edit`, a, { input: "abre" });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ kind: "clarify", alternatives: ["open mailbox", "open box"] });
+    expect(res.json()).toEqual({
+      kind: "clarify",
+      alternatives: [
+        { command: "open mailbox", display: "abrir el buzón" },
+        { command: "open box", display: "abrir la caja" },
+      ],
+    });
     // La partida no cambió: sin rollback ni turno reejecutado (fix-edit-input-translation, D1).
     expect((await repos.playSessions.findById(id))?.activeTurn).toBe(1);
     expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(2);
@@ -624,7 +680,10 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       sourceLanguage: "es",
       confidence: 0.2,
       ambiguous: true,
-      alternatives: ["open mailbox", "open box"],
+      alternatives: [
+        { command: "open mailbox", display: "abrir el buzón" },
+        { command: "open box", display: "abrir la caja" },
+      ],
     });
     const app = buildApp();
     const a = await userWithSession("a");

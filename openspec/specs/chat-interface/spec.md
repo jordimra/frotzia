@@ -41,7 +41,7 @@ Al abrir una partida, el sistema SHALL mostrar sus turnos en orden: la entrada o
 
 ### Requirement: Envío de entradas
 
-El usuario SHALL poder enviar una entrada a su partida y recibir uno de estos resultados: un turno completado, una petición de desambiguación con alternativas seleccionables, el resultado de un meta-comando o un error. La interfaz MUST bloquear el envío mientras haya una operación en curso en esa partida.
+El usuario SHALL poder enviar una entrada a su partida y recibir uno de estos resultados: un turno completado, una petición de desambiguación con alternativas seleccionables, el resultado de un meta-comando o un error. Las alternativas de desambiguación MUST mostrarse en el idioma de escritura; al elegirlas se envía su comando en el idioma del juego. La interfaz MUST bloquear el envío mientras haya una operación en curso en esa partida.
 
 #### Scenario: Turno completado
 
@@ -51,7 +51,7 @@ El usuario SHALL poder enviar una entrada a su partida y recibir uno de estos re
 #### Scenario: Desambiguación
 
 - **WHEN** la entrada resulta ambigua
-- **THEN** la interfaz muestra las alternativas como opciones seleccionables y no añade ningún turno
+- **THEN** la interfaz muestra las alternativas en el idioma de escritura como opciones seleccionables y no añade ningún turno
 
 #### Scenario: Partida ocupada
 

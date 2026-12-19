@@ -6,7 +6,15 @@ export const TranslationResultSchema = z.object({
   sourceLanguage: z.string().regex(/^[a-z]{2}$/),
   confidence: z.number().min(0).max(1),
   ambiguous: z.boolean(),
-  alternatives: z.array(z.string()).default([]),
+  /** Candidatas de desambiguación: comando en el idioma del juego y texto en el del jugador. */
+  alternatives: z
+    .array(
+      z.object({
+        command: z.string(),
+        display: z.string(),
+      }),
+    )
+    .default([]),
 });
 export type TranslationResult = z.infer<typeof TranslationResultSchema>;
 

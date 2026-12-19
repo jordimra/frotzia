@@ -43,6 +43,7 @@ import {
   type TurnStyling,
 } from "../game/turn-engine.js";
 import { resolveInput, type ResolveInputResult } from "../lang/resolve-input.js";
+import { sanitizeCommand } from "../lang/input.js";
 import type { LlmProvider } from "../llm/provider.js";
 import type { EffectiveSettings } from "../settings/index.js";
 import {
@@ -116,6 +117,8 @@ const turnBody = z.object({
   input: z.string().min(1),
   stream: z.boolean().optional(),
   confirmed: z.boolean().optional(),
+  /** La entrada ya es un comando en el idioma del juego (elección de desambiguación). */
+  resolved: z.boolean().optional(),
 });
 const editBody = z.object({ input: z.string().min(1), stream: z.boolean().optional() });
 
@@ -434,6 +437,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       gameLanguage,
       input: body.data.input,
       confirmed: body.data.confirmed === true,
+      resolved: body.data.resolved === true,
     };
     if (body.data.stream !== true) {
       const result = await guarded(session, () => handleInput(request));
@@ -670,6 +674,8 @@ interface InputRequest {
   readonly gameLanguage: string | null;
   readonly input: string;
   readonly confirmed: boolean;
+  /** La entrada ya es un comando en el idioma del juego: se envía directa, sin traducir. */
+  readonly resolved: boolean;
   /** Deltas de estilización en streaming (solo con stream: true). */
   readonly onToken?: (text: string) => void;
 }
@@ -740,25 +746,39 @@ async function handleInput(r: InputRequest): Promise<Reply> {
 
   // La configuración efectiva del usuario se resuelve una vez por turno (defaults + overrides).
   const settings = await deps.settingsFor(session.userId);
-  const translation = await resolveInput({
-    rawInput: r.input,
-    playerLanguage: session.playerLanguage,
-    gameLanguage: { code: r.gameLanguage },
-    recentOutput: "",
-    maxInputChars: deps.maxInputChars,
-    confidenceThreshold: settings.thresholds.inputTranslationConfidence,
-    translator: deps.translatorFor(session.userId, settings),
-  });
-  if (translation.kind === "rejected") return rejectedResolutionReply(translation);
-  if (translation.kind === "clarify") {
-    return { status: 200, body: { kind: "clarify", alternatives: translation.alternatives } };
+  let command: string;
+  let translationNotices: readonly "game_language_unknown"[];
+  if (r.resolved) {
+    // Entrada ya resuelta (elección de una alternativa de desambiguación, design D4): el comando
+    // está en el idioma del juego; se sanea y se envía directa, sin llamada al LLM. Meta-comandos
+    // y saneamiento siguen aplicándose.
+    const sanitized = sanitizeCommand(r.input, deps.maxInputChars);
+    if (!sanitized.ok) return { status: 400, body: { error: sanitized.error } };
+    command = sanitized.command;
+    translationNotices = [];
+  } else {
+    const translation = await resolveInput({
+      rawInput: r.input,
+      playerLanguage: session.playerLanguage,
+      gameLanguage: { code: r.gameLanguage },
+      recentOutput: "",
+      maxInputChars: deps.maxInputChars,
+      confidenceThreshold: settings.thresholds.inputTranslationConfidence,
+      translator: deps.translatorFor(session.userId, settings),
+    });
+    if (translation.kind === "rejected") return rejectedResolutionReply(translation);
+    if (translation.kind === "clarify") {
+      return { status: 200, body: { kind: "clarify", alternatives: translation.alternatives } };
+    }
+    command = translation.command;
+    translationNotices = translation.notices;
   }
 
   return withSlot(deps, session, game, async (slot, pending) => {
     const turn = await runTurn(
       turnDepsOf(deps, ctx, r.gameLanguage, r.onToken, settings),
       session._id,
-      translation.command,
+      command,
       slot.live,
     );
     if (turn.ok) {
@@ -770,7 +790,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
       );
     } else {
       // Sin logger de Fastify, este log es la única constancia del motivo de un turno fallido (D5).
-      console.error(`[turno] partida ${session._id}, comando "${translation.command}":`, {
+      console.error(`[turno] partida ${session._id}, comando "${command}":`, {
         reason: turn.reason,
         detail: turn.detail,
         notices: turn.notices.map((n) => n.code),
@@ -791,7 +811,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
     }
     const notes = [
       ...pending,
-      ...translation.notices.map((code) => notice(code, "info", session.activeTurn)),
+      ...translationNotices.map((code) => notice(code, "info", session.activeTurn)),
       ...turn.notices,
     ];
     return {
