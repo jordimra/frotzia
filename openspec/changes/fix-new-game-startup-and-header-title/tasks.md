@@ -23,8 +23,8 @@
 
 ## 4. Verificación global
 
-- [ ] 4.1 Ejecutar `npm run build`, `npm run lint`, `npm run format:check` y `npm test` (todos los workspaces) sin errores; con `DFROTZ_PATH` disponible, confirmar que `server/test/game-routes.dfrotz.integration.test.ts` pasa.
-- [ ] 4.2 Validar el cambio OpenSpec con `openspec validate fix-new-game-startup-and-header-title --strict` sin errores ni avisos.
+- [x] 4.1 Ejecutar `npm run build`, `npm run lint`, `npm run format:check` y `npm test` (todos los workspaces) sin errores; con `DFROTZ_PATH` disponible, confirmar que `server/test/game-routes.dfrotz.integration.test.ts` pasa.
+- [x] 4.2 Validar el cambio OpenSpec con `openspec validate fix-new-game-startup-and-header-title --strict` sin errores ni avisos.
 
 ## Workflow follow-up
 
