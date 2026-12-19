@@ -149,7 +149,8 @@ export function Conversation({ dict, sessionId }: Props) {
     try {
       if (streaming && !text.startsWith("/")) {
         let final: InputResult | null = null;
-        let streamError: { status: number; code: string } | null = null;
+        // Holder mutable: el callback SSE asigna después del narrowing de TS sobre la variable.
+        const streamError = { current: null as { status: number; code: string } | null };
         setProvisional("");
         await streamTurn(
           sessionId,
@@ -160,13 +161,14 @@ export function Conversation({ dict, sessionId }: Props) {
               final = r;
             },
             onError: (status, code) => {
-              streamError = { status, code };
+              streamError.current = { status, code };
             },
           },
           confirmed,
         );
         setProvisional(null);
-        if (streamError !== null) throw new ApiError(streamError.status, streamError.code);
+        if (streamError.current !== null)
+          throw new ApiError(streamError.current.status, streamError.current.code);
         if (final === null) throw new ApiError(0, "no_final");
         await applyResult(final);
       } else {
