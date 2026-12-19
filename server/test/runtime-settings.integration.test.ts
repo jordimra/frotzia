@@ -86,8 +86,8 @@ const AMBIGUOUS_CONTENT = JSON.stringify({
   confidence: 0.9,
   ambiguous: true,
   alternatives: [
-    { command: "open mailbox", display: "abrir el buzón" },
     { command: "open box", display: "abrir la caja" },
+    { command: "open latch", display: "abrir el pestillo" },
   ],
 });
 
@@ -97,7 +97,10 @@ const CONFIDENT_CONTENT = JSON.stringify({
   sourceLanguage: "es",
   confidence: 0.9,
   ambiguous: false,
-  alternatives: [],
+  alternatives: [
+    { command: "open box", display: "abrir la caja" },
+    { command: "open latch", display: "abrir el pestillo" },
+  ],
 });
 
 /** Fetch que responde según el proveedor: ollama nativo o openai-compatible. */

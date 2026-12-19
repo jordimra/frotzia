@@ -73,7 +73,7 @@ Con `playerLanguage` `auto`, si el `sourceLanguage` devuelto coincide con el `ga
 
 ### Requirement: Desambiguación
 
-Si el resultado indica `ambiguous` o su `confidence` es inferior al umbral efectivo del usuario —0,7 por defecto, configurable en sus ajustes runtime—, el sistema MUST NOT enviar nada a dfrotz ni crear turno, y SHALL devolver al usuario las interpretaciones candidatas para que elija o reformule.
+Si el resultado indica `ambiguous` o su `confidence` es inferior al umbral efectivo del usuario —0,7 por defecto, configurable en sus ajustes runtime—, el sistema MUST NOT enviar nada a dfrotz ni crear turno y SHALL devolver las candidatas para que elija o reformule. Las candidatas MUST ser genuinamente distintas entre sí y de la entrada: se descartan las duplicadas y las iguales al comando principal o a la entrada; si quedan menos de dos, se envía el comando principal.
 
 #### Scenario: Entrada ambigua
 
@@ -84,6 +84,16 @@ Si el resultado indica `ambiguous` o su `confidence` es inferior al umbral efect
 
 - **WHEN** la traducción devuelve candidatas
 - **THEN** cada alternativa es un par `{ command, display }` con `display` en el idioma del jugador y `command` en el idioma del juego
+
+#### Scenario: Candidatas redundantes se descartan
+
+- **WHEN** la traducción devuelve candidatas duplicadas entre sí o iguales a la entrada o al comando principal
+- **THEN** las opciones solo incluyen candidatas genuinamente distintas
+
+#### Scenario: Desambiguación sin opciones distinguibles
+
+- **WHEN** la traducción se marca como ambigua pero tras el descarte quedan menos de dos candidatas distintas
+- **THEN** el sistema envía el comando principal a dfrotz y crea un turno en lugar de pedir desambiguación
 
 #### Scenario: Elección de una alternativa
 

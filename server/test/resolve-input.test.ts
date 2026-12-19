@@ -59,15 +59,18 @@ describe("resolveInput", () => {
 
   it("pide desambiguación si la traducción es ambigua y no envía nada", async () => {
     const alternatives = [
-      { command: "open mailbox", display: "abrir el buzón" },
       { command: "open box", display: "abrir la caja" },
+      { command: "open latch", display: "abrir el pestillo" },
     ];
     const res = await resolveInput(opts({ translate: tr({ ambiguous: true, alternatives }) }));
     expect(res).toEqual({ kind: "clarify", alternatives });
   });
 
   it("pide desambiguación si la confianza es baja", async () => {
-    const alternatives = [{ command: "x", display: "x" }];
+    const alternatives = [
+      { command: "open box", display: "abrir la caja" },
+      { command: "open latch", display: "abrir el pestillo" },
+    ];
     const res = await resolveInput(opts({ translate: tr({ confidence: 0.4, alternatives }) }));
     expect(res).toEqual({ kind: "clarify", alternatives });
   });
@@ -77,14 +80,81 @@ describe("resolveInput", () => {
       opts({
         translate: tr({
           ambiguous: true,
-          alternatives: [{ command: "open mailbox", display: "  " }],
+          alternatives: [
+            { command: "open box", display: "  " },
+            { command: "open latch", display: "abrir el pestillo" },
+          ],
         }),
       }),
     );
     expect(res).toEqual({
       kind: "clarify",
-      alternatives: [{ command: "open mailbox", display: "open mailbox" }],
+      alternatives: [
+        { command: "open box", display: "open box" },
+        { command: "open latch", display: "abrir el pestillo" },
+      ],
     });
+  });
+
+  it("descarta candidatas duplicadas, iguales al comando principal o a la entrada", async () => {
+    const res = await resolveInput(
+      opts({
+        rawInput: "mirar arroyo",
+        translate: tr({
+          ambiguous: true,
+          command: "look at stream",
+          alternatives: [
+            { command: "mirar arroyo", display: "mirar arroyo" },
+            { command: "look at stream", display: "mirar arroyo" },
+            { command: "LOOK   AT   STREAM", display: "mirar arroyo" },
+            { command: "examine stream", display: "examinar arroyo" },
+            { command: "examine  stream ", display: "mirar arroyo (forma abreviada)" },
+            { command: "look at creek", display: "mirar arroyo (creek)" },
+          ],
+        }),
+      }),
+    );
+    expect(res).toEqual({
+      kind: "clarify",
+      alternatives: [
+        { command: "examine stream", display: "examinar arroyo" },
+        { command: "look at creek", display: "mirar arroyo (creek)" },
+      ],
+    });
+  });
+
+  it("colapsa al comando principal cuando no queda ninguna candidata distinta", async () => {
+    const res = await resolveInput(
+      opts({
+        translate: tr({
+          ambiguous: true,
+          alternatives: [
+            { command: "open mailbox", display: "abrir el buzón" },
+            { command: "OPEN MAILBOX", display: "abrir el buzón" },
+          ],
+        }),
+      }),
+    );
+    expect(res).toEqual({ kind: "send", command: "open mailbox", notices: [] });
+  });
+
+  it("colapsa al comando principal cuando solo queda una candidata distinta", async () => {
+    const res = await resolveInput(
+      opts({
+        translate: tr({
+          ambiguous: true,
+          alternatives: [{ command: "open box", display: "abrir la caja" }],
+        }),
+      }),
+    );
+    expect(res).toEqual({ kind: "send", command: "open mailbox", notices: [] });
+  });
+
+  it("ambiguous con candidatas vacías envía el comando principal", async () => {
+    const res = await resolveInput(
+      opts({ translate: tr({ ambiguous: true, confidence: 0.2, alternatives: [] }) }),
+    );
+    expect(res).toEqual({ kind: "send", command: "open mailbox", notices: [] });
   });
 
   it("envía sin traducir y avisa si el idioma del juego es desconocido", async () => {

@@ -503,8 +503,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       confidence: 0.2,
       ambiguous: true,
       alternatives: [
-        { command: "open mailbox", display: "abrir el buzón" },
         { command: "open box", display: "abrir la caja" },
+        { command: "open latch", display: "abrir el pestillo" },
       ],
     });
     const app = buildApp();
@@ -515,11 +515,57 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect(res.json()).toEqual({
       kind: "clarify",
       alternatives: [
-        { command: "open mailbox", display: "abrir el buzón" },
         { command: "open box", display: "abrir la caja" },
+        { command: "open latch", display: "abrir el pestillo" },
       ],
     });
     expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(0);
+  });
+
+  it("el cuerpo de desambiguación descarta candidatas redundantes", async () => {
+    translate = async () => ({
+      command: "open mailbox",
+      sourceLanguage: "es",
+      confidence: 0.2,
+      ambiguous: true,
+      alternatives: [
+        { command: "open mailbox", display: "abrir el buzón" },
+        { command: "open box", display: "abrir la caja" },
+        { command: "OPEN  BOX", display: "abrir la caja" },
+        { command: "open latch", display: "abrir el pestillo" },
+      ],
+    });
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { playerLanguage: "es" });
+    const res = await post(app, `/sessions/${id}/turns`, a, { input: "abre" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({
+      kind: "clarify",
+      alternatives: [
+        { command: "open box", display: "abrir la caja" },
+        { command: "open latch", display: "abrir el pestillo" },
+      ],
+    });
+  });
+
+  it("desambiguación con candidatas todo redundantes colapsa al comando principal", async () => {
+    translate = async () => ({
+      command: "open mailbox",
+      sourceLanguage: "es",
+      confidence: 0.2,
+      ambiguous: true,
+      alternatives: [
+        { command: "open mailbox", display: "abrir el buzón" },
+        { command: "OPEN MAILBOX", display: "abrir el buzón" },
+      ],
+    });
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { playerLanguage: "es" });
+    const res = await post(app, `/sessions/${id}/turns`, a, { input: "abre" });
+    // Sin dfrotz el turno colapsado no llega a ejecutarse, pero ya no hay desambiguación (D3).
+    expect(res.json()).not.toMatchObject({ kind: "clarify" });
   });
 
   it("la traducción usa el idioma efectivo de la partida (override sobre el del juego)", async () => {
@@ -625,8 +671,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       confidence: 0.2,
       ambiguous: true,
       alternatives: [
-        { command: "open mailbox", display: "abrir el buzón" },
         { command: "open box", display: "abrir la caja" },
+        { command: "open latch", display: "abrir el pestillo" },
       ],
     });
     const app = buildApp();
@@ -637,8 +683,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect(res.json()).toEqual({
       kind: "clarify",
       alternatives: [
-        { command: "open mailbox", display: "abrir el buzón" },
         { command: "open box", display: "abrir la caja" },
+        { command: "open latch", display: "abrir el pestillo" },
       ],
     });
     // La partida no cambió: sin rollback ni turno reejecutado (fix-edit-input-translation, D1).
@@ -681,8 +727,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       confidence: 0.2,
       ambiguous: true,
       alternatives: [
-        { command: "open mailbox", display: "abrir el buzón" },
         { command: "open box", display: "abrir la caja" },
+        { command: "open latch", display: "abrir el pestillo" },
       ],
     });
     const app = buildApp();
