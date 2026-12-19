@@ -7,6 +7,7 @@ import {
   type TranslationResult,
 } from "./provider.js";
 import { styleSystemPrompt, styleUserPrompt } from "./style-prompt.js";
+import { translationSystemPrompt, translationUserPrompt } from "./translation-prompt.js";
 
 export interface OllamaProviderOptions {
   readonly baseUrl: string;
@@ -143,20 +144,11 @@ export function createOllamaProvider(opts: OllamaProviderOptions): LlmProvider {
 
   return {
     async translate(input, ctx): Promise<TranslationResult> {
-      const displayLanguage =
-        ctx.playerLanguage === "auto" ? "el detectado en la entrada" : ctx.playerLanguage;
-      const system =
-        `Traduce el comando del jugador al idioma del parser del juego (${ctx.gameLanguage}). ` +
-        `Devuelve command en ese idioma, el sourceLanguage ISO 639-1 de la entrada y una confidence de 0 a 1. ` +
-        `Marca ambiguous solo si hay dos o más interpretaciones genuinamente distintas: distinto objeto o acción ` +
-        `del parser según el contexto reciente del juego. Los sinónimos o paráfrasis de la misma intención no ` +
-        `son desambiguación: si existe un único comando razonable, ambiguous es false. ` +
-        `alternatives incluye solo comandos del juego semánticamente distintos entre sí y de command, nunca la ` +
-        `entrada del jugador ni una paráfrasis de ella, con los nombres que el contexto del juego sugiere para ` +
-        `el parser. Cada alternativa es un par { command, display }: command en el idioma del juego y ` +
-        `display en el idioma del jugador (${displayLanguage}).`;
-      const user = `Entrada: ${input}\nContexto reciente del juego:\n${ctx.recentOutput}`;
-      const raw = await call(TRANSLATION_SCHEMA, system, user);
+      const raw = await call(
+        TRANSLATION_SCHEMA,
+        translationSystemPrompt(ctx),
+        translationUserPrompt(input, ctx.recentOutput),
+      );
       const parsed = TranslationResultSchema.safeParse(raw);
       if (!parsed.success)
         throw new ProviderError("invalid_response", "traducción fuera de esquema");
