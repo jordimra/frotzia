@@ -53,11 +53,14 @@ const HINTS: Readonly<Record<string, string>> = {
     "copia el secreto de la misma OAuth App de GitHub, o deja ambas variables de GitHub vacías.",
   DEV_LOGIN:
     "configura un par OAUTH_* de Google o GitHub, o pon DEV_LOGIN=true (solo desarrollo, nunca en producción).",
+  LLM_PROVIDER:
+    "usa openai (por defecto, API compatible con OpenAI) u ollama (API nativa de Ollama).",
   LLM_BASE_URL:
-    "endpoint compatible con OpenAI que empiece por http:// o https://. Si no usas LLM, deja vacías LLM_BASE_URL, LLM_MODEL y LLM_API_KEY.",
+    "URL que empiece por http:// o https://: con openai, p. ej. https://api.openai.com/v1; con ollama, http://127.0.0.1:11434. Si no usas LLM, deja vacías LLM_BASE_URL y LLM_MODEL (y LLM_API_KEY salvo con ollama).",
   LLM_MODEL:
-    "nombre del modelo del endpoint. Si no usas LLM, deja vacías las tres variables LLM_*.",
-  LLM_API_KEY: "clave del endpoint. Si no usas LLM, deja vacías las tres variables LLM_*.",
+    "nombre del modelo, p. ej. model-x (openai) o gemma4:e2b (ollama). Si no usas LLM, deja vacías LLM_BASE_URL y LLM_MODEL.",
+  LLM_API_KEY:
+    "clave del endpoint (obligatoria con LLM_PROVIDER=openai; con ollama déjala vacía). Si no usas LLM, deja vacías LLM_BASE_URL y LLM_MODEL.",
   SESSION_TTL_DAYS: "número entero de días mayor que cero, p. ej. 30.",
   ADMIN_IDENTITIES:
     "lista separada por comas de provider:externalId, p. ej. google:123,github:456.",
@@ -121,6 +124,7 @@ const envSchema = z.object({
     )
     .pipe(z.array(adminIdentity)),
 
+  LLM_PROVIDER: z.enum(["openai", "ollama"]).default("openai"),
   LLM_BASE_URL: httpUrl.optional(),
   LLM_MODEL: z.string().min(1).optional(),
   LLM_API_KEY: z.string().min(1).optional(),
@@ -155,10 +159,14 @@ export interface OAuthCredentials {
   readonly clientSecret: string;
 }
 
+export type LlmProviderKind = "openai" | "ollama";
+
 export interface LlmConfig {
+  readonly provider: LlmProviderKind;
   readonly baseUrl: string;
   readonly model: string;
-  readonly apiKey: string;
+  /** Obligatoria con provider "openai"; ausente con "ollama" si no se definió. */
+  readonly apiKey?: string;
   readonly timeoutMs: number;
   readonly requestsPerMinute: number;
   readonly dailyTokenBudget: number;
@@ -242,14 +250,22 @@ function groupIssues(e: z.infer<typeof envSchema>): ConfigIssue[] {
     }
   }
 
-  const llmVars = ["LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY"] as const;
-  const llmSet = llmVars.filter((v) => e[v] !== undefined);
-  if (llmSet.length > 0) {
-    for (const v of llmVars) {
+  const llmRequired =
+    e.LLM_PROVIDER === "ollama"
+      ? (["LLM_BASE_URL", "LLM_MODEL"] as const)
+      : (["LLM_BASE_URL", "LLM_MODEL", "LLM_API_KEY"] as const);
+  const llmGroupPresent =
+    llmRequired.some((v) => e[v] !== undefined) || e.LLM_API_KEY !== undefined;
+  if (llmGroupPresent) {
+    const requiredText =
+      e.LLM_PROVIDER === "ollama"
+        ? "LLM_BASE_URL y LLM_MODEL"
+        : "LLM_BASE_URL, LLM_MODEL y LLM_API_KEY";
+    for (const v of llmRequired) {
       if (e[v] === undefined) {
         issues.push({
           variable: v,
-          problem: `falta; LLM_BASE_URL, LLM_MODEL y LLM_API_KEY deben estar completas o vacías a la vez`,
+          problem: `falta; ${requiredText} deben estar completas o vacías a la vez`,
           hint: hintFor(v),
         });
       }
@@ -344,11 +360,12 @@ export function loadConfig(
   const devLogin = e.DEV_LOGIN === "true";
 
   const llm: LlmConfig | null =
-    e.LLM_BASE_URL && e.LLM_MODEL && e.LLM_API_KEY
+    e.LLM_BASE_URL && e.LLM_MODEL && (e.LLM_PROVIDER === "ollama" || e.LLM_API_KEY)
       ? {
+          provider: e.LLM_PROVIDER,
           baseUrl: e.LLM_BASE_URL.replace(/\/+$/, ""),
           model: e.LLM_MODEL,
-          apiKey: e.LLM_API_KEY,
+          ...(e.LLM_API_KEY !== undefined ? { apiKey: e.LLM_API_KEY } : {}),
           timeoutMs: e.LLM_TIMEOUT_MS,
           requestsPerMinute: e.LLM_REQUESTS_PER_MINUTE,
           dailyTokenBudget: e.LLM_DAILY_TOKEN_BUDGET,

@@ -105,8 +105,9 @@ Variables principales (la lista completa está en `.env.example` y `server/src/c
 - **Historias y dfrotz**: `STORIES_DIR`, `DFROTZ_PATH`, `SAVE_TMP_DIR`.
 - **OAuth**: `OAUTH_GOOGLE_CLIENT_ID/SECRET`, `OAUTH_GITHUB_CLIENT_ID/SECRET`, `SESSION_TTL_DAYS`,
   `ADMIN_IDENTITIES` (lista `provider:externalId` opcional).
-- **LLM**: `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_TIMEOUT_MS`, `LLM_REQUESTS_PER_MINUTE`,
-  `LLM_DAILY_TOKEN_BUDGET`.
+- **LLM**: `LLM_PROVIDER` (`openai` por defecto, o `ollama`), `LLM_BASE_URL`, `LLM_MODEL`,
+  `LLM_API_KEY` (obligatoria con `openai`; vacía con `ollama`), `LLM_TIMEOUT_MS`,
+  `LLM_REQUESTS_PER_MINUTE`, `LLM_DAILY_TOKEN_BUDGET`.
 - **Límites de runtime**: `MAX_INPUT_CHARS`, `TURN_TIMEOUT_MS`, `MAX_PROCESSES_GLOBAL`,
   `MAX_PROCESSES_PER_USER`, entre otras.
 
@@ -119,8 +120,22 @@ corregirla):
 - **`STORIES_DIR`** fuera de desarrollo. En modo local sin definirla se usa `fixtures/stories`.
 - **`DFROTZ_PATH`** en modo local (en Docker lo fija la imagen).
 
-Opcional: la capa LLM. Si `LLM_BASE_URL`, `LLM_MODEL` y `LLM_API_KEY` están vacías, los comandos se
-envían tal cual y la salida llega en crudo (`RAW`) con un aviso. No hace falta ningún endpoint.
+Opcional: la capa LLM. Si `LLM_BASE_URL` y `LLM_MODEL` están vacías (y `LLM_API_KEY` con `openai`), los
+comandos se envían tal cual y la salida llega en crudo (`RAW`) con un aviso. No hace falta ningún endpoint.
+
+Para usar un Ollama en un servidor de la LAN sin clave, en `.env`:
+
+```
+LLM_PROVIDER=ollama
+LLM_BASE_URL=http://192.168.1.10:11434
+LLM_MODEL=gemma4:e2b
+LLM_API_KEY=
+```
+
+Si frotzia y Ollama están en la misma máquina (sin docker compose), usa `http://127.0.0.1:11434`. Con
+docker compose, `127.0.0.1` es el propio contenedor del servidor: usa `host.docker.internal` o la IP
+del host en la red (p. ej. `http://192.168.1.10:11434`). Si Ollama no responde o el modelo no está
+descargado, el arranque y `npm run check` muestran un aviso y la app sigue funcionando en modo RAW.
 
 El fichero `.env` nunca se sube al repositorio. Las credenciales deben vivir solo en el servidor.
 

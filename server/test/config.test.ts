@@ -229,6 +229,68 @@ describe("validación por grupos (runtime-config)", () => {
   });
 });
 
+describe("LLM_PROVIDER y proveedor Ollama", () => {
+  const ollamaBase = {
+    ...base,
+    LLM_PROVIDER: "ollama",
+    LLM_BASE_URL: "http://127.0.0.1:11434",
+    LLM_MODEL: "gemma4:e2b",
+  } as Record<string, string>;
+  delete ollamaBase.LLM_API_KEY;
+
+  it("por defecto el proveedor es openai", () => {
+    expect(loadConfig({ ...base }).llm?.provider).toBe("openai");
+  });
+
+  it("ollama sin clave es válido y apiKey queda ausente", () => {
+    const cfg = loadConfig(ollamaBase);
+    expect(cfg.llm?.provider).toBe("ollama");
+    expect(cfg.llm?.model).toBe("gemma4:e2b");
+    expect(cfg.llm?.baseUrl).toBe("http://127.0.0.1:11434");
+    expect("apiKey" in (cfg.llm ?? {})).toBe(false);
+  });
+
+  it("ollama con clave también es válido", () => {
+    expect(loadConfig({ ...ollamaBase, LLM_API_KEY: "ignorada" }).llm?.apiKey).toBe("ignorada");
+  });
+
+  it("ollama con solo URL falla nombrando LLM_MODEL", () => {
+    const env = { ...ollamaBase };
+    delete env.LLM_MODEL;
+    try {
+      loadConfig(env);
+      expect.unreachable();
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as ConfigError).issues.some((i) => i.startsWith("LLM_MODEL"))).toBe(true);
+    }
+  });
+
+  it("un proveedor desconocido falla nombrando LLM_PROVIDER", () => {
+    try {
+      loadConfig({ ...base, LLM_PROVIDER: "localai" });
+      expect.unreachable();
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as ConfigError).details.some((d) => d.variable === "LLM_PROVIDER")).toBe(true);
+    }
+  });
+
+  it("openai explícito sin clave sigue siendo inválido", () => {
+    const env = { ...base, LLM_PROVIDER: "openai" } as Record<string, string>;
+    delete env.LLM_API_KEY;
+    expect(() => loadConfig(env)).toThrow(/LLM_API_KEY/);
+  });
+
+  it("LLM_PROVIDER sin URL ni modelo no activa el LLM", () => {
+    const env: Record<string, string> = { ...base, LLM_PROVIDER: "ollama" };
+    delete env.LLM_BASE_URL;
+    delete env.LLM_MODEL;
+    delete env.LLM_API_KEY;
+    expect(loadConfig(env).llm).toBeNull();
+  });
+});
+
 describe("ADMIN_IDENTITIES con login de desarrollo (2.4)", () => {
   it("acepta dev:<nombre> fuera de producción", () => {
     const cfg = loadConfig({ ...base, ADMIN_IDENTITIES: "dev:ana", NODE_ENV: "development" });

@@ -14,7 +14,7 @@ import { createOAuthProviders } from "./auth/oauth.js";
 import { registerAuthRoutes } from "./web/auth-routes.js";
 import { registerGameRoutes, type GameSlot } from "./web/game-routes.js";
 import { registerClient } from "./web/static.js";
-import { createOpenAiCompatibleProvider } from "./llm/openai-compatible.js";
+import { createProviderFor } from "./llm/create-provider.js";
 import { DisabledLlmProvider } from "./llm/disabled-provider.js";
 import { LlmQuota } from "./llm/quota.js";
 import type { LlmProvider } from "./llm/provider.js";
@@ -85,11 +85,7 @@ async function main(): Promise<void> {
     : null;
   const llmFor = (userId: string): LlmProvider => {
     if (!llm) return new DisabledLlmProvider();
-    return createOpenAiCompatibleProvider({
-      baseUrl: llm.baseUrl,
-      apiKey: llm.apiKey,
-      model: llm.model,
-      timeoutMs: llm.timeoutMs,
+    return createProviderFor(llm, {
       onUsage: (tokens) => {
         if (tokens > 0 && quota) void quota.recordTokens(userId, tokens).catch(() => undefined);
       },

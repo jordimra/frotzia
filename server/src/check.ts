@@ -14,6 +14,7 @@ import {
   type ConfigIssue,
 } from "./config.js";
 import { findRepoRoot } from "./paths.js";
+import { probeOllama } from "./llm/ollama-probe.js";
 
 export interface DependencyReport {
   readonly issues: readonly ConfigIssue[];
@@ -78,6 +79,20 @@ export async function checkDependencies(
       });
     } finally {
       await client.close().catch(() => undefined);
+    }
+  }
+
+  // LLM con Ollama (llm-provider): aviso, nunca incidencia; no impide arrancar.
+  if (config.llm?.provider === "ollama") {
+    const status = await probeOllama({ baseUrl: config.llm.baseUrl, model: config.llm.model });
+    if (status === "unreachable") {
+      warnings.push(
+        "LLM (Ollama) no responde: la traducción y la estilización fallarán hasta que el servidor esté disponible; las salidas se entregarán en crudo (RAW).",
+      );
+    } else if (status === "model_missing") {
+      warnings.push(
+        `LLM (Ollama): el modelo ${config.llm.model} no está descargado; ejecuta \`ollama pull ${config.llm.model}\` en el servidor de Ollama.`,
+      );
     }
   }
 

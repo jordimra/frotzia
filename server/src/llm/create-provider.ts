@@ -1,0 +1,30 @@
+import type { LlmConfig } from "../config.js";
+import { createOllamaProvider } from "./ollama-provider.js";
+import { createOpenAiCompatibleProvider } from "./openai-compatible.js";
+import type { LlmProvider } from "./provider.js";
+
+export interface CreateProviderOptions {
+  readonly onUsage?: (totalTokens: number) => void;
+  readonly fetchImpl?: typeof fetch;
+}
+
+/** Construye el adaptador LlmProvider según `LLM_PROVIDER` (openai por defecto u ollama). */
+export function createProviderFor(llm: LlmConfig, opts: CreateProviderOptions = {}): LlmProvider {
+  const common = {
+    baseUrl: llm.baseUrl,
+    model: llm.model,
+    timeoutMs: llm.timeoutMs,
+    ...(opts.onUsage ? { onUsage: opts.onUsage } : {}),
+    ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}),
+  };
+  if (llm.provider === "ollama") {
+    return createOllamaProvider({
+      ...common,
+      ...(llm.apiKey !== undefined ? { apiKey: llm.apiKey } : {}),
+    });
+  }
+  if (llm.apiKey === undefined) {
+    throw new Error("LLM_API_KEY es obligatoria con LLM_PROVIDER=openai");
+  }
+  return createOpenAiCompatibleProvider({ ...common, apiKey: llm.apiKey });
+}
