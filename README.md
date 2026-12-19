@@ -59,9 +59,10 @@ existe, el `gameId` se deriva del nombre del fichero y el título es ese nombre 
 pulsación para continuar. Cada entrada es una línea que se envía al intérprete, en orden; la
 cadena vacía `""` es una pulsación (Enter sin teclas). El turno 0 muestra la salida de esta
 secuencia: la escena de inicio, no el menú previo. Si el juego no llega a un prompt donde el
-guardado funcione, la creación falla con `intro_not_reached` (422) y el motivo queda en el log del
-servidor. Límites: hasta 10 entradas, de 200 caracteres cada una y sin saltos de línea. Una entrada
-inválida deja esa historia fuera del catálogo.
+guardado funcione, la preparación falla con `intro_not_reached`: la partida queda en estado
+`failed` con ese `statusError` (el stream de introducción informa el error con estado 422) y el
+motivo queda en el log del servidor. Límites: hasta 10 entradas, de 200 caracteres cada una y sin
+saltos de línea. Una entrada inválida deja esa historia fuera del catálogo.
 
 **`saves: false`**: la partida se juega sin guardar. La creación y los turnos no escriben saves, la
 edición de mensajes (rollback) responde 422 `save_unavailable`, y si el proceso se pierde la

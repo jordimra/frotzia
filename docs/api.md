@@ -85,12 +85,15 @@ admiten guardado: se juegan sin saves y no se pueden editar ni rehidratar.
 
 ### POST /sessions · sesión
 
-Cuerpo `{ "gameId": "advent", "playerLanguage": "auto" | "es" | … }`. Crea la partida, arranca el
-intérprete, envía las entradas de introducción configuradas para ese juego y persiste el turno 0.
-201 con `{ id, gameId, playerLanguage, stylingEnabled, savesSupported, intro }`.
-404 `unknown_game`, 400 `invalid_request`, 422 `intro_not_reached` (el juego no llegó a un prompt
-donde el guardado funcione tras la introducción), 410 `session_ended` (el proceso terminó durante
-la introducción).
+Cuerpo `{ "gameId": "advent", "playerLanguage": "auto" | "es" | … }`. Crea la partida con estado
+`creating` y su directorio de saves y responde **201 inmediato** con
+`{ id, gameId, playerLanguage, stylingEnabled, savesSupported }` (sin `intro`). La preparación
+(arranque del intérprete, entradas de introducción, turno 0 y estilización) corre en segundo plano;
+su progreso se observa en `GET /sessions/:id` (campo `status`) y en el stream
+`GET /sessions/:id/intro`.
+404 `unknown_game`, 400 `invalid_request`. Los fallos de preparación ya no se responden aquí: la
+partida pasa a `failed` con `statusError` identificable (`intro_not_reached`, `spawn_failed`,
+`user_limit`, `global_limit`, `creation_lost`, …) y se informan por esos dos canales.
 
 ### GET /sessions · sesión
 
@@ -101,9 +104,26 @@ save.
 
 ### GET /sessions/:id · sesión
 
-Detalle con los turnos en orden: `{ id, gameId, playerLanguage, stylingEnabled, savesSupported, finished, activeTurn, turns: [ { number, input, rawOutput, styledOutput, fallbackReason } ] }`.
+Detalle con los turnos en orden: `{ id, gameId, playerLanguage, stylingEnabled, savesSupported, finished, status, activeTurn, turns: [ { number, input, rawOutput, styledOutput, fallbackReason } ] }`.
+`status` es el estado de preparación: `creating` (todavía preparándose), `ready` o `failed`; si es
+`failed`, `statusError` trae el código identificable del fallo. Los documentos heredados sin el
+campo se interpretan como `ready`.
 `styledOutput` es null si se entregó la salida cruda; `fallbackReason` indica el motivo (`validation_failed`, `provider_unavailable`, `limit_reached`, `llm_disabled` si no hay LLM configurado).
 `savesSupported` indica si el juego admite guardado; `finished` que la partida ya no admite turnos.
+
+### GET /sessions/:id/intro · sesión
+
+Stream SSE (`text/event-stream`) de la introducción del turno 0. Query `stream`: `1` activa la
+reproducción en trozos, ausente u otro valor la desactiva. Eventos:
+
+- `token`: texto provisional de la estilización del turno 0 (solo hay tokens si la estilización
+  produjo deltas; con `stream=1` y sin tokens, la salida final se reproduce en trozos antes de
+  `final`).
+- `final`: turno 0 persistido, mismo JSON que los elementos de `turns`.
+- `error`: `{ status, error, message }` con el estado HTTP equivalente del fallo de preparación.
+
+Un suscriptor tardío recibe el buffer de eventos ya emitidos y después los eventos en vivo; si la
+preparación ya terminó, el terminal se lee de la base de datos y la respuesta se cierra.
 
 ### DELETE /sessions/:id · sesión
 
@@ -133,9 +153,11 @@ Errores: 400 `invalid_input` (vacía o demasiado larga) y `unknown_command` (met
 422 `save_unavailable` (la partida es de un juego sin guardado: no admite deshacer),
 504 `timeout`, 429 `user_limit` (demasiados procesos del usuario), 503 `global_limit` (sin capacidad global de procesos).
 
-Con `"stream": true` y éxito, la respuesta es `text/event-stream` con dos eventos:
-`event: turn` y `event: final`, ambos con el mismo JSON del resultado. Los eventos `token`
-para mostrar texto provisional aún no están implementados.
+Con `"stream": true`, la respuesta es `text/event-stream`: eventos `token` con el texto provisional
+mientras se estiliza, y al terminar `event: turn` y `event: final` con el mismo JSON del resultado
+(o `event: error` con `{ ...cuerpo, status }` llevando el estado HTTP que se habría respondido).
+Sin tokens de estilización (p. ej. sin LLM), la salida final se reproduce en trozos como `token`
+antes de `turn`/`final`.
 
 ### POST /sessions/:id/turns/:n/edit · sesión
 
