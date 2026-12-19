@@ -88,11 +88,11 @@ describe("effectiveSettings", () => {
   it("openai sin clave con URL y modelo es configuración válida sin credenciales", () => {
     // Relay local que no pide clave (allow-keyless-openai-provider): configuración completa.
     const eff = effectiveSettings(noLlm, {
-      llm: { baseUrl: "http://192.168.1.11:8080/v1", model: "relay-modelo" },
+      llm: { baseUrl: "http://relay.local/v1", model: "relay-modelo" },
     });
     expect(eff.llm).toEqual({
       provider: "openai",
-      baseUrl: "http://192.168.1.11:8080/v1",
+      baseUrl: "http://relay.local/v1",
       model: "relay-modelo",
       timeoutMs: 15_000,
     });
