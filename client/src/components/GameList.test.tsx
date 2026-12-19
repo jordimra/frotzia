@@ -86,10 +86,11 @@ describe("GameList (11.1)", () => {
     expect(onCreate).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(`${dict.newGame} — Advent`)).toBeTruthy();
-    expect(within(dialog).getByRole("combobox")).toHaveProperty("value", "auto");
+    expect(within(dialog).getAllByRole("combobox")[0]).toHaveProperty("value", "auto");
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
     expect(onCreate).toHaveBeenCalledWith("advent", {
       playerLanguage: "auto",
+      gameLanguage: "auto",
       stylingEnabled: true,
       streaming: false,
     });
@@ -109,7 +110,7 @@ describe("GameList (11.1)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
     const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "es" } });
+    fireEvent.change(within(dialog).getAllByRole("combobox")[0]!, { target: { value: "es" } });
     // La estilización viene activada y el streaming desactivado por defecto.
     expect(within(dialog).getByLabelText(dict.styling)).toHaveProperty("checked", true);
     expect(within(dialog).getByLabelText(dict.streaming)).not.toHaveProperty("checked", true);
@@ -118,6 +119,7 @@ describe("GameList (11.1)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
     expect(onCreate).toHaveBeenCalledWith("advent", {
       playerLanguage: "es",
+      gameLanguage: "auto",
       stylingEnabled: false,
       streaming: true,
     });
@@ -250,7 +252,12 @@ describe("GameList: progreso y memoria del diálogo de nueva partida", () => {
   });
 
   it("el diálogo se rellena con los ajustes de la última partida creada", () => {
-    setLastNewGameOptions({ playerLanguage: "es", stylingEnabled: false, streaming: true });
+    setLastNewGameOptions({
+      playerLanguage: "es",
+      gameLanguage: "fr",
+      stylingEnabled: false,
+      streaming: true,
+    });
     render(
       <GameList
         dict={dict}
@@ -263,7 +270,10 @@ describe("GameList: progreso y memoria del diálogo de nueva partida", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByRole("combobox")).toHaveProperty("value", "es");
+    // Selector 1: idioma de escritura; selector 2: idioma del juego (add-session-game-language).
+    const comboboxes = within(dialog).getAllByRole("combobox");
+    expect(comboboxes[0]).toHaveProperty("value", "es");
+    expect(comboboxes[1]).toHaveProperty("value", "fr");
     expect(within(dialog).getByLabelText(dict.styling)).not.toHaveProperty("checked", true);
     expect(within(dialog).getByLabelText(dict.streaming)).toHaveProperty("checked", true);
   });
@@ -351,6 +361,7 @@ describe("GameList: juegos sin guardado (4b.8)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
     expect(onCreate).toHaveBeenCalledWith("aisle", {
       playerLanguage: "auto",
+      gameLanguage: "auto",
       stylingEnabled: true,
       streaming: false,
     });

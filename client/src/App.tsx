@@ -169,7 +169,8 @@ export function App() {
   async function createGame(gameId: string, options: NewGameOptions): Promise<void> {
     let createdId: string;
     try {
-      createdId = (await api.createSession(gameId, options.playerLanguage)).id;
+      createdId = (await api.createSession(gameId, options.playerLanguage, options.gameLanguage))
+        .id;
     } catch (err) {
       setError(messageFor(dict, err));
       return;

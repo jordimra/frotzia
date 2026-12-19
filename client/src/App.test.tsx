@@ -134,6 +134,7 @@ describe("App: crear partida con configuración inicial", () => {
     id: "new1",
     gameId: "advent",
     playerLanguage: "es",
+    gameLanguage: "auto",
     stylingEnabled: false,
     savesSupported: true,
     finished: false,
@@ -159,13 +160,14 @@ describe("App: crear partida con configuración inicial", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Neues Spiel" }));
     const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "es" } });
+    // El diálogo tiene dos selectores: idioma de escritura y idioma del juego (add-session-game-language).
+    fireEvent.change(within(dialog).getAllByRole("combobox")[0]!, { target: { value: "es" } });
     // La estilización viene activada por defecto y el streaming desactivado.
     fireEvent.click(within(dialog).getByLabelText("Stilisierung"));
     fireEvent.click(within(dialog).getByLabelText("Ausgabe streamen"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Bestätigen" }));
 
-    await waitFor(() => expect(api.createSession).toHaveBeenCalledWith("advent", "es"));
+    await waitFor(() => expect(api.createSession).toHaveBeenCalledWith("advent", "es", "auto"));
     await waitFor(() =>
       expect(api.updateSettings).toHaveBeenCalledWith("new1", { stylingEnabled: false }),
     );
@@ -212,7 +214,7 @@ describe("App: crear partida con configuración inicial", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Neues Spiel" }));
     const dialog = screen.getByRole("dialog");
-    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "es" } });
+    fireEvent.change(within(dialog).getAllByRole("combobox")[0]!, { target: { value: "es" } });
     fireEvent.click(within(dialog).getByLabelText("Stilisierung"));
     fireEvent.click(within(dialog).getByLabelText("Ausgabe streamen"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Bestätigen" }));
@@ -222,6 +224,7 @@ describe("App: crear partida con configuración inicial", () => {
     );
     expect(getLastNewGameOptions()).toEqual({
       playerLanguage: "es",
+      gameLanguage: "auto",
       stylingEnabled: false,
       streaming: true,
     });

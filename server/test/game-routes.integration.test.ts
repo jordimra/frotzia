@@ -18,7 +18,7 @@ import { ProcessPool } from "../src/game/process-pool.js";
 import { registerGameRoutes, type GameSlot } from "../src/web/game-routes.js";
 import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
 import { LlmQuota, LlmLimitError, type UsageStore } from "../src/llm/quota.js";
-import type { LlmProvider, TranslationResult } from "../src/llm/provider.js";
+import type { LlmProvider, TranslateContext, TranslationResult } from "../src/llm/provider.js";
 import type { CatalogGame } from "../src/game/catalog.js";
 import type { EffectiveSettings } from "../src/settings/index.js";
 
@@ -54,7 +54,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
   let conn: MongoConnection;
   let repos: Repositories;
   let catalog: CatalogGame[];
-  let translate: (input: string) => Promise<TranslationResult>;
+  let translate: (input: string, ctx?: TranslateContext) => Promise<TranslationResult>;
 
   beforeAll(async () => {
     repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
@@ -141,7 +141,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       translatorFor: (userId) =>
         quota.guard(
           userId,
-          { translate: (input) => translate(input) } as Pick<LlmProvider, "translate">,
+          { translate: (input, ctx) => translate(input, ctx) } as Pick<LlmProvider, "translate">,
           SETTINGS.quotas,
         ),
       ...(opts.withStyling
@@ -258,6 +258,38 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     }
     expect(doc?.status).toBe("failed");
     expect(doc?.statusError).toBe("spawn_failed");
+  });
+
+  it("crear partida persiste el idioma del juego y el detalle lo expone", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const res = await post(app, "/sessions", u, {
+      gameId: "advent",
+      playerLanguage: "en",
+      gameLanguage: "es",
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ gameLanguage: "es" });
+    const id = (res.json() as { id: string }).id;
+    expect((await repos.playSessions.findById(id))?.gameLanguage).toBe("es");
+    const detail = await app.inject({
+      method: "GET",
+      url: `/sessions/${id}`,
+      headers: { cookie: u.cookie },
+    });
+    expect(detail.json()).toMatchObject({ gameLanguage: "es" });
+  });
+
+  it("una partida heredada sin idioma del juego se lee como auto", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const id = await seedSession(u.id);
+    const detail = await app.inject({
+      method: "GET",
+      url: `/sessions/${id}`,
+      headers: { cookie: u.cookie },
+    });
+    expect(detail.json()).toMatchObject({ gameLanguage: "auto" });
   });
 
   it("el detalle informa el estado de preparación y el error de las fallidas", async () => {
@@ -418,6 +450,28 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect(styling.statusCode).toBe(409);
   });
 
+  it("ajustes: gameLanguage válido se guarda; uno no soportado responde 400", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id);
+    const patch = (payload: unknown) =>
+      app.inject({
+        method: "PATCH",
+        url: `/sessions/${id}/settings`,
+        headers: {
+          cookie: a.cookie,
+          origin: ORIGIN,
+          "x-csrf-token": a.csrf,
+          "content-type": "application/json",
+        },
+        payload: payload as Record<string, unknown>,
+      });
+    const ok = await patch({ gameLanguage: "fr" });
+    expect(ok.json()).toMatchObject({ gameLanguage: "fr" });
+    expect((await repos.playSessions.findById(id))?.gameLanguage).toBe("fr");
+    expect((await patch({ gameLanguage: "xx" })).statusCode).toBe(400);
+  });
+
   it("meta-comandos: desconocido 400; reinicio sin confirmar 409 sin tocar la partida", async () => {
     const app = buildApp();
     const a = await userWithSession("a");
@@ -457,6 +511,37 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ kind: "clarify", alternatives: ["open mailbox", "open box"] });
     expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(0);
+  });
+
+  it("la traducción usa el idioma efectivo de la partida (override sobre el del juego)", async () => {
+    let seen: string | null = null;
+    translate = async (_input, ctx) => {
+      seen = ctx?.gameLanguage ?? null;
+      return { command: "open mailbox", sourceLanguage: "es", confidence: 0.95, ambiguous: false };
+    };
+    const app = buildApp();
+    const a = await userWithSession("a");
+    // La partida se juega en "en" (igual que el juego) pero fuerza el idioma del juego a "es".
+    const id = await seedSession(a.id, { playerLanguage: "en" });
+    await repos.playSessions.setGameLanguage(id, "es");
+    const res = await post(app, `/sessions/${id}/turns`, a, { input: "abre el buzón" });
+    // Sin dfrotz el turno no llega a ejecutarse, pero la traducción ya vio el idioma efectivo.
+    expect(seen).toBe("es");
+    expect(res.statusCode).not.toBe(200);
+  });
+
+  it("playerLanguage igual al override se envía sin llamar al traductor", async () => {
+    let called = false;
+    translate = async () => {
+      called = true;
+      throw new Error("no debe llamarse");
+    };
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { playerLanguage: "es" });
+    await repos.playSessions.setGameLanguage(id, "es");
+    await post(app, `/sessions/${id}/turns`, a, { input: "abre el buzón" });
+    expect(called).toBe(false);
   });
 
   it("respuesta del proveedor inválida: 422 translation_invalid", async () => {

@@ -49,6 +49,7 @@ export interface Dict {
   readonly settings: string;
   readonly uiLanguage: string;
   readonly playerLanguage: string;
+  readonly gameLanguage: string;
   readonly styling: string;
   readonly streaming: string;
   readonly elapsedSeconds: string;
@@ -130,6 +131,7 @@ const EN: Dict = {
   settings: "Settings",
   uiLanguage: "Interface language",
   playerLanguage: "Writing language",
+  gameLanguage: "Game language",
   styling: "Styling",
   streaming: "Stream output",
   elapsedSeconds: "Elapsed",
@@ -215,6 +217,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     settings: "Ajustes",
     uiLanguage: "Idioma de la interfaz",
     playerLanguage: "Idioma de escritura",
+    gameLanguage: "Idioma del juego",
     styling: "Estilización",
     streaming: "Mostrar salida en streaming",
     elapsedSeconds: "Transcurrido",
@@ -299,6 +302,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     settings: "Einstellungen",
     uiLanguage: "Oberflächensprache",
     playerLanguage: "Schreibsprache",
+    gameLanguage: "Spielsprache",
     styling: "Stilisierung",
     streaming: "Ausgabe streamen",
     elapsedSeconds: "Vergangen",
@@ -383,6 +387,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     settings: "Réglages",
     uiLanguage: "Langue de l’interface",
     playerLanguage: "Langue d’écriture",
+    gameLanguage: "Langue du jeu",
     styling: "Stylisation",
     streaming: "Afficher la sortie en flux",
     elapsedSeconds: "Écoulé",
@@ -469,6 +474,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     settings: "Impostazioni",
     uiLanguage: "Lingua dell’interfaccia",
     playerLanguage: "Lingua di scrittura",
+    gameLanguage: "Lingua di gioco",
     styling: "Stilizzazione",
     streaming: "Mostra output in streaming",
     elapsedSeconds: "Trascorso",
@@ -553,6 +559,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     settings: "Definições",
     uiLanguage: "Idioma da interface",
     playerLanguage: "Idioma de escrita",
+    gameLanguage: "Idioma do jogo",
     styling: "Estilização",
     streaming: "Mostrar saída em streaming",
     elapsedSeconds: "Decorrido",

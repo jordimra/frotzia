@@ -209,7 +209,8 @@ export function Conversation({ dict, sessionId }: Props) {
    * translation, D4).
    */
   async function applyEditOutcome(outcome: EditOutcome): Promise<void> {
-    if ("kind" in outcome && outcome.kind === "clarify") {
+    // Narrowing por presencia de `kind`: la rama falsa queda como EditResult.
+    if ("kind" in outcome) {
       setAlternatives(outcome.alternatives);
       return;
     }
@@ -262,6 +263,7 @@ export function Conversation({ dict, sessionId }: Props) {
 
   async function changeSetting(settings: {
     playerLanguage?: string;
+    gameLanguage?: string;
     stylingEnabled?: boolean;
   }): Promise<void> {
     setError(null);
@@ -299,6 +301,21 @@ export function Conversation({ dict, sessionId }: Props) {
           value={detail.playerLanguage}
           disabled={busy}
           onChange={(e) => void changeSetting({ playerLanguage: e.target.value })}
+        >
+          {PLAYER_LANGUAGES.map((l) => (
+            <option key={l} value={l}>
+              {l}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex items-center gap-2">
+        {dict.gameLanguage}
+        <select
+          className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
+          value={detail.gameLanguage}
+          disabled={busy}
+          onChange={(e) => void changeSetting({ gameLanguage: e.target.value })}
         >
           {PLAYER_LANGUAGES.map((l) => (
             <option key={l} value={l}>

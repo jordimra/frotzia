@@ -7,6 +7,8 @@ import { PLAYER_LANGUAGES, type Dict } from "../i18n.js";
 /** Ajustes iniciales elegidos en el diálogo de nueva partida (chat-styling-progress-and-game-settings, D3). */
 export interface NewGameOptions {
   readonly playerLanguage: string;
+  /** Idioma del juego de la partida (add-session-game-language); `auto` confía en el del juego. */
+  readonly gameLanguage: string;
   readonly stylingEnabled: boolean;
   readonly streaming: boolean;
 }
@@ -21,10 +23,11 @@ interface Props {
 }
 
 /**
- * Diálogo modal de configuración inicial de una partida nueva: idioma de escritura, estilización
- * y streaming. Se renderiza en document.body mediante portal (mismo patrón que ConfirmDialog) para
- * cubrir toda la ventana aunque el panel lateral esté inert. Si el juego no admite guardado, el
- * aviso se integra en el propio diálogo en lugar de encadenar una segunda confirmación.
+ * Diálogo modal de configuración inicial de una partida nueva: idioma de escritura, idioma del
+ * juego, estilización y streaming. Se renderiza en document.body mediante portal (mismo patrón
+ * que ConfirmDialog) para cubrir toda la ventana aunque el panel lateral esté inert. Si el juego
+ * no admite guardado, el aviso se integra en el propio diálogo en lugar de encadenar una segunda
+ * confirmación.
  *
  * Los ajustes se recuerdan entre creaciones (última selección guardada en localStorage) y, mientras
  * `pending`, el diálogo queda bloqueado con un indicador de progreso: el POST de creación responde
@@ -36,6 +39,7 @@ export function NewGameDialog({ dict, game, pending = false, onCreate, onCancel 
   const [playerLanguage, setPlayerLanguage] = useState<string>(
     lastOptions?.playerLanguage ?? "auto",
   );
+  const [gameLanguage, setGameLanguage] = useState<string>(lastOptions?.gameLanguage ?? "auto");
   const [stylingEnabled, setStylingEnabled] = useState<boolean>(
     lastOptions?.stylingEnabled ?? true,
   );
@@ -63,6 +67,20 @@ export function NewGameDialog({ dict, game, pending = false, onCreate, onCancel 
             className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
             value={playerLanguage}
             onChange={(e) => setPlayerLanguage(e.target.value)}
+          >
+            {PLAYER_LANGUAGES.map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm text-zinc-700">
+          {dict.gameLanguage}
+          <select
+            className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
+            value={gameLanguage}
+            onChange={(e) => setGameLanguage(e.target.value)}
           >
             {PLAYER_LANGUAGES.map((l) => (
               <option key={l} value={l}>
@@ -103,7 +121,7 @@ export function NewGameDialog({ dict, game, pending = false, onCreate, onCancel 
           </button>
           <button
             type="button"
-            onClick={() => onCreate({ playerLanguage, stylingEnabled, streaming })}
+            onClick={() => onCreate({ playerLanguage, gameLanguage, stylingEnabled, streaming })}
             disabled={pending}
             aria-busy={pending}
             className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"

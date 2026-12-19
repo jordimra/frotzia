@@ -14,6 +14,8 @@ const LAST_NEW_GAME_KEY = "frotzia:new-game-options";
 /** Ajustes iniciales de una partida nueva, con la misma forma que NewGameOptions. */
 export interface LastNewGameOptions {
   readonly playerLanguage: string;
+  /** Idioma del juego (add-session-game-language); los guardados heredados sin el campo se leen como `auto`. */
+  readonly gameLanguage: string;
   readonly stylingEnabled: boolean;
   readonly streaming: boolean;
 }
@@ -68,6 +70,8 @@ export function getLastNewGameOptions(): LastNewGameOptions | null {
       return null;
     return {
       playerLanguage: value.playerLanguage,
+      // Heredados sin el campo (grabados antes de add-session-game-language): `auto`.
+      gameLanguage: typeof value.gameLanguage === "string" ? value.gameLanguage : "auto",
       stylingEnabled: value.stylingEnabled,
       streaming: value.streaming,
     };

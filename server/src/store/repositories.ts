@@ -40,6 +40,12 @@ export interface PlaySessionDoc {
   userId: string;
   gameId: string;
   playerLanguage: string;
+  /**
+   * Idioma del juego de la partida (add-session-game-language): `auto` (confía en el idioma del
+   * juego) o un código ISO 639-1 elegido por el usuario. Los documentos heredados sin el campo
+   * se leen como `auto` (helper `sessionGameLanguage`).
+   */
+  gameLanguage?: string;
   stylingEnabled: boolean;
   activeTurn: number;
   version: number;
@@ -63,6 +69,11 @@ export interface PlaySessionDoc {
 /** Estado de preparación de un documento; los heredados sin el campo son `ready`. */
 export function sessionStatus(doc: Pick<PlaySessionDoc, "status">): PlaySessionStatus {
   return doc.status ?? "ready";
+}
+
+/** Idioma del juego de la partida; los heredados sin el campo son `auto` (add-session-game-language, D1). */
+export function sessionGameLanguage(doc: Pick<PlaySessionDoc, "gameLanguage">): string {
+  return doc.gameLanguage ?? "auto";
 }
 
 export interface GlossaryDoc {
@@ -295,6 +306,10 @@ export function createRepositories(db: Db) {
       },
       async setPlayerLanguage(id: string, playerLanguage: string, session?: ClientSession) {
         await playSessions.updateOne({ _id: id }, { $set: { playerLanguage } }, sess(session));
+      },
+      /** Idioma del juego de la partida (add-session-game-language, D1). */
+      async setGameLanguage(id: string, gameLanguage: string, session?: ClientSession) {
+        await playSessions.updateOne({ _id: id }, { $set: { gameLanguage } }, sess(session));
       },
       /** Activa o desactiva la estilización de la partida (9.4). */
       async setStyling(id: string, stylingEnabled: boolean, session?: ClientSession) {

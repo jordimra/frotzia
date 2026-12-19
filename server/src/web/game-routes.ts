@@ -45,7 +45,12 @@ import {
 import { resolveInput, type ResolveInputResult } from "../lang/resolve-input.js";
 import type { LlmProvider } from "../llm/provider.js";
 import type { EffectiveSettings } from "../settings/index.js";
-import { sessionStatus, type PlaySessionDoc, type Repositories } from "../store/repositories.js";
+import {
+  sessionGameLanguage,
+  sessionStatus,
+  type PlaySessionDoc,
+  type Repositories,
+} from "../store/repositories.js";
 import { authenticate, requireAdmin, type AuthContext } from "./auth-routes.js";
 import {
   IntroStreamRegistry,
@@ -99,9 +104,12 @@ const languageOrAuto = z.union([
 const createBody = z.object({
   gameId: z.string().min(1).max(64),
   playerLanguage: languageOrAuto.default("auto"),
+  /** Idioma del juego de la partida (add-session-game-language, D3); `auto` confía en el del juego. */
+  gameLanguage: languageOrAuto.default("auto"),
 });
 const settingsBody = z.object({
   playerLanguage: languageOrAuto.optional(),
+  gameLanguage: languageOrAuto.optional(),
   stylingEnabled: z.boolean().optional(),
 });
 const turnBody = z.object({
@@ -242,7 +250,12 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
 
     const ctx = req.auth as AuthContext;
-    const gameLanguage = await gameLanguageOf(deps, game.gameId);
+    // La partida nace con su idioma efectivo (add-session-game-language, D2/D5): el override si
+    // no es `auto`, y si no el idioma del documento del juego.
+    const gameLanguage = effectiveGameLanguage(
+      { gameLanguage: body.data.gameLanguage },
+      await gameLanguageOf(deps, game.gameId),
+    );
     const sid = randomUUID();
     const saveDir = saveDirOf(sid);
     await mkdir(saveDir, { recursive: true });
@@ -251,6 +264,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       userId: ctx.userId,
       gameId: game.gameId,
       playerLanguage: body.data.playerLanguage,
+      gameLanguage: body.data.gameLanguage,
       stylingEnabled: Boolean(deps.stylingFor),
       activeTurn: -1,
       version: 0,
@@ -265,6 +279,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       id: sid,
       gameId: game.gameId,
       playerLanguage: body.data.playerLanguage,
+      gameLanguage: body.data.gameLanguage,
       stylingEnabled: Boolean(deps.stylingFor),
       savesSupported: game.saves,
     });
@@ -294,6 +309,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       id: session._id,
       gameId: session.gameId,
       playerLanguage: session.playerLanguage,
+      gameLanguage: sessionGameLanguage(session),
       stylingEnabled: session.stylingEnabled,
       savesSupported: game?.saves !== false,
       finished: session.finished === true,
@@ -383,12 +399,16 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     if (body.data.playerLanguage !== undefined) {
       await deps.repos.playSessions.setPlayerLanguage(session._id, body.data.playerLanguage);
     }
+    if (body.data.gameLanguage !== undefined) {
+      await deps.repos.playSessions.setGameLanguage(session._id, body.data.gameLanguage);
+    }
     if (body.data.stylingEnabled !== undefined) {
       await deps.repos.playSessions.setStyling(session._id, body.data.stylingEnabled);
     }
     const updated = await deps.repos.playSessions.findById(session._id);
     return reply.send({
       playerLanguage: updated?.playerLanguage,
+      gameLanguage: updated ? sessionGameLanguage(updated) : undefined,
       stylingEnabled: updated?.stylingEnabled,
     });
   });
@@ -404,7 +424,8 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     if (!game)
       return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
 
-    const gameLanguage = await gameLanguageOf(deps, game.gameId);
+    // Idioma efectivo de la partida: override de la sesión o el del documento del juego (D2).
+    const gameLanguage = effectiveGameLanguage(session, await gameLanguageOf(deps, game.gameId));
     const request = {
       deps,
       session,
@@ -484,7 +505,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       // La configuración efectiva del usuario se resuelve una vez por edición.
       const runEdit = async (onToken: ((text: string) => void) | undefined): Promise<Reply> => {
         const ctx = req.auth as AuthContext;
-        const gameLanguage = await gameLanguageOf(deps, game.gameId);
+        // Idioma efectivo de la partida: override de la sesión o el del documento del juego (D2).
+        const gameLanguage = effectiveGameLanguage(
+          session,
+          await gameLanguageOf(deps, game.gameId),
+        );
         const settings = await deps.settingsFor(session.userId);
         // La entrada editada pasa la misma resolución que una entrada normal (fix-edit-input-
         // translation, D1): lo reejecutado es el comando resuelto, y una entrada ambigua o
@@ -820,6 +845,19 @@ export function languageThresholdsOf(settings: EffectiveSettings): DetectionThre
 async function gameLanguageOf(deps: GameRouteDeps, gameId: string): Promise<string | null> {
   const doc = await deps.repos.games.findById(gameId);
   return doc?.gameLanguage.code ?? null;
+}
+
+/**
+ * Idioma efectivo de una partida (add-session-game-language, D2): su override si difiere de
+ * `auto` y, si no, el código del documento del juego (o null si tampoco hay). Todo consumo del
+ * idioma del juego (traducción, estilización, intro) usa este valor en lugar del del documento.
+ */
+function effectiveGameLanguage(
+  session: Pick<PlaySessionDoc, "gameLanguage">,
+  gameCode: string | null,
+): string | null {
+  const override = sessionGameLanguage(session);
+  return override === "auto" ? gameCode : override;
 }
 
 function turnDepsOf(

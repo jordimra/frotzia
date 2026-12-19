@@ -23,6 +23,7 @@ function detailWith(turns: SessionDetail["turns"]): SessionDetail {
     id: "s1",
     gameId: "advent",
     playerLanguage: "auto",
+    gameLanguage: "auto",
     stylingEnabled: false,
     savesSupported: true,
     finished: false,
@@ -703,9 +704,19 @@ describe("Conversation: ajustes (11.5)", () => {
   it("cambiar playerLanguage llama a PATCH de ajustes", async () => {
     vi.mocked(api.updateSettings).mockResolvedValue({});
     await open();
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "en" } });
+    // Selector 1: idioma de escritura; selector 2: idioma del juego (add-session-game-language).
+    fireEvent.change(screen.getAllByRole("combobox")[0]!, { target: { value: "en" } });
     await waitFor(() =>
       expect(api.updateSettings).toHaveBeenCalledWith("s1", { playerLanguage: "en" }),
+    );
+  });
+
+  it("cambiar el idioma del juego llama a PATCH de ajustes", async () => {
+    vi.mocked(api.updateSettings).mockResolvedValue({});
+    await open();
+    fireEvent.change(screen.getAllByRole("combobox")[1]!, { target: { value: "es" } });
+    await waitFor(() =>
+      expect(api.updateSettings).toHaveBeenCalledWith("s1", { gameLanguage: "es" }),
     );
   });
 });

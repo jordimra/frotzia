@@ -106,7 +106,7 @@ describe("api: streamEdit (fix-edit-turn-parity)", () => {
     const events: string[] = [];
     await streamEdit("s1", 2, "south", {
       onToken: (t) => events.push(`token:${t}`),
-      onFinal: (r) => events.push(`final:${r.turn.turnNumber}`),
+      onFinal: (r) => events.push(`final:${"turn" in r ? r.turn.turnNumber : "clarify"}`),
       onError: (status, code) => events.push(`error:${status}:${code}`),
     });
     expect(events).toEqual(["token:Par", "token:cial", "final:2"]);
@@ -182,5 +182,24 @@ describe("api: streamEdit (fix-edit-turn-parity)", () => {
     const clarify = { kind: "clarify", alternatives: ["open mailbox", "open box"] };
     mockFetch(clarify);
     await expect(api.editTurn("s1", 2, "sur")).resolves.toEqual(clarify);
+  });
+});
+
+describe("api: creación de partida (add-session-game-language)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setCsrfToken("");
+  });
+
+  it("createSession envía el idioma del juego elegido", async () => {
+    setCsrfToken("tok");
+    const fetchMock = mockFetch({ id: "s1" });
+    await api.createSession("advent", "es", "en");
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/sessions");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(
+      JSON.stringify({ gameId: "advent", playerLanguage: "es", gameLanguage: "en" }),
+    );
   });
 });

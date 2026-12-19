@@ -43,6 +43,8 @@ export interface SessionDetail {
   readonly id: string;
   readonly gameId: string;
   readonly playerLanguage: string;
+  /** Idioma del juego de la partida: `auto` o código ISO 639-1 (add-session-game-language). */
+  readonly gameLanguage: string;
   readonly stylingEnabled: boolean;
   /** false si el juego no admite guardado: no hay edición ni rehidratación. */
   readonly savesSupported: boolean;
@@ -222,12 +224,14 @@ export const api = {
   listGames: () => request<{ games: GameItem[] }>("GET", "/games"),
   listSessions: () => request<{ sessions: SessionSummary[] }>("GET", "/sessions"),
   /** Crea la partida: responde de inmediato; la preparación ocurre en segundo plano (D1). */
-  createSession: (gameId: string, playerLanguage: string) =>
-    request<{ id: string }>("POST", "/sessions", { gameId, playerLanguage }),
+  createSession: (gameId: string, playerLanguage: string, gameLanguage: string) =>
+    request<{ id: string }>("POST", "/sessions", { gameId, playerLanguage, gameLanguage }),
   getSession: (id: string) => request<SessionDetail>("GET", `/sessions/${encodeURIComponent(id)}`),
   deleteSession: (id: string) => request<void>("DELETE", `/sessions/${encodeURIComponent(id)}`),
-  updateSettings: (id: string, settings: { playerLanguage?: string; stylingEnabled?: boolean }) =>
-    request<unknown>("PATCH", `/sessions/${encodeURIComponent(id)}/settings`, settings),
+  updateSettings: (
+    id: string,
+    settings: { playerLanguage?: string; gameLanguage?: string; stylingEnabled?: boolean },
+  ) => request<unknown>("PATCH", `/sessions/${encodeURIComponent(id)}/settings`, settings),
   postTurn: (id: string, input: string, confirmed = false) =>
     request<InputResult>("POST", `/sessions/${encodeURIComponent(id)}/turns`, { input, confirmed }),
   editTurn: (id: string, turnNumber: number, input: string) =>

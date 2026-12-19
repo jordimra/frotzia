@@ -171,12 +171,17 @@ Ante `/reiniciar`, la interfaz SHALL pedir confirmación explícita antes de sol
 
 ### Requirement: Ajustes de idioma y estilización
 
-La interfaz SHALL permitir cambiar el `uiLanguage` del usuario desde el cuadro de diálogo de Ajustes y, por partida, el `playerLanguage`, la activación de la estilización y la activación de la salida en streaming. El estado de estos tres ajustes por partida MUST conservarse a nivel de partida al cambiar entre partidas o recargar la aplicación, sin modificar los contratos del servidor. Los textos de la propia interfaz MUST mostrarse en el `uiLanguage`.
+La interfaz SHALL permitir cambiar el `uiLanguage` del usuario desde el cuadro de diálogo de Ajustes y, por partida, el `playerLanguage`, el idioma del juego, la activación de la estilización y la activación de la salida en streaming. El estado de estos ajustes por partida MUST conservarse a nivel de partida al cambiar entre partidas o recargar la aplicación, sin modificar los contratos del servidor. Los textos de la propia interfaz MUST mostrarse en el `uiLanguage`.
 
 #### Scenario: Cambio de playerLanguage desde la conversación
 
 - **WHEN** el usuario selecciona `en` como idioma de escritura en una partida
 - **THEN** las entradas siguientes de esa partida se tratan como escritas en inglés
+
+#### Scenario: Cambio del idioma del juego desde la conversación
+
+- **WHEN** el usuario selecciona `es` como idioma del juego en una partida cuyo juego está en inglés
+- **THEN** las entradas siguientes se resuelven con `es` como idioma efectivo del juego
 
 #### Scenario: Persistencia por partida de la preferencia de streaming
 
@@ -408,12 +413,17 @@ La interfaz SHALL mostrar un panel lateral con el listado de las partidas del us
 
 ### Requirement: Diálogo de configuración inicial al crear partida
 
-Al solicitar la creación de una nueva partida desde el panel lateral, la interfaz SHALL mostrar un cuadro de diálogo modal sobre toda la ventana que permita elegir de inicio el idioma de escritura, la activación de la estilización y la activación de la salida en streaming. Si el juego elegido no admite guardado, el diálogo MUST incluir en su contenido la advertencia correspondiente antes de confirmar. Tras confirmar MUST cerrarse de inmediato.
+Al solicitar la creación de una nueva partida desde el panel lateral, la interfaz SHALL mostrar un cuadro de diálogo modal sobre toda la ventana que permita elegir de inicio el idioma de escritura, el idioma del juego (`auto` por defecto), la activación de la estilización y la activación de la salida en streaming. Si el juego elegido no admite guardado, el diálogo MUST incluir en su contenido la advertencia correspondiente antes de confirmar. Tras confirmar MUST cerrarse de inmediato.
 
 #### Scenario: Crear partida con configuración inicial personalizada
 
 - **WHEN** el usuario pulsa crear partida, elige idioma de escritura `es`, activa la estilización y activa la salida en streaming, y pulsa confirmar
 - **THEN** se crea la partida con el idioma de escritura y la estilización elegidos, se guarda la preferencia de streaming para esa partida y se abre la conversación con esos tres ajustes aplicados
+
+#### Scenario: El diálogo incluye el idioma del juego
+
+- **WHEN** el usuario abre el diálogo de configuración inicial
+- **THEN** se muestra un selector de idioma del juego junto al de escritura, con `auto` preseleccionado por defecto
 
 #### Scenario: El diálogo no retiene la espera de creación
 
