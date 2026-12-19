@@ -69,6 +69,8 @@ export function App() {
   const [sessions, setSessions] = useState<readonly SessionSummary[]>([]);
   const [games, setGames] = useState<readonly GameItem[]>([]);
   const [error, setError] = useState<string | null>(null);
+  /** Título de la partida abierta; se muestra en la cabecera superior (fix-new-game-startup). */
+  const [activeTitle, setActiveTitle] = useState<string | null>(null);
   /**
    * Panel lateral visible. En pantallas anchas (md, 768 px) empieza abierto y se puede ocultar;
    * en estrechas empieza cerrado y se muestra como superposición.
@@ -149,8 +151,9 @@ export function App() {
 
   /**
    * Crea la partida con los ajustes iniciales del diálogo (D3): idioma en el servidor, estilización
-   * vía settings y streaming en localStorage. La partida existe en el servidor desde la creación:
-   * ni un fallo al guardar los ajustes ni al refrescar la lista impiden abrirla.
+   * vía settings y streaming en localStorage. El POST responde de inmediato y la preparación
+   * (intro y primer guardado) corre en segundo plano (D1): la conversación se abre en cuanto existe
+   * la partida y ajustes/lista se refrescan sin bloquear la apertura.
    */
   async function createGame(gameId: string, options: NewGameOptions): Promise<void> {
     let createdId: string;
@@ -162,19 +165,22 @@ export function App() {
     }
     setSessionStreaming(createdId, options.streaming);
     setLastNewGameOptions(options);
-    let settingsSaved = true;
-    try {
-      await api.updateSettings(createdId, { stylingEnabled: options.stylingEnabled });
-    } catch {
-      settingsSaved = false;
-    }
+    setActiveTitle(games.find((g) => g.id === gameId)?.title ?? gameId);
     setView({ kind: "conversation", id: createdId });
-    try {
-      await loadList();
-    } catch {
-      // La lista se refrescará en la próxima carga; la partida ya está abierta.
-    }
-    if (!settingsSaved) setError(dict.settingsNotSaved);
+    void (async () => {
+      let settingsSaved = true;
+      try {
+        await api.updateSettings(createdId, { stylingEnabled: options.stylingEnabled });
+      } catch {
+        settingsSaved = false;
+      }
+      try {
+        await loadList();
+      } catch {
+        // La lista se refrescará en la próxima carga; la partida ya está abierta.
+      }
+      if (!settingsSaved) setError(dict.settingsNotSaved);
+    })();
   }
 
   async function deleteGame(id: string): Promise<void> {
@@ -227,6 +233,7 @@ export function App() {
             activeId={view.kind === "conversation" ? view.id : null}
             onOpen={(id) => {
               setView({ kind: "conversation", id });
+              setActiveTitle(sessions.find((s) => s.id === id)?.title ?? null);
               // En pantallas estrechas la superposición se cierra al elegir partida.
               if (window.innerWidth < 768) setNavOpen(false);
             }}
@@ -256,6 +263,11 @@ export function App() {
             >
               <PanelIcon />
             </button>
+          )}
+          {view.kind === "conversation" && activeTitle !== null && (
+            <span className="app-title truncate text-sm font-medium text-zinc-800">
+              {activeTitle}
+            </span>
           )}
           <div className="ml-auto flex items-center gap-3 text-sm text-zinc-700">
             <label className="flex items-center gap-2">

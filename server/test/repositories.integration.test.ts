@@ -4,6 +4,7 @@ import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
 import {
   createRepositories,
+  sessionStatus,
   VersionConflictError,
   type Repositories,
 } from "../src/store/repositories.js";
@@ -153,6 +154,58 @@ describe("repositorios y transacciones (integración)", () => {
       expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
       expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
       expect((await repos.playSessions.findById("ps-ver-2"))?.version).toBe(1);
+    });
+  });
+
+  describe("estado de preparación de la partida (fix-new-game-startup-and-header-title)", () => {
+    const now = new Date();
+    const newSession = (id: string, status?: "creating" | "ready" | "failed") => ({
+      _id: id,
+      userId: "u1",
+      gameId: "advent",
+      playerLanguage: "es",
+      stylingEnabled: true,
+      activeTurn: -1,
+      version: 0,
+      createdAt: now,
+      lastActivityAt: now,
+      ...(status !== undefined ? { status } : {}),
+    });
+
+    it("una partida creada en preparación se lee como creating y evoluciona a ready", async () => {
+      await repos.playSessions.create(newSession("ps-st-1", "creating"));
+      expect(sessionStatus(await repos.playSessions.findById("ps-st-1"))).toBe("creating");
+      await repos.playSessions.setStatus("ps-st-1", "ready");
+      const doc = await repos.playSessions.findById("ps-st-1");
+      expect(sessionStatus(doc)).toBe("ready");
+      expect(doc?.statusError).toBeUndefined();
+    });
+
+    it("setStatus failed guarda el código identificable del error", async () => {
+      await repos.playSessions.create(newSession("ps-st-2", "creating"));
+      await repos.playSessions.setStatus("ps-st-2", "failed", "intro_not_reached");
+      const doc = await repos.playSessions.findById("ps-st-2");
+      expect(sessionStatus(doc)).toBe("failed");
+      expect(doc?.statusError).toBe("intro_not_reached");
+    });
+
+    it("un documento heredado sin campo status se lee como ready", async () => {
+      await repos.playSessions.create(newSession("ps-st-3"));
+      const doc = await repos.playSessions.findById("ps-st-3");
+      expect(doc?.status).toBeUndefined();
+      expect(sessionStatus(doc)).toBe("ready");
+    });
+
+    it("el barrido de arranque marca failed con creation_lost solo las partidas en creating", async () => {
+      await repos.playSessions.create(newSession("ps-st-4", "creating"));
+      await repos.playSessions.create(newSession("ps-st-5", "ready"));
+      await repos.playSessions.create(newSession("ps-st-6"));
+      expect(await repos.playSessions.failStuckCreating()).toBe(1);
+      const stuck = await repos.playSessions.findById("ps-st-4");
+      expect(sessionStatus(stuck)).toBe("failed");
+      expect(stuck?.statusError).toBe("creation_lost");
+      expect(sessionStatus(await repos.playSessions.findById("ps-st-5"))).toBe("ready");
+      expect(sessionStatus(await repos.playSessions.findById("ps-st-6"))).toBe("ready");
     });
   });
 });

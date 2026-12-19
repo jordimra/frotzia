@@ -51,6 +51,13 @@ async function main(): Promise<void> {
   await ensureIndexes(mongo.db);
   const repos = createRepositories(mongo.db);
 
+  // Tras un reinicio ninguna tarea viva completa una preparación: las partidas atrapadas en
+  // `creating` pasan a `failed` con `creation_lost` (fix-new-game-startup-and-header-title, D1).
+  const stuck = await repos.playSessions.failStuckCreating();
+  if (stuck > 0) {
+    console.warn(`arranque: ${stuck} partida(s) atrapadas en preparación marcadas como fallidas`);
+  }
+
   const discovered = await discoverStories(config.games.storiesDir);
   const loaded = await loadCatalog(config.games.storiesDir, discovered.entries);
   for (const w of discovered.warnings) {

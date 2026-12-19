@@ -26,6 +26,9 @@ export interface GameDoc {
   detectionText?: string;
 }
 
+/** Estado de preparación de una partida (fix-new-game-startup-and-header-title, D1). */
+export type PlaySessionStatus = "creating" | "ready" | "failed";
+
 export interface PlaySessionDoc {
   _id: string;
   userId: string;
@@ -41,6 +44,19 @@ export interface PlaySessionDoc {
    * los que tienen save se rehidratan y siguen siendo continuables.
    */
   finished?: boolean;
+  /**
+   * Preparación de la partida: `creating` mientras se genera la introducción en segundo plano,
+   * `ready` cuando el turno 0 está persistido, `failed` si la preparación falló. Los documentos
+   * heredados sin este campo se leen como `ready` (helper `sessionStatus`).
+   */
+  status?: PlaySessionStatus;
+  /** Código identificable del error de una preparación fallida (estado `failed`). */
+  statusError?: string;
+}
+
+/** Estado de preparación de un documento; los heredados sin el campo son `ready`. */
+export function sessionStatus(doc: Pick<PlaySessionDoc, "status">): PlaySessionStatus {
+  return doc.status ?? "ready";
 }
 
 export interface GlossaryDoc {
@@ -293,6 +309,33 @@ export function createRepositories(db: Db) {
       /** Marca la partida como terminada (juego sin guardado: proceso perdido o juego acabado). */
       async setFinished(id: string, finished: boolean, session?: ClientSession) {
         await playSessions.updateOne({ _id: id }, { $set: { finished } }, sess(session));
+      },
+      /**
+       * Fija el estado de preparación (fix-new-game-startup-and-header-title, D1): la tarea de
+       * preparación lo mueve `creating` → `ready`/`failed`; sin guardado de versión porque la
+       * tarea es la única dueña del estado durante la preparación.
+       */
+      async setStatus(
+        id: string,
+        status: PlaySessionStatus,
+        statusError?: string,
+        session?: ClientSession,
+      ) {
+        const set: { status: PlaySessionStatus; statusError?: string } = { status };
+        if (statusError !== undefined) set.statusError = statusError;
+        await playSessions.updateOne({ _id: id }, { $set: set }, sess(session));
+      },
+      /**
+       * Barrido de arranque: las partidas atrapadas en `creating` no tienen tarea viva que las
+       * complete, así que pasan a `failed` con `creation_lost`. Devuelve cuántas marcó.
+       */
+      async failStuckCreating(session?: ClientSession) {
+        const res = await playSessions.updateMany(
+          { status: "creating" },
+          { $set: { status: "failed", statusError: "creation_lost" } },
+          sess(session),
+        );
+        return res.modifiedCount;
       },
       /** Borra el documento de la partida (parte del borrado atómico, D14). */
       async delete(id: string, session?: ClientSession) {

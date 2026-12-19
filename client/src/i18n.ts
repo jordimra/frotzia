@@ -54,6 +54,7 @@ export interface Dict {
   readonly logout: string;
   readonly inputPlaceholder: string;
   readonly errorIntroNotReached: string;
+  readonly errorCreationFailed: string;
   readonly errorSaveUnavailable: string;
   readonly errorSessionEnded: string;
   readonly noSaveWarning: string;
@@ -109,6 +110,7 @@ const EN: Dict = {
   inputPlaceholder: "Type a command",
   errorIntroNotReached:
     "This game did not reach a playable prompt after its introduction, so the game could not be started.",
+  errorCreationFailed: "The game could not be started. Please try again.",
   errorSaveUnavailable: "This game cannot be saved, so its turns cannot be edited.",
   errorSessionEnded: "This game has ended and cannot be continued.",
   noSaveWarning: "This game cannot be saved.",
@@ -167,6 +169,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     inputPlaceholder: "Escribe un comando",
     errorIntroNotReached:
       "Este juego no llegó a un prompt jugable tras su introducción, así que no se pudo iniciar la partida.",
+    errorCreationFailed: "No se pudo iniciar la partida. Inténtalo de nuevo.",
     errorSaveUnavailable: "Este juego no se puede guardar, así que sus turnos no se pueden editar.",
     errorSessionEnded: "Esta partida ha terminado y no puede continuarse.",
     noSaveWarning: "Este juego no se puede guardar.",
@@ -224,6 +227,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     inputPlaceholder: "Befehl eingeben",
     errorIntroNotReached:
       "Dieses Spiel hat nach seiner Einführung keinen spielbaren Prompt erreicht, daher konnte die Partie nicht gestartet werden.",
+    errorCreationFailed:
+      "Die Partie konnte nicht gestartet werden. Bitte versuche es erneut.",
     errorSaveUnavailable:
       "Dieses Spiel kann nicht gespeichert werden, daher lassen sich seine Züge nicht bearbeiten.",
     errorSessionEnded: "Diese Partie ist beendet und kann nicht fortgesetzt werden.",
@@ -281,6 +286,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     inputPlaceholder: "Tape une commande",
     errorIntroNotReached:
       "Ce jeu n’a pas atteint une invite jouable après son introduction : la partie n’a pas pu démarrer.",
+    errorCreationFailed: "La partie n’a pas pu démarrer. Veuillez réessayer.",
     errorSaveUnavailable:
       "Ce jeu ne peut pas être sauvegardé : ses tours ne peuvent donc pas être modifiés.",
     errorSessionEnded: "Cette partie est terminée et ne peut pas être poursuivie.",
@@ -340,6 +346,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     inputPlaceholder: "Scrivi un comando",
     errorIntroNotReached:
       "Questo gioco non ha raggiunto un prompt giocabile dopo l’introduzione, quindi la partita non è potuta partire.",
+    errorCreationFailed: "La partita non è potuta iniziare. Riprova.",
     errorSaveUnavailable:
       "Questo gioco non può essere salvato, quindi i suoi turni non possono essere modificati.",
     errorSessionEnded: "Questa partita è terminata e non può essere continuata.",
@@ -397,6 +404,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     inputPlaceholder: "Escreve um comando",
     errorIntroNotReached:
       "Este jogo não chegou a um prompt jogável após a introdução, por isso não foi possível iniciar a partida.",
+    errorCreationFailed: "Não foi possível iniciar a partida. Tenta de novo.",
     errorSaveUnavailable:
       "Este jogo não pode ser guardado, por isso os seus turnos não podem ser editados.",
     errorSessionEnded: "Esta partida acabou e não pode ser retomada.",

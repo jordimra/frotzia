@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api,
   ApiError,
+  streamIntro,
   streamTurn,
   type InputResult,
   type NoticeView,
@@ -25,7 +26,15 @@ export function messageFor(dict: Dict, err: unknown): string {
     if (err.code === "intro_not_reached") return dict.errorIntroNotReached;
     if (err.code === "save_unavailable") return dict.errorSaveUnavailable;
     if (err.code === "session_ended") return dict.errorSessionEnded;
-    if (err.status === 409 || err.code === "busy") return dict.busy;
+    if (
+      err.code === "creation_lost" ||
+      err.code === "start_failed" ||
+      err.code === "spawn_failed"
+    )
+      return dict.errorCreationFailed;
+    // El aviso de operación en curso solo corresponde al código `busy`: cualquier otro 409
+    // (p. ej. intro_not_reached) tiene su propio mensaje.
+    if (err.code === "busy") return dict.busy;
   }
   return dict.errorGeneric;
 }
@@ -90,6 +99,33 @@ export function Conversation({ dict, sessionId }: Props) {
     };
   }, [sessionId, dict.errorGeneric]);
 
+  // Mientras la partida se prepara (status `creating`), la conversación se suscribe al stream de
+  // introducción (D2): los tokens solo se muestran con streaming activo; el terminal (`final` o
+  // `error`) dispara un recarga para reflejar `ready` (turno 0) o `failed` (bandera de error).
+  useEffect(() => {
+    if (detail?.status !== "creating") return;
+    let alive = true;
+    setProvisional(null);
+    const refresh = (): void => {
+      void api.getSession(sessionId).then(
+        (d) => alive && setDetail(d),
+        () => undefined,
+      );
+    };
+    void streamIntro(sessionId, streaming, {
+      onToken: (t) => {
+        if (alive && streaming) setProvisional((p) => (p ?? "") + t);
+      },
+      onFinal: refresh,
+      onError: refresh,
+    }).catch(() => {
+      if (alive) setError(dict.errorGeneric);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [detail?.status, sessionId, streaming, dict.errorGeneric]);
+
   async function reload(): Promise<void> {
     setDetail(await api.getSession(sessionId));
   }
@@ -113,7 +149,7 @@ export function Conversation({ dict, sessionId }: Props) {
     try {
       if (streaming && !text.startsWith("/")) {
         let final: InputResult | null = null;
-        let streamError: string | null = null;
+        let streamError: { status: number; code: string } | null = null;
         setProvisional("");
         await streamTurn(
           sessionId,
@@ -123,14 +159,14 @@ export function Conversation({ dict, sessionId }: Props) {
             onFinal: (r) => {
               final = r;
             },
-            onError: (code) => {
-              streamError = code;
+            onError: (status, code) => {
+              streamError = { status, code };
             },
           },
           confirmed,
         );
         setProvisional(null);
-        if (streamError !== null) throw new ApiError(409, streamError);
+        if (streamError !== null) throw new ApiError(streamError.status, streamError.code);
         if (final === null) throw new ApiError(0, "no_final");
         await applyResult(final);
       } else {
@@ -244,10 +280,14 @@ export function Conversation({ dict, sessionId }: Props) {
   const originalInput = (turn: number): string =>
     detail.turns.find((t) => t.number === turn)?.input ?? "";
 
+  // Entrada bloqueada mientras la partida se crea o si su preparación falló.
+  const creating = detail.status === "creating";
+  const failed = detail.status === "failed";
+  const inputLocked = busy || creating || failed;
+
   return (
     <section className="flex min-h-0 flex-1 flex-col" aria-label={detail.gameId}>
       <header className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-4 py-2">
-        <span className="truncate text-sm font-medium text-zinc-800">{detail.gameId}</span>
         {settings}
       </header>
 
@@ -347,6 +387,23 @@ export function Conversation({ dict, sessionId }: Props) {
             ))}
           </ol>
 
+          {creating && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="styling-progress flex items-center gap-2 text-sm text-zinc-500"
+            >
+              <SpinnerIcon />
+              <span>{dict.creatingGame}</span>
+            </div>
+          )}
+
+          {failed && (
+            <p role="alert" className="error m-0 text-sm text-red-600">
+              {messageFor(dict, new ApiError(500, detail.statusError ?? "start_failed"))}
+            </p>
+          )}
+
           {busy && streaming && detail.stylingEnabled && !provisional && (
             <div
               role="status"
@@ -418,13 +475,13 @@ export function Conversation({ dict, sessionId }: Props) {
             aria-label={dict.inputPlaceholder}
             placeholder={dict.inputPlaceholder}
             value={input}
-            disabled={busy}
+            disabled={inputLocked}
             onChange={(e) => setInput(e.target.value)}
             className="flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-3 py-2 text-zinc-900 placeholder:text-zinc-400 disabled:opacity-60"
           />
           <button
             type="submit"
-            disabled={busy}
+            disabled={inputLocked}
             className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
           >
             {dict.send}

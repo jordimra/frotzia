@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
 import { createRepositories, type Repositories } from "../src/store/repositories.js";
@@ -157,6 +157,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       playerLanguage?: string;
       lastActivityAt?: Date;
       turns?: number;
+      status?: "creating" | "ready" | "failed";
+      statusError?: string;
     } = {},
   ) {
     const id = opts.id ?? randomUUID();
@@ -170,6 +172,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       version: 0,
       createdAt: new Date(),
       lastActivityAt: opts.lastActivityAt ?? new Date(),
+      ...(opts.status !== undefined ? { status: opts.status } : {}),
+      ...(opts.statusError !== undefined ? { statusError: opts.statusError } : {}),
     });
     for (let n = 0; n < (opts.turns ?? 0); n++) {
       await repos.turns.insert({
@@ -226,6 +230,88 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect(
       (await post(app, "/sessions", u, { gameId: "advent", playerLanguage: "xx" })).statusCode,
     ).toBe(400);
+  });
+
+  it("crear partida responde 201 de inmediato y la preparación fallida la marca failed", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const res = await post(app, "/sessions", u, { gameId: "advent", playerLanguage: "en" });
+    expect(res.statusCode).toBe(201);
+    const body = res.json() as { id: string };
+    expect(body.id).toBeTruthy();
+    // La respuesta ya no lleva la intro: la preparación corre en segundo plano (D1).
+    expect(res.body).not.toContain("intro");
+    // En este arnés dfrotz no existe: la tarea de preparación falla al lanzarlo (spawn_failed).
+    let doc = await repos.playSessions.findById(body.id);
+    for (let i = 0; i < 200 && doc?.status !== "failed"; i++) {
+      await new Promise((r) => setTimeout(r, 25));
+      doc = await repos.playSessions.findById(body.id);
+    }
+    expect(doc?.status).toBe("failed");
+    expect(doc?.statusError).toBe("spawn_failed");
+  });
+
+  it("el detalle informa el estado de preparación y el error de las fallidas", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const creating = await seedSession(a.id, { status: "creating" });
+    const ready = await seedSession(a.id, { turns: 1 });
+    const failed = await seedSession(a.id, {
+      status: "failed",
+      statusError: "intro_not_reached",
+    });
+    const detail = (id: string) =>
+      app
+        .inject({ method: "GET", url: `/sessions/${id}`, headers: { cookie: a.cookie } })
+        .then((r) => r.json() as Record<string, unknown>);
+    expect(await detail(creating)).toMatchObject({ status: "creating" });
+    expect(await detail(creating)).not.toHaveProperty("statusError");
+    expect(await detail(ready)).toMatchObject({ status: "ready" });
+    expect(await detail(failed)).toMatchObject({
+      status: "failed",
+      statusError: "intro_not_reached",
+    });
+  });
+
+  it("el stream de intro entrega el turno 0 persistido: trozos con streaming y final sin él", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { turns: 1, status: "ready" });
+    const withStream = await app.inject({
+      method: "GET",
+      url: `/sessions/${id}/intro?stream=1`,
+      headers: { cookie: a.cookie },
+    });
+    expect(withStream.statusCode).toBe(200);
+    expect(withStream.headers["content-type"]).toContain("text/event-stream");
+    // Sin tokens de estilización, stream=1 reproduce la salida en trozos antes del final.
+    expect(withStream.body).toContain("event: token");
+    expect(withStream.body).toContain("event: final");
+    expect(withStream.body).toContain('"rawOutput":"salida 0"');
+    const noStream = await app.inject({
+      method: "GET",
+      url: `/sessions/${id}/intro?stream=0`,
+      headers: { cookie: a.cookie },
+    });
+    expect(noStream.body).toContain("event: final");
+    expect(noStream.body).not.toContain("event: token");
+  });
+
+  it("el stream de intro de una partida fallida entrega el error de preparación", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, {
+      status: "failed",
+      statusError: "intro_not_reached",
+    });
+    const res = await app.inject({
+      method: "GET",
+      url: `/sessions/${id}/intro`,
+      headers: { cookie: a.cookie },
+    });
+    expect(res.body).toContain("event: error");
+    expect(res.body).toContain('"error":"intro_not_reached"');
+    expect(res.body).toContain('"status":422');
   });
 
   it("listado solo de partidas propias, la más reciente primero", async () => {
@@ -738,5 +824,45 @@ describe("partidas sin guardado (4b)", () => {
       headers: { cookie: u.cookie },
     });
     expect(list.json().sessions[0]).toMatchObject({ continuable: false });
+  });
+
+  it("el SSE de un turno fallido lleva el estado HTTP y deja constancia en el log", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const id = randomUUID();
+    await repos.playSessions.create({
+      _id: id,
+      userId: u.id,
+      gameId: "aisle",
+      playerLanguage: "en",
+      stylingEnabled: false,
+      activeTurn: 0,
+      version: 0,
+      createdAt: new Date(),
+      lastActivityAt: new Date(),
+    });
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const res = await app.inject({
+        method: "POST",
+        url: `/sessions/${id}/turns`,
+        headers: {
+          cookie: u.cookie,
+          origin: ORIGIN,
+          "x-csrf-token": u.csrf,
+          "content-type": "application/json",
+        },
+        payload: { input: "look", stream: true },
+      });
+      // La respuesta SSE arranca 200; el fallo viaja como evento error con su estado (D4).
+      expect(res.statusCode).toBe(200);
+      expect(res.headers["content-type"]).toContain("text/event-stream");
+      expect(res.body).toContain("event: error");
+      expect(res.body).toContain('"status":410');
+      // El turno fallido queda registrado con la partida afectada (D5).
+      expect(errSpy.mock.calls.some((call) => String(call[0]).includes(id))).toBe(true);
+    } finally {
+      errSpy.mockRestore();
+    }
   });
 });

@@ -27,8 +27,9 @@ interface Props {
  * aviso se integra en el propio diálogo en lugar de encadenar una segunda confirmación.
  *
  * Los ajustes se recuerdan entre creaciones (última selección guardada en localStorage) y, mientras
- * `pending`, el diálogo queda bloqueado con un indicador de progreso: la creación puede tardar
- * (el servidor procesa la introducción y el primer guardado antes de responder).
+ * `pending`, el diálogo queda bloqueado con un indicador de progreso: el POST de creación responde
+ * de inmediato y la preparación de la partida (introducción y primer guardado) continúa en segundo
+ * plano, informada en la conversación.
  */
 export function NewGameDialog({ dict, game, pending = false, onCreate, onCancel }: Props) {
   const [lastOptions] = useState(() => getLastNewGameOptions());

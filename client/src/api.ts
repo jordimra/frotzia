@@ -36,6 +36,9 @@ export interface TurnView {
   readonly fallbackReason: string | null;
 }
 
+/** Estado de la preparación de una partida (fix-new-game-startup-and-header-title, D1). */
+export type SessionStatus = "creating" | "ready" | "failed";
+
 export interface SessionDetail {
   readonly id: string;
   readonly gameId: string;
@@ -45,6 +48,9 @@ export interface SessionDetail {
   readonly savesSupported: boolean;
   /** true si la partida terminó y no admite más turnos. */
   readonly finished: boolean;
+  readonly status: SessionStatus;
+  /** Código identificable del fallo de preparación cuando `status` es `failed`. */
+  readonly statusError?: string;
   readonly activeTurn: number;
   readonly turns: readonly TurnView[];
 }
@@ -119,8 +125,9 @@ export const api = {
   logout: () => request<void>("POST", "/auth/logout"),
   listGames: () => request<{ games: GameItem[] }>("GET", "/games"),
   listSessions: () => request<{ sessions: SessionSummary[] }>("GET", "/sessions"),
+  /** Crea la partida: responde de inmediato; la preparación ocurre en segundo plano (D1). */
   createSession: (gameId: string, playerLanguage: string) =>
-    request<{ id: string; intro: TurnResult }>("POST", "/sessions", { gameId, playerLanguage }),
+    request<{ id: string }>("POST", "/sessions", { gameId, playerLanguage }),
   getSession: (id: string) => request<SessionDetail>("GET", `/sessions/${encodeURIComponent(id)}`),
   deleteSession: (id: string) => request<void>("DELETE", `/sessions/${encodeURIComponent(id)}`),
   updateSettings: (id: string, settings: { playerLanguage?: string; stylingEnabled?: boolean }) =>
@@ -138,7 +145,7 @@ export const api = {
 export interface StreamHandlers {
   readonly onToken: (text: string) => void;
   readonly onFinal: (result: InputResult) => void;
-  readonly onError: (code: string) => void;
+  readonly onError: (status: number, code: string) => void;
 }
 
 /**
@@ -164,14 +171,48 @@ export async function streamTurn(
   });
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { error?: string };
-    handlers.onError(data.error ?? "http_error");
+    handlers.onError(res.status, data.error ?? "http_error");
     return;
   }
   if (!res.headers.get("content-type")?.includes("text/event-stream") || !res.body) {
     handlers.onFinal((await res.json()) as InputResult);
     return;
   }
-  const reader = res.body.getReader();
+  await pumpSse(res, handlers);
+}
+
+/**
+ * Se suscribe al stream de introducción de la partida (GET /sessions/:id/intro). Con `stream`
+ * activo recibe los tokens de la estilización del turno 0; el terminal (`final` o `error`) llega
+ * siempre, también si la preparación terminó antes de suscribirse (el servidor replayea el buffer).
+ */
+export async function streamIntro(
+  id: string,
+  stream: boolean,
+  handlers: StreamHandlers,
+): Promise<void> {
+  const res = await fetch(
+    `/sessions/${encodeURIComponent(id)}/intro?stream=${stream ? "1" : "0"}`,
+    {
+      credentials: "same-origin",
+      headers: { accept: "text/event-stream" },
+    },
+  );
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    handlers.onError(res.status, data.error ?? "http_error");
+    return;
+  }
+  if (!res.headers.get("content-type")?.includes("text/event-stream") || !res.body) {
+    handlers.onError(500, "http_error");
+    return;
+  }
+  await pumpSse(res, handlers);
+}
+
+/** Consume el cuerpo SSE hasta el final y despacha los eventos. */
+async function pumpSse(res: Response, handlers: StreamHandlers): Promise<void> {
+  const reader = res.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   for (;;) {
@@ -194,8 +235,8 @@ function dispatch(events: readonly SseEvent[], handlers: StreamHandlers): void {
     } else if (ev.event === "final" || ev.event === "turn") {
       if (ev.event === "final") handlers.onFinal(JSON.parse(ev.data) as InputResult);
     } else if (ev.event === "error") {
-      const parsed = JSON.parse(ev.data) as { error?: string };
-      handlers.onError(parsed.error ?? "error");
+      const parsed = JSON.parse(ev.data) as { status?: number; error?: string };
+      handlers.onError(parsed.status ?? 500, parsed.error ?? "error");
     }
   }
 }

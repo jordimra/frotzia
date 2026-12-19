@@ -5,7 +5,7 @@
  * meta-comando, traducción con cupo, desambiguación o turno.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -21,7 +21,7 @@ import {
   InterpreterError,
   type InterpreterLimits,
 } from "../game/interpreter.js";
-import { deleteGame, confirmSaved, restartGame } from "../game/lifecycle.js";
+import { deleteGame, confirmSaved, removeDirRetry, restartGame } from "../game/lifecycle.js";
 import { IntroNotReachedError, runIntroSequence } from "../game/intro.js";
 import { editTurn, undoLastTurn } from "../game/rollback.js";
 import { rehydrate } from "../game/rehydrate.js";
@@ -44,8 +44,15 @@ import {
 } from "../game/turn-engine.js";
 import { resolveInput } from "../lang/resolve-input.js";
 import type { LlmProvider } from "../llm/provider.js";
-import type { PlaySessionDoc, Repositories } from "../store/repositories.js";
+import { sessionStatus, type PlaySessionDoc, type Repositories } from "../store/repositories.js";
 import { authenticate, requireAdmin, type AuthContext } from "./auth-routes.js";
+import {
+  IntroStreamRegistry,
+  STREAM_REPLAY_DELAY_MS,
+  chunkText,
+  sleep,
+  type IntroSubscriber,
+} from "./intro-stream.js";
 
 /** Contenido de un slot del pool: proceso vivo de la partida, mutable tras rollback o reinicio. */
 export interface GameSlot {
@@ -117,6 +124,8 @@ class SessionEndedError extends Error {
 export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): void {
   const auth = authenticate(deps.auth);
   const gameById = new Map(deps.catalog.map((g) => [g.gameId, g]));
+  /** Streams de introducción en curso (D2): buffer de eventos + suscriptores por partida. */
+  const introStreams = new IntroStreamRegistry();
   /** Juego con los datos vigentes en BD (saveVerb, administrable). Undefined si no está en el catálogo. */
   const routeGame = async (gameId: string): Promise<RouteGame | undefined> => {
     const catalogGame = gameById.get(gameId);
@@ -154,7 +163,14 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         }
       }
       const mapped = mapError(err);
-      if (mapped) return mapped;
+      if (mapped) {
+        // Sin logger de Fastify, este log es la única constancia de una operación fallida (D5).
+        if (mapped.status >= 410) {
+          console.error(`[partida] operación fallida (sesión ${session._id}):`, mapped.body);
+        }
+        return mapped;
+      }
+      console.error(`[partida] error interno (sesión ${session._id}):`, err);
       throw err;
     }
   }
@@ -231,79 +247,18 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       version: 0,
       createdAt: new Date(),
       lastActivityAt: new Date(),
+      status: "creating",
     });
-    try {
-      let introTurn: TurnOutcome | undefined;
-      await deps.pool.run(
-        sid,
-        ctx.userId,
-        async (): Promise<GameSlot> => {
-          const started = await Interpreter.start(
-            { command: deps.dfrotzPath, args: dfrotzSaveArgs(game.absolutePath), cwd: saveDir },
-            deps.limits,
-          );
-          const live: LiveGame = {
-            interpreter: started.interpreter,
-            story: game.header,
-            saveVerb: game.saveVerb,
-            saveDir,
-            savesSupported: game.saves,
-          };
-          // Entradas de introducción (design.md, D2): el turno 0 muestra la escena de inicio.
-          const introOutput = await sendIntroInputs(
-            started.interpreter,
-            started.intro.output,
-            game,
-          );
-          const turn = await startGame(turnDepsOf(deps, ctx, gameLanguage), sid, live, introOutput);
-          if (!turn.ok) {
-            await started.interpreter.kill();
-            throw introErrorOf(turn, introOutput);
-          }
-          introTurn = turn;
-          return { live, pendingNotices: [], dispose: () => started.interpreter.kill() };
-        },
-        async () => undefined,
-      );
-      if (introTurn && introTurn.ok) {
-        await observeGameOutput(
-          deps.repos,
-          game.gameId,
-          introTurn.rawOutput,
-          languageThresholdsOf(deps),
-        );
-      }
-      return reply.code(201).send({
-        id: sid,
-        gameId: game.gameId,
-        playerLanguage: body.data.playerLanguage,
-        stylingEnabled: Boolean(deps.stylingFor),
-        savesSupported: game.saves,
-        intro:
-          introTurn && introTurn.ok
-            ? {
-                number: 0,
-                input: "",
-                rawOutput: introTurn.rawOutput,
-                styledOutput: introTurn.styledOutput,
-                fallbackReason: introTurn.fallbackReason,
-              }
-            : null,
-      });
-    } catch (err) {
-      // Sin logger de Fastify, este registro es la única pista del motivo (p. ej. intro o guardado inicial).
-      console.error(
-        `[partida] no se pudo iniciar ${game.gameId} (sesión ${sid}):`,
-        err instanceof IntroNotReachedError ? { output: err.output, reason: err.message } : err,
-      );
-      await deps.repos.playSessions.delete(sid).catch(() => undefined);
-      await rm(saveDir, { recursive: true, force: true }).catch(() => undefined);
-      const mapped = mapError(err);
-      if (mapped) return reply.code(mapped.status).send(mapped.body);
-      return reply
-        .code(500)
-        .send({ error: "start_failed", message: "no se pudo iniciar la partida" });
-    }
+    // La preparación corre en segundo plano (D1): se responde de inmediato y el progreso se
+    // informa por GET /sessions/:id (estado) y GET /sessions/:id/intro (stream de la intro).
+    void prepareSession(deps, introStreams, { game, ctx, gameLanguage, sid, saveDir });
+    return reply.code(201).send({
+      id: sid,
+      gameId: game.gameId,
+      playerLanguage: body.data.playerLanguage,
+      stylingEnabled: Boolean(deps.stylingFor),
+      savesSupported: game.saves,
+    });
   });
 
   app.get("/sessions", { preHandler: auth }, async (req) => {
@@ -333,14 +288,65 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       stylingEnabled: session.stylingEnabled,
       savesSupported: game?.saves !== false,
       finished: session.finished === true,
+      status: sessionStatus(session),
+      ...(session.statusError !== undefined ? { statusError: session.statusError } : {}),
       activeTurn: session.activeTurn,
       turns: turns.map(turnView),
     });
   });
 
+  app.get<{ Params: { id: string }; Querystring: { stream?: string } }>(
+    "/sessions/:id/intro",
+    { preHandler: auth },
+    async (req, reply) => {
+      const session = await ownedSession(req, reply);
+      if (!session) return reply;
+      const stream = req.query.stream === "1";
+      if (sessionStatus(session) !== "creating") {
+        // La preparación ya terminó: el terminal sale de la base de datos (D2).
+        const sse = startSse(reply);
+        await sendIntroTerminalFromDb(deps, session._id, stream, sse);
+        sse.end();
+        return reply;
+      }
+      // En preparación: el suscriptor recibe el buffer ya emitido y luego los eventos en vivo.
+      const sse = startSse(reply);
+      const sub: IntroSubscriber = {
+        stream,
+        send: (event, data) => sse.send(event, data),
+        end: () => sse.end(),
+      };
+      const subscription = introStreams.subscribe(session._id, sub);
+      let ended = false;
+      for (const ev of subscription.events) {
+        sse.send(ev.event, ev.data);
+        if (ev.event !== "token") {
+          ended = true;
+          break;
+        }
+      }
+      if (!ended && !subscription.terminalSeen) {
+        // Re-comprobación de la carrera (D2): la preparación pudo terminar entre la lectura del
+        // documento y la suscripción; si ya terminó, el terminal sale de la base de datos.
+        const current = await deps.repos.playSessions.findById(session._id);
+        if (current && sessionStatus(current) !== "creating") {
+          subscription.detach();
+          await sendIntroTerminalFromDb(deps, session._id, stream, sse);
+          sse.end();
+          return reply;
+        }
+      }
+      // Sin terminal aún: la respuesta SSE queda abierta hasta que la tarea publique el suyo.
+      return reply;
+    },
+  );
+
   app.delete("/sessions/:id", { preHandler: auth }, async (req, reply) => {
     const session = await ownedSession(req, reply);
     if (!session) return reply;
+    // El proceso se termina antes de borrar: en Windows un directorio que es el cwd de un
+    // proceso vivo no se puede eliminar (en Linux sí, y el orden antiguo lo pasaba por alto).
+    await deps.pool.remove(session._id, session.userId).catch(() => undefined);
     const outcome = await deleteGame(
       { client: deps.client, repos: deps.repos },
       session._id,
@@ -351,7 +357,6 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       return reply
         .code(500)
         .send({ error: "delete_failed", message: "no se pudo borrar la partida" });
-    await deps.pool.remove(session._id, session.userId).catch(() => undefined);
     return reply.code(204).send();
   });
 
@@ -426,18 +431,17 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
           rawOutput?: string;
         };
         if (!sentTokens && body.kind === "turn") {
-          for (const chunk of chunkText(body.styledOutput ?? body.rawOutput ?? "")) {
-            sse.send("token", { text: chunk });
-            await sleep(STREAM_REPLAY_DELAY_MS);
-          }
+          await replayChunks(sse, body.styledOutput ?? body.rawOutput ?? "");
         }
         sse.send("turn", result.body);
         sse.send("final", result.body);
       } else {
-        sse.send("error", result.body);
+        // El evento error lleva el estado HTTP que se habría respondido (D4): el cliente
+        // distingue ocupación real de cualquier otro fallo.
+        sse.send("error", { ...result.body, status: result.status });
       }
     } catch {
-      sse.send("error", { error: "internal", message: "error interno" });
+      sse.send("error", { error: "internal", message: "error interno", status: 500 });
     }
     sse.end();
     return reply;
@@ -479,6 +483,9 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
             restoreOptsOf(deps, game, session._id),
           );
           if (!edited.ok) {
+            console.error(`[edición] partida ${session._id}, turno ${n}:`, {
+              reason: edited.reason,
+            });
             return {
               status: editStatus(edited.reason),
               body: { error: edited.reason, notices: [...pending, ...edited.notices] },
@@ -520,11 +527,14 @@ function withSlot<R>(
         }
         throw new SessionNotFoundError();
       }
-      return {
+      // dispose lee slot.live en el momento de llamarlo: tras un rollback o un reinicio el
+      // proceso vivo es el nuevo, y hay que matar ese (el viejo ya terminó).
+      const slot: GameSlot = {
         live: r.live,
         pendingNotices: [...r.notices],
-        dispose: () => r.live.interpreter.kill(),
+        dispose: () => slot.live.interpreter.kill(),
       };
+      return slot;
     },
     (slot) => use(slot, slot.pendingNotices.splice(0)),
   );
@@ -600,6 +610,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
           restoreOptsOf(deps, game, session._id),
         );
         if (out.ok) slot.live = out.live;
+        else console.error(`[deshacer] partida ${session._id}:`, { reason: out.reason });
         return {
           status: out.ok ? 200 : 409,
           body: { kind: "meta", command: "undo", notices: [...pending, ...out.notices] },
@@ -616,6 +627,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
         true,
       );
       if (out.ok) slot.live = out.live;
+      else console.error(`[reinicio] partida ${session._id}:`, { reason: out.reason });
       return {
         status: out.ok ? 200 : 500,
         body: {
@@ -665,6 +677,13 @@ async function handleInput(r: InputRequest): Promise<Reply> {
     );
     if (turn.ok) {
       await observeGameOutput(deps.repos, game.gameId, turn.rawOutput, languageThresholdsOf(deps));
+    } else {
+      // Sin logger de Fastify, este log es la única constancia del motivo de un turno fallido (D5).
+      console.error(`[turno] partida ${session._id}, comando "${translation.command}":`, {
+        reason: turn.reason,
+        detail: turn.detail,
+        notices: turn.notices.map((n) => n.code),
+      });
     }
     // Sin guardado no hay save desde el que rehidratar: si el intérprete muere, la partida
     // termina y no puede continuarse.
@@ -686,7 +705,14 @@ async function handleInput(r: InputRequest): Promise<Reply> {
     ];
     return {
       status: turn.ok ? 200 : 500,
-      body: { kind: "turn", ...turnResult(turn), notices: notes },
+      // El cuerpo de un turno fallido lleva `error`: el cliente necesita un código identificable
+      // (D4), no solo `reason` dentro de `kind: "turn"`.
+      body: {
+        kind: "turn",
+        ...(turn.ok ? {} : { error: turn.reason }),
+        ...turnResult(turn),
+        notices: notes,
+      },
     };
   });
 }
@@ -788,15 +814,177 @@ function turnResult(turn: TurnOutcome) {
   };
 }
 
-const STREAM_REPLAY_DELAY_MS = 25;
+type SseEmitter = ReturnType<typeof startSse>;
 
-/** Trozos de texto para reproducir la salida final en streaming (sin LLM). */
-function chunkText(text: string): string[] {
-  return text.match(/[\s\S]{1,16}/g) ?? [];
+/** Reproduce la salida final en trozos como eventos `token` (streaming visible sin LLM). */
+async function replayChunks(sse: SseEmitter, text: string): Promise<void> {
+  for (const chunk of chunkText(text)) {
+    sse.send("token", { text: chunk });
+    await sleep(STREAM_REPLAY_DELAY_MS);
+  }
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+interface PrepareParams {
+  readonly game: RouteGame;
+  readonly ctx: AuthContext;
+  readonly gameLanguage: string | null;
+  readonly sid: string;
+  readonly saveDir: string;
+}
+
+/**
+ * Preparación en segundo plano de una partida recién creada (fix-new-game-startup-and-header-title,
+ * D1): lanza el intérprete, procesa la introducción y persiste el turno 0. Al terminar ok pasa la
+ * partida a `ready` y publica el `final` del stream de introducción; al fallar la marca `failed`
+ * con un código identificable, registra el motivo y borra el directorio de saves. El documento se
+ * conserva para que el cliente muestre el error y el usuario pueda borrar la partida.
+ */
+async function prepareSession(
+  deps: GameRouteDeps,
+  introStreams: IntroStreamRegistry,
+  p: PrepareParams,
+): Promise<void> {
+  const { game, ctx, gameLanguage, sid, saveDir } = p;
+  try {
+    let introTurn: TurnOutcome | undefined;
+    await deps.pool.run(
+      sid,
+      ctx.userId,
+      async (): Promise<GameSlot> => {
+        const started = await Interpreter.start(
+          { command: deps.dfrotzPath, args: dfrotzSaveArgs(game.absolutePath), cwd: saveDir },
+          deps.limits,
+        );
+        const live: LiveGame = {
+          interpreter: started.interpreter,
+          story: game.header,
+          saveVerb: game.saveVerb,
+          saveDir,
+          savesSupported: game.saves,
+        };
+        // Entradas de introducción (design.md, D2): el turno 0 muestra la escena de inicio.
+        const introOutput = await sendIntroInputs(started.interpreter, started.intro.output, game);
+        // Los tokens de la estilización del turno 0 alimentan el stream de introducción (D2).
+        const turn = await startGame(
+          turnDepsOf(deps, ctx, gameLanguage, (text) => {
+            void introStreams.publish(sid, { event: "token", data: { text } });
+          }),
+          sid,
+          live,
+          introOutput,
+        );
+        if (!turn.ok) {
+          await started.interpreter.kill();
+          throw introErrorOf(turn, introOutput);
+        }
+        introTurn = turn;
+        return { live, pendingNotices: [], dispose: () => started.interpreter.kill() };
+      },
+      async () => undefined,
+    );
+    if (introTurn && introTurn.ok) {
+      await deps.repos.playSessions.setStatus(sid, "ready");
+      await observeGameOutput(
+        deps.repos,
+        game.gameId,
+        introTurn.rawOutput,
+        languageThresholdsOf(deps),
+      ).catch((err: unknown) =>
+        console.error(`[partida] detección de idioma fallida (sesión ${sid}):`, err),
+      );
+      await introStreams.publish(sid, { event: "final", data: introTurnView(introTurn) });
+    }
+  } catch (err) {
+    // Sin logger de Fastify, este registro es la única pista del motivo (p. ej. intro o guardado inicial).
+    console.error(
+      `[partida] no se pudo preparar ${game.gameId} (sesión ${sid}):`,
+      err instanceof IntroNotReachedError ? { output: err.output, reason: err.message } : err,
+    );
+    const code = statusErrorCodeOf(err);
+    await deps.repos.playSessions.setStatus(sid, "failed", code).catch(() => undefined);
+    await removeDirRetry(saveDir).catch(() => undefined);
+    await introStreams.publish(sid, {
+      event: "error",
+      data: { status: statusHttpOf(code), error: code, message: statusMessageOf(code) },
+    });
+  }
+}
+
+/** Código identificable del fallo de preparación para `statusError` (D1). */
+function statusErrorCodeOf(err: unknown): string {
+  if (err instanceof IntroNotReachedError) return "intro_not_reached";
+  if (err instanceof PoolBusyError) return err.code;
+  if (err instanceof InterpreterError) return err.code;
+  return "start_failed";
+}
+
+/** Estado HTTP equivalente de un código de preparación fallida (evento `error` del stream). */
+function statusHttpOf(code: string): number {
+  if (code === "intro_not_reached") return 422;
+  if (code === "user_limit") return 429;
+  if (code === "global_limit") return 503;
+  return 500;
+}
+
+function statusMessageOf(code: string): string {
+  switch (code) {
+    case "intro_not_reached":
+      return "la introducción no alcanzó un prompt de juego";
+    case "creation_lost":
+      return "la preparación de la partida se interrumpió";
+    case "user_limit":
+      return "el usuario alcanzó su límite de procesos";
+    case "global_limit":
+      return "no hay capacidad global de procesos";
+    default:
+      return "no se pudo iniciar la partida";
+  }
+}
+
+/** Vista del turno 0 para el evento `final` del stream de introducción. */
+function introTurnView(turn: Extract<TurnOutcome, { ok: true }>) {
+  return {
+    number: turn.turnNumber,
+    input: "",
+    rawOutput: turn.rawOutput,
+    styledOutput: turn.styledOutput,
+    fallbackReason: turn.fallbackReason,
+  };
+}
+
+/**
+ * Terminal de introducción desde la base de datos (D2): `final` con el turno 0 persistido si la
+ * partida está lista, `error` con su código si falló. Con streaming activo reproduce la salida
+ * en trozos antes del `final` cuando no hubo tokens de estilización.
+ */
+async function sendIntroTerminalFromDb(
+  deps: GameRouteDeps,
+  sid: string,
+  stream: boolean,
+  sse: SseEmitter,
+): Promise<void> {
+  const current = await deps.repos.playSessions.findById(sid);
+  if (!current) {
+    sse.send("error", { status: 404, error: "not_found", message: "partida no encontrada" });
+    return;
+  }
+  if (sessionStatus(current) === "failed") {
+    const code = current.statusError ?? "start_failed";
+    sse.send("error", {
+      status: statusHttpOf(code),
+      error: code,
+      message: statusMessageOf(code),
+    });
+    return;
+  }
+  const turns = await deps.repos.turns.listBySession(sid);
+  const view = turnView(turns.find((t) => t.number === 0));
+  if (view === null) {
+    sse.send("error", { status: 500, error: "internal", message: "turno 0 no encontrado" });
+    return;
+  }
+  if (stream) await replayChunks(sse, view.styledOutput ?? view.rawOutput);
+  sse.send("final", view);
 }
 
 /** Abre una respuesta text/event-stream y devuelve el emisor de eventos. */

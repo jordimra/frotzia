@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, streamTurn, type SessionDetail } from "../api.js";
+import { api, ApiError, streamIntro, streamTurn, type SessionDetail } from "../api.js";
 import { dictFor } from "../i18n.js";
 import { getSessionStreaming } from "../session-prefs.js";
 import { Conversation } from "./Conversation.js";
@@ -11,6 +11,7 @@ vi.mock("../api.js", async () => {
     ...actual,
     api: { getSession: vi.fn(), postTurn: vi.fn(), editTurn: vi.fn(), updateSettings: vi.fn() },
     streamTurn: vi.fn(),
+    streamIntro: vi.fn(),
   };
 });
 
@@ -24,6 +25,7 @@ function detailWith(turns: SessionDetail["turns"]): SessionDetail {
     stylingEnabled: false,
     savesSupported: true,
     finished: false,
+    status: "ready",
     activeTurn: turns.length - 1,
     turns,
   };
@@ -329,7 +331,7 @@ describe("Conversation: indicador de progreso de estilización", () => {
 
   it("desaparece al recibir un error", async () => {
     vi.mocked(streamTurn).mockImplementation(async (_id, _input, h) => {
-      h.onError("provider_unavailable");
+      h.onError(409, "busy");
     });
     await openStyled();
     vi.useFakeTimers();
@@ -376,6 +378,65 @@ describe("Conversation: indicador de progreso de estilización", () => {
     render(<Conversation dict={dict} sessionId="s1" />);
     await screen.findByRole("textbox", { name: dict.inputPlaceholder });
     expect(screen.getByRole("checkbox", { name: dict.streaming })).toHaveProperty("checked", true);
+  });
+});
+
+describe("Conversation: creación asíncrona de la partida (fix-new-game-startup-and-header-title)", () => {
+  const creatingDetail = (): SessionDetail => ({
+    ...detailWith([]),
+    status: "creating",
+    activeTurn: -1,
+  });
+
+  it("muestra el progreso y bloquea la entrada mientras la partida se crea", async () => {
+    vi.mocked(api.getSession).mockResolvedValue(creatingDetail());
+    vi.mocked(streamIntro).mockReturnValue(new Promise(() => {}));
+    render(<Conversation dict={dict} sessionId="s1" />);
+    expect(await screen.findByText(dict.creatingGame)).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: dict.inputPlaceholder })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true);
+  });
+
+  it("el terminal final de la intro refresca la partida con el turno 0", async () => {
+    vi.mocked(api.getSession)
+      .mockResolvedValueOnce(creatingDetail())
+      .mockResolvedValue(detailWith(base));
+    vi.mocked(streamIntro).mockImplementation(async (_id, _stream, h) => {
+      h.onFinal({
+        kind: "turn",
+        ok: true,
+        turnNumber: 0,
+        rawOutput: "Intro",
+        styledOutput: null,
+        fallbackReason: null,
+        notices: [],
+      });
+    });
+    render(<Conversation dict={dict} sessionId="s1" />);
+    await waitFor(() => expect(api.getSession).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Intro")).toBeTruthy();
+    expect(screen.queryByText(dict.creatingGame)).toBeNull();
+  });
+
+  it("un fallo de preparación muestra el error de creación y bloquea la entrada", async () => {
+    vi.mocked(api.getSession)
+      .mockResolvedValueOnce(creatingDetail())
+      .mockResolvedValue({ ...creatingDetail(), status: "failed", statusError: "spawn_failed" });
+    vi.mocked(streamIntro).mockImplementation(async (_id, _stream, h) => {
+      h.onError(500, "spawn_failed");
+    });
+    render(<Conversation dict={dict} sessionId="s1" />);
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      dict.errorCreationFailed,
+    );
+    expect(screen.getByRole("textbox", { name: dict.inputPlaceholder })).toHaveProperty(
+      "disabled",
+      true,
+    );
   });
 });
 

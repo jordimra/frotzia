@@ -78,6 +78,7 @@ describe("App: crear partida con configuración inicial", () => {
     stylingEnabled: false,
     savesSupported: true,
     finished: false,
+    status: "ready" as const,
     activeTurn: 0,
     turns: [{ number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null }],
   };
@@ -92,18 +93,7 @@ describe("App: crear partida con configuración inicial", () => {
 
   it("crea la partida con el idioma elegido, aplica la estilización y guarda el streaming", async () => {
     mockLoggedIn();
-    vi.mocked(api.createSession).mockResolvedValue({
-      id: "new1",
-      intro: {
-        kind: "turn",
-        ok: true,
-        turnNumber: 0,
-        rawOutput: "Intro",
-        styledOutput: null,
-        fallbackReason: null,
-        notices: [],
-      },
-    });
+    vi.mocked(api.createSession).mockResolvedValue({ id: "new1" });
     vi.mocked(api.updateSettings).mockResolvedValue({});
     vi.mocked(api.getSession).mockResolvedValue(createdSession);
     render(<App />);
@@ -121,8 +111,9 @@ describe("App: crear partida con configuración inicial", () => {
       expect(api.updateSettings).toHaveBeenCalledWith("new1", { stylingEnabled: false }),
     );
     expect(getSessionStreaming("new1")).toBe(true);
-    // La conversación de la partida creada se abre con esos ajustes.
+    // La conversación de la partida creada se abre con esos ajustes y su título en la cabecera.
     await waitFor(() => expect(api.getSession).toHaveBeenCalledWith("new1"));
+    expect(document.querySelector(".app-title")?.textContent).toBe("Advent");
   });
 
   it("cancelar el diálogo de nueva partida no crea la partida", async () => {
@@ -136,18 +127,7 @@ describe("App: crear partida con configuración inicial", () => {
 
   it("si falla el guardado de los ajustes, la partida se abre igualmente y se avisa", async () => {
     mockLoggedIn();
-    vi.mocked(api.createSession).mockResolvedValue({
-      id: "new1",
-      intro: {
-        kind: "turn",
-        ok: true,
-        turnNumber: 0,
-        rawOutput: "Intro",
-        styledOutput: null,
-        fallbackReason: null,
-        notices: [],
-      },
-    });
+    vi.mocked(api.createSession).mockResolvedValue({ id: "new1" });
     vi.mocked(api.updateSettings).mockRejectedValue(new ApiError(500, "boom"));
     vi.mocked(api.getSession).mockResolvedValue(createdSession);
     render(<App />);
@@ -166,18 +146,7 @@ describe("App: crear partida con configuración inicial", () => {
 
   it("guarda los ajustes del diálogo para la próxima creación", async () => {
     mockLoggedIn();
-    vi.mocked(api.createSession).mockResolvedValue({
-      id: "new1",
-      intro: {
-        kind: "turn",
-        ok: true,
-        turnNumber: 0,
-        rawOutput: "Intro",
-        styledOutput: null,
-        fallbackReason: null,
-        notices: [],
-      },
-    });
+    vi.mocked(api.createSession).mockResolvedValue({ id: "new1" });
     vi.mocked(api.updateSettings).mockResolvedValue({});
     vi.mocked(api.getSession).mockResolvedValue(createdSession);
     render(<App />);

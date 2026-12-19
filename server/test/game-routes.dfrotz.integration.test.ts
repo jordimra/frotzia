@@ -1,10 +1,11 @@
 /**
  * Flujo HTTP completo con dfrotz real (10.1 y 10.2): crear partida, turno, SSE, deshacer, editar.
- * Requiere DFROTZ_PATH y la historia Advent en fixtures/stories.
+ * Requiere DFROTZ_PATH y la historia Advent en fixtures/stories. dfrotz es un binario de Linux
+ * (el servidor lo ejecuta dentro de docker), por lo que la suite se salta en Windows.
  */
 import Fastify, { type FastifyInstance } from "fastify";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +18,7 @@ import { parseZHeader } from "../src/game/zheader.js";
 import { ProcessPool } from "../src/game/process-pool.js";
 import { registerGameRoutes, type GameSlot } from "../src/web/game-routes.js";
 import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
+import { removeDirRetry } from "../src/game/lifecycle.js";
 import type { CatalogGame } from "../src/game/catalog.js";
 import { LruCache } from "../src/style/lru.js";
 import type { StyleResult } from "../src/llm/provider.js";
@@ -27,7 +29,7 @@ const dfrotz = process.env.DFROTZ_PATH;
 const here = dirname(fileURLToPath(import.meta.url));
 const ADVENT = join(here, "..", "..", "fixtures", "stories", "Advent.z5");
 
-describe.skipIf(!dfrotz || !existsSync(ADVENT))(
+describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
   "partidas por HTTP con dfrotz (integración)",
   () => {
     let repl: MongoMemoryReplSet;
@@ -40,6 +42,8 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))(
     let csrf: string;
     let userId: string;
     let styleFails = false;
+    /** Retardo del proveedor de estilización: ensancha la ventana de suscripción al intro. */
+    let styleDelayMs = 0;
 
     beforeAll(async () => {
       repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
@@ -100,6 +104,7 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))(
           provider: {
             styleTurn: async (raw: string, _ctx, onToken) => {
               if (styleFails) throw new Error("HTTP 503");
+              if (styleDelayMs > 0) await new Promise((r) => setTimeout(r, styleDelayMs));
               onToken?.("…");
               return { text: raw, mappings: [] };
             },
@@ -113,7 +118,9 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))(
 
     afterAll(async () => {
       await pool?.disposeAll();
-      if (saveTmpDir) await rm(saveTmpDir, { recursive: true, force: true });
+      // En Windows el candado de cwd de los procesos dfrotz tarda un poco en liberarse tras
+      // terminarlos: removeDirRetry reintenta el borrado.
+      if (saveTmpDir) await removeDirRetry(saveTmpDir);
       await conn?.close();
       await repl?.stop();
     }, SETUP_TIMEOUT_MS);
@@ -133,12 +140,65 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))(
 
     let sid = "";
 
-    it("crear partida devuelve la introducción y persiste el turno 0", async () => {
+    const getDetail = (id: string) =>
+      app
+        .inject({ method: "GET", url: `/sessions/${id}`, headers: { cookie } })
+        .then(
+          (r) =>
+            r.json() as {
+              status: string;
+              turns: Array<{ number: number; rawOutput: string }>;
+            },
+        );
+
+    it("el stream de intro entrega la preparación en vivo: token y final con el turno 0", async () => {
+      // Primera estilización de esta intro con la caché del arnés vacía: el proveedor se llama
+      // y emite tokens; el retardo mantiene la partida en preparación mientras se suscribe.
+      styleDelayMs = 400;
+      try {
+        const created = await call("POST", "/sessions", {
+          gameId: "advent",
+          playerLanguage: "en",
+        });
+        expect(created.statusCode).toBe(201);
+        const introSid = (created.json() as { id: string }).id;
+        const res = await app.inject({
+          method: "GET",
+          url: `/sessions/${introSid}/intro?stream=1`,
+          headers: { cookie },
+        });
+        expect(res.statusCode).toBe(200);
+        expect(res.headers["content-type"]).toContain("text/event-stream");
+        expect(res.body).toContain("event: token");
+        expect(res.body).toContain("event: final");
+        expect(res.body).not.toContain("event: error");
+        // La preparación terminó: la partida está lista con su turno 0.
+        const detail = await getDetail(introSid);
+        expect(detail.status).toBe("ready");
+        expect(detail.turns.map((t) => t.number)).toEqual([0]);
+      } finally {
+        styleDelayMs = 0;
+      }
+    });
+
+    it("crear partida responde de inmediato y la preparación deja el turno 0 listo", async () => {
       const res = await call("POST", "/sessions", { gameId: "advent", playerLanguage: "en" });
       expect(res.statusCode).toBe(201);
-      const body = res.json();
+      const body = res.json() as { id: string };
       sid = body.id;
-      expect(body.intro.rawOutput.length).toBeGreaterThan(0);
+      // La respuesta ya no lleva la intro: la preparación corre en segundo plano (D1).
+      expect(res.body).not.toContain("intro");
+      // Creación + primer turno con Advent real (2.4): la partida pasa a ready con su turno 0.
+      let status = "";
+      for (let i = 0; i < 400; i++) {
+        status = (await getDetail(sid)).status;
+        if (status === "ready" || status === "failed") break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(status).toBe("ready");
+      const detail = await getDetail(sid);
+      expect(detail.turns).toHaveLength(1);
+      expect(detail.turns[0]?.rawOutput.length ?? 0).toBeGreaterThan(0);
       expect(await conn.db.collection("turns").countDocuments({ playSessionId: sid })).toBe(1);
     });
 

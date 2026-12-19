@@ -39,6 +39,26 @@ export interface LifecycleDeps {
   readonly now?: () => Date;
 }
 
+/**
+ * Borra un directorio reintentando hasta un plazo acotado. En Windows el candado de cwd de un
+ * proceso dfrotz recién terminado puede tardar varios segundos en liberarse y el `rm` falla con
+ * EBUSY/EPERM; en Linux el primer intento siempre tiene éxito.
+ */
+export async function removeDirRetry(dir: string, timeoutMs = 15_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      await rm(dir, { recursive: true, force: true });
+      return;
+    } catch (err) {
+      const code = err instanceof Error ? (err as NodeJS.ErrnoException).code : "";
+      if (code !== "EBUSY" && code !== "EPERM") throw err;
+      if (Date.now() >= deadline) throw err;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  }
+}
+
 export type RestartOutcome =
   | {
       readonly ok: true;
@@ -193,7 +213,7 @@ export async function deleteGame(
     };
   }
   if (live) await live.interpreter.kill();
-  await rm(saveDir, { recursive: true, force: true });
+  await removeDirRetry(saveDir);
   return { ok: true, notices: [] };
 }
 
