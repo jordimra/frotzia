@@ -205,6 +205,28 @@ describe("createOllamaProvider: styleTurn con streaming", () => {
   });
 });
 
+describe("createOllamaProvider: prompt de estilización", () => {
+  it("el mensaje de sistema exige reescritura completa, nombra el idioma y acota mappings", async () => {
+    const c = capture(() =>
+      jsonResponse({ message: { content: '{"text":"x","mappings":[]}' }, done: true }),
+    );
+    await provider(c.fetchImpl).styleTurn("raw output", {
+      uiLanguage: "es",
+      gameLanguage: "en",
+      glossary: [{ source: "mailbox", target: "buzón", category: "object", forms: [] }],
+    });
+    const messages = c.seen()?.body.messages ?? [];
+    const system = messages.find((m) => m.role === "system")?.content ?? "";
+    const user = messages.find((m) => m.role === "user")?.content ?? "";
+    expect(system).toContain("Reescribe COMPLETA");
+    expect(system).toContain("traduciéndola al español (código de idioma: es)");
+    expect(system).toContain("sin resumir, omitir ni acortar");
+    expect(system).toContain("si el glosario está vacío, devuelve mappings como lista vacía");
+    expect(user).toContain("Salida cruda:\nraw output");
+    expect(user).toContain("mailbox -> buzón");
+  });
+});
+
 describe("createOllamaProvider: errores", () => {
   it("clasifica el timeout de AbortSignal como timeout", async () => {
     const fetchImpl = ((_url: RequestInfo | URL, init?: RequestInit) =>

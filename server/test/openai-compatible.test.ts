@@ -5,6 +5,7 @@ import { createOpenAiCompatibleProvider, ProviderError } from "../src/llm/openai
 
 interface SeenBody {
   model: string;
+  messages?: Array<{ role: string; content: string }>;
   response_format: { type: string; json_schema: { strict: boolean } };
 }
 interface SeenRequest {
@@ -139,6 +140,28 @@ describe("createOpenAiCompatibleProvider", () => {
     });
     expect(out.text).toBe("Ves un buzón.");
     expect(out.mappings).toHaveLength(1);
+  });
+
+  it("el mensaje de sistema de estilización exige reescritura completa, nombra el idioma y acota mappings", async () => {
+    let seen: SeenRequest | undefined;
+    handler = (req, res) => {
+      seen = req;
+      reply({ text: "x", mappings: [] })(null, res);
+    };
+    await provider().styleTurn("raw output", {
+      uiLanguage: "es",
+      gameLanguage: "en",
+      glossary: [{ source: "mailbox", target: "buzón", category: "object", forms: [] }],
+    });
+    const messages = seen?.body.messages ?? [];
+    const system = messages.find((m) => m.role === "system")?.content ?? "";
+    const user = messages.find((m) => m.role === "user")?.content ?? "";
+    expect(system).toContain("Reescribe COMPLETA");
+    expect(system).toContain("traduciéndola al español (código de idioma: es)");
+    expect(system).toContain("sin resumir, omitir ni acortar");
+    expect(system).toContain("si el glosario está vacío, devuelve mappings como lista vacía");
+    expect(user).toContain("Salida cruda:\nraw output");
+    expect(user).toContain("mailbox -> buzón");
   });
 
   it("rechaza una estilización con categoría fuera de enumeración", async () => {

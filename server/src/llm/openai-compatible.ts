@@ -5,6 +5,7 @@ import {
   type StyleResult,
   type TranslationResult,
 } from "./provider.js";
+import { styleSystemPrompt, styleUserPrompt } from "./style-prompt.js";
 
 export type ProviderErrorCode = "timeout" | "http_error" | "network" | "invalid_response";
 
@@ -155,13 +156,13 @@ export function createOpenAiCompatibleProvider(opts: OpenAiCompatibleOptions): L
     },
 
     async styleTurn(raw, ctx, onToken): Promise<StyleResult> {
-      const system =
-        `Reescribe la salida del juego en el idioma ${ctx.uiLanguage} con estilo cosmético. ` +
-        `Prohibido añadir o quitar hechos, objetos, personajes, lugares, estados, números o direcciones. ` +
-        `Devuelve también mappings con los términos del glosario usados.`;
-      const glossary = ctx.glossary.map((g) => `${g.source} -> ${g.target}`).join("\n");
-      const user = `Salida cruda:\n${raw}\nGlosario:\n${glossary}`;
-      const body = await call("styled_turn", STYLE_SCHEMA, system, user, onToken);
+      const body = await call(
+        "styled_turn",
+        STYLE_SCHEMA,
+        styleSystemPrompt(ctx),
+        styleUserPrompt(raw, ctx.glossary),
+        onToken,
+      );
 
       const parsed = StyleResultSchema.safeParse(body);
       if (!parsed.success)
