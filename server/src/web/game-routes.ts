@@ -42,7 +42,7 @@ import {
   type TurnOutcome,
   type TurnStyling,
 } from "../game/turn-engine.js";
-import { resolveInput } from "../lang/resolve-input.js";
+import { resolveInput, type ResolveInputResult } from "../lang/resolve-input.js";
 import type { LlmProvider } from "../llm/provider.js";
 import type { EffectiveSettings } from "../settings/index.js";
 import { sessionStatus, type PlaySessionDoc, type Repositories } from "../store/repositories.js";
@@ -481,18 +481,39 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
           .code(422)
           .send({ error: SAVE_UNAVAILABLE, message: "esta partida no admite guardado" });
       }
-      // Las deps de la reejecución son las del turno normal: estilización con cupo y
-      // configuración efectiva (fix-edit-turn-parity, D1).
+      // La configuración efectiva del usuario se resuelve una vez por edición.
       const runEdit = async (onToken: ((text: string) => void) | undefined): Promise<Reply> => {
         const ctx = req.auth as AuthContext;
         const gameLanguage = await gameLanguageOf(deps, game.gameId);
         const settings = await deps.settingsFor(session.userId);
+        // La entrada editada pasa la misma resolución que una entrada normal (fix-edit-input-
+        // translation, D1): lo reejecutado es el comando resuelto, y una entrada ambigua o
+        // rechazada no llega a adquirir el slot ni toca la partida.
+        const resolution = await resolveInput({
+          rawInput: body.data.input,
+          playerLanguage: session.playerLanguage,
+          gameLanguage: { code: gameLanguage },
+          recentOutput: "",
+          maxInputChars: deps.maxInputChars,
+          confidenceThreshold: settings.thresholds.inputTranslationConfidence,
+          translator: deps.translatorFor(session.userId, settings),
+        });
+        if (resolution.kind === "rejected") return rejectedResolutionReply(resolution);
+        if (resolution.kind === "clarify") {
+          return { status: 200, body: { kind: "clarify", alternatives: resolution.alternatives } };
+        }
+        const command = resolution.command;
+        const resolutionNotices = resolution.notices.map((code) =>
+          notice(code, "info", session.activeTurn),
+        );
+        // Las deps de la reejecución son las del turno normal: estilización con cupo y
+        // configuración efectiva (fix-edit-turn-parity, D1).
         return withSlot(deps, session, game, async (slot, pending) => {
           const edited = await editTurn(
             turnDepsOf(deps, ctx, gameLanguage, onToken, settings),
             session._id,
             n,
-            body.data.input,
+            command,
             slot.live,
             restoreOptsOf(deps, game, session._id),
           );
@@ -508,7 +529,10 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
           slot.live = edited.live;
           return {
             status: 200,
-            body: { turn: turnResult(edited.turn), notices: [...pending, ...edited.notices] },
+            body: {
+              turn: turnResult(edited.turn),
+              notices: [...pending, ...resolutionNotices, ...edited.notices],
+            },
           };
         });
       };
@@ -517,7 +541,8 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         return reply.code(result.status).send(result.body);
       }
       // SSE (fix-edit-turn-parity, D2): token mientras se estiliza; al terminar, turn + final
-      // (validado o RAW) o error. Mismo protocolo que el turno normal.
+      // (turno reejecutado, RAW o desambiguación de la entrada) o error. Mismo protocolo que el
+      // turno normal.
       const sse = startSse(reply);
       let sentTokens = false;
       try {
@@ -699,21 +724,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
     confidenceThreshold: settings.thresholds.inputTranslationConfidence,
     translator: deps.translatorFor(session.userId, settings),
   });
-  if (translation.kind === "rejected") {
-    const status =
-      translation.error === "llm_limited"
-        ? 429
-        : translation.error === "translation_failed" || translation.error === "translation_invalid"
-          ? 422
-          : 400;
-    return {
-      status,
-      body: {
-        error: translation.error,
-        ...(translation.limit ? { limit: translation.limit } : {}),
-      },
-    };
-  }
+  if (translation.kind === "rejected") return rejectedResolutionReply(translation);
   if (translation.kind === "clarify") {
     return { status: 200, body: { kind: "clarify", alternatives: translation.alternatives } };
   }
@@ -770,6 +781,28 @@ async function handleInput(r: InputRequest): Promise<Reply> {
       },
     };
   });
+}
+
+/**
+ * Mapeo de una resolución rechazada (turno o edición) a su respuesta: el mismo estado y cuerpo
+ * para ambos flujos (fix-edit-input-translation, D2).
+ */
+function rejectedResolutionReply(
+  resolution: Extract<ResolveInputResult, { kind: "rejected" }>,
+): Reply {
+  const status =
+    resolution.error === "llm_limited"
+      ? 429
+      : resolution.error === "translation_failed" || resolution.error === "translation_invalid"
+        ? 422
+        : 400;
+  return {
+    status,
+    body: {
+      error: resolution.error,
+      ...(resolution.limit ? { limit: resolution.limit } : {}),
+    },
+  };
 }
 
 /**

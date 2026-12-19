@@ -21,7 +21,7 @@ import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
 import { removeDirRetry } from "../src/game/lifecycle.js";
 import type { CatalogGame } from "../src/game/catalog.js";
 import { LruCache } from "../src/style/lru.js";
-import type { StyleResult } from "../src/llm/provider.js";
+import type { StyleResult, TranslationResult } from "../src/llm/provider.js";
 import type { EffectiveSettings } from "../src/settings/index.js";
 
 const SETUP_TIMEOUT_MS = 180_000;
@@ -56,6 +56,10 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
     let styleFails = false;
     /** Retardo del proveedor de estilización: ensancha la ventana de suscripción al intro. */
     let styleDelayMs = 0;
+    /** Traductor configurable: por defecto no se usa (partidas en el idioma del juego). */
+    let translateInput: (input: string) => Promise<TranslationResult> = async () => {
+      throw new Error("no usado");
+    };
 
     beforeAll(async () => {
       repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
@@ -108,9 +112,7 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
         maxInputChars: 300,
         settingsFor: async () => SETTINGS,
         translatorFor: () => ({
-          translate: async () => {
-            throw new Error("no usado");
-          },
+          translate: async (input: string) => translateInput(input),
         }),
         stylingFor: () => ({
           provider: {
@@ -322,6 +324,47 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
       expect(res.headers["content-type"]).toContain("text/event-stream");
       expect(res.body).toContain("event: error");
       expect(res.body).toContain('"status":404');
+    });
+
+    it("editar traduce la entrada del jugador al idioma del juego antes de reejecutar", async () => {
+      // fix-edit-input-translation (D1): lo reejecutado es el comando traducido, no el texto
+      // crudo del jugador. Partida con playerLanguage "es" en un juego "en".
+      translateInput = async (input) =>
+        input === "sur"
+          ? { command: "south", sourceLanguage: "es", confidence: 0.95, ambiguous: false }
+          : { command: input, sourceLanguage: "es", confidence: 0.95, ambiguous: false };
+      try {
+        const created = await call("POST", "/sessions", {
+          gameId: "advent",
+          playerLanguage: "es",
+        });
+        expect(created.statusCode).toBe(201);
+        const esid = (created.json() as { id: string }).id;
+        let status = "";
+        for (let i = 0; i < 400; i++) {
+          status = (await getDetail(esid)).status;
+          if (status === "ready" || status === "failed") break;
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        expect(status).toBe("ready");
+        const turn = await call("POST", `/sessions/${esid}/turns`, { input: "north" });
+        expect(turn.statusCode).toBe(200);
+        const res = await call("POST", `/sessions/${esid}/turns/1/edit`, { input: "sur" });
+        expect(res.statusCode).toBe(200);
+        expect(res.json().turn).toMatchObject({ ok: true, turnNumber: 1 });
+        const persisted = await conn.db
+          .collection("turns")
+          .findOne({ playSessionId: esid, number: 1 });
+        // El comando reejecutado y persistido es la traducción ("south"), no "sur".
+        expect(persisted?.command).toBe("south");
+        expect(persisted?.input).toBe("south");
+        const del = await call("DELETE", `/sessions/${esid}`);
+        expect(del.statusCode).toBe(204);
+      } finally {
+        translateInput = async () => {
+          throw new Error("no usado");
+        };
+      }
     });
 
     it("borrar la partida termina el proceso y elimina la partida", async () => {

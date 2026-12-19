@@ -632,6 +632,51 @@ describe("Conversation: edición (11.4)", () => {
     await waitFor(() => expect(screen.getByText(dict.rawNotice)).toBeTruthy());
     expect(document.querySelector(".edit-progress")).toBeNull();
   });
+
+  it("una edición ambigua muestra las alternativas sin recargar ni descartar turnos", async () => {
+    // fix-edit-input-translation (D4): la desambiguación no aplica la edición; la partida no
+    // cambió, así que no hay recarga y el spinner se libera.
+    vi.mocked(api.editTurn).mockResolvedValue({
+      kind: "clarify",
+      alternatives: ["open mailbox", "open box"],
+    });
+    await open();
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]!);
+    const form = screen.getByRole("form", { name: "Edit 2" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Edit" }), {
+      target: { value: "sur" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Send" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
+    const group = await screen.findByRole("group", { name: dict.alternatives });
+    expect(within(group).getByRole("button", { name: "open mailbox" })).toBeTruthy();
+    expect(within(group).getByRole("button", { name: "open box" })).toBeTruthy();
+    // Sin recarga (una sola carga inicial) y el turno 2 reaparece con su aviso RAW.
+    expect(vi.mocked(api.getSession)).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(dict.rawNotice)).toBeTruthy();
+    expect(document.querySelector(".edit-progress")).toBeNull();
+  });
+
+  it("una edición ambigua con streaming entrega la desambiguación en el final", async () => {
+    setSessionStreaming("s1", true);
+    vi.mocked(streamEdit).mockImplementation(async (_id, _n, _input, h) => {
+      h.onFinal({ kind: "clarify", alternatives: ["open mailbox", "open box"] });
+    });
+    await open();
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]!);
+    const form = screen.getByRole("form", { name: "Edit 2" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Edit" }), {
+      target: { value: "sur" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Send" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
+    const group = await screen.findByRole("group", { name: dict.alternatives });
+    expect(within(group).getByRole("button", { name: "open box" })).toBeTruthy();
+    expect(vi.mocked(api.getSession)).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(dict.rawNotice)).toBeTruthy();
+    expect(document.querySelector(".provisional")).toBeNull();
+    expect(document.querySelector(".edit-progress")).toBeNull();
+  });
 });
 
 describe("Conversation: reinicio (11.4)", () => {

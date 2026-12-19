@@ -486,6 +486,75 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect(res.statusCode).toBe(400);
   });
 
+  it("editar con traducción ambigua devuelve desambiguación sin tocar la partida", async () => {
+    translate = async () => ({
+      command: "open mailbox",
+      sourceLanguage: "es",
+      confidence: 0.2,
+      ambiguous: true,
+      alternatives: ["open mailbox", "open box"],
+    });
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { playerLanguage: "es", turns: 2 });
+    const res = await post(app, `/sessions/${id}/turns/1/edit`, a, { input: "abre" });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ kind: "clarify", alternatives: ["open mailbox", "open box"] });
+    // La partida no cambió: sin rollback ni turno reejecutado (fix-edit-input-translation, D1).
+    expect((await repos.playSessions.findById(id))?.activeTurn).toBe(1);
+    expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(2);
+    const turn1 = (await repos.turns.listBySession(id)).find((t) => t.number === 1);
+    expect(turn1?.command).toBe("cmd1");
+  });
+
+  it("editar con traducción fallida responde 422 sin aplicar el rollback", async () => {
+    translate = async () => {
+      throw new Error("caída del proveedor");
+    };
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { playerLanguage: "es", turns: 2 });
+    const res = await post(app, `/sessions/${id}/turns/1/edit`, a, { input: "abre" });
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toMatchObject({ error: "translation_failed" });
+    expect((await repos.playSessions.findById(id))?.activeTurn).toBe(1);
+  });
+
+  it("editar con cupo LLM agotado responde 429 sin aplicar el rollback", async () => {
+    translate = async () => {
+      throw new LlmLimitError("budget_exhausted");
+    };
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { playerLanguage: "es", turns: 2 });
+    const res = await post(app, `/sessions/${id}/turns/1/edit`, a, { input: "abre" });
+    expect(res.statusCode).toBe(429);
+    expect(res.json()).toMatchObject({ error: "llm_limited" });
+    expect((await repos.playSessions.findById(id))?.activeTurn).toBe(1);
+  });
+
+  it("editar con stream y traducción ambigua entrega la desambiguación en el SSE", async () => {
+    translate = async () => ({
+      command: "open mailbox",
+      sourceLanguage: "es",
+      confidence: 0.2,
+      ambiguous: true,
+      alternatives: ["open mailbox", "open box"],
+    });
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { playerLanguage: "es", turns: 2 });
+    const res = await post(app, `/sessions/${id}/turns/1/edit`, a, {
+      input: "abre",
+      stream: true,
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toContain("text/event-stream");
+    expect(res.body).toContain("event: final");
+    expect(res.body).toContain('"kind":"clarify"');
+    expect((await repos.playSessions.findById(id))?.activeTurn).toBe(1);
+  });
+
   it("borrado propio elimina partida, turnos y deja de existir", async () => {
     const app = buildApp();
     const a = await userWithSession("a");

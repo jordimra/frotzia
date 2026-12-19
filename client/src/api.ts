@@ -89,6 +89,13 @@ export interface EditResult {
   readonly notices: readonly NoticeView[];
 }
 
+/**
+ * Resultado de una edición: el turno reejecutado o la desambiguación de la entrada (la partida
+ * no cambió y el usuario elige entre las alternativas como entrada normal).
+ * fix-edit-input-translation, D4.
+ */
+export type EditOutcome = EditResult | ClarifyResult;
+
 /** Proveedor LLM disponible en el diálogo de ajustes. */
 export type LlmProviderKind = "openai" | "ollama";
 
@@ -224,7 +231,7 @@ export const api = {
   postTurn: (id: string, input: string, confirmed = false) =>
     request<InputResult>("POST", `/sessions/${encodeURIComponent(id)}/turns`, { input, confirmed }),
   editTurn: (id: string, turnNumber: number, input: string) =>
-    request<EditResult>("POST", `/sessions/${encodeURIComponent(id)}/turns/${turnNumber}/edit`, {
+    request<EditOutcome>("POST", `/sessions/${encodeURIComponent(id)}/turns/${turnNumber}/edit`, {
       input,
     }),
 };
@@ -238,8 +245,8 @@ export interface FinalHandlers<T> {
 
 export type StreamHandlers = FinalHandlers<InputResult>;
 
-/** Stream de edición: su `final` lleva `{ turn, notices }` (fix-edit-turn-parity, D2). */
-export type EditStreamHandlers = FinalHandlers<EditResult>;
+/** Stream de edición: su `final` lleva `{ turn, notices }` o la desambiguación (fix-edit-turn-parity, D2). */
+export type EditStreamHandlers = FinalHandlers<EditOutcome>;
 
 /**
  * Envía una entrada con `stream: true` y entrega los eventos SSE según llegan.
@@ -301,7 +308,7 @@ export async function streamEdit(
     return;
   }
   if (!res.headers.get("content-type")?.includes("text/event-stream") || !res.body) {
-    handlers.onFinal((await res.json()) as EditResult);
+    handlers.onFinal((await res.json()) as EditOutcome);
     return;
   }
   await pumpSse(res, handlers);

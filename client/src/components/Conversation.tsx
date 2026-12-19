@@ -5,7 +5,7 @@ import {
   streamEdit,
   streamIntro,
   streamTurn,
-  type EditResult,
+  type EditOutcome,
   type InputResult,
   type NoticeView,
   type SessionDetail,
@@ -203,6 +203,20 @@ export function Conversation({ dict, sessionId }: Props) {
     void runInput(text);
   }
 
+  /**
+   * Aplica el resultado de una edición: la desambiguación muestra las alternativas sin recargar
+   * (la partida no cambió); el turno reejecutado refresca la conversación (fix-edit-input-
+   * translation, D4).
+   */
+  async function applyEditOutcome(outcome: EditOutcome): Promise<void> {
+    if ("kind" in outcome && outcome.kind === "clarify") {
+      setAlternatives(outcome.alternatives);
+      return;
+    }
+    setNotices(outcome.notices);
+    await reload();
+  }
+
   async function confirmEdit(w: { turn: number; text: string }): Promise<void> {
     setEditWarning(null);
     setEditing(null);
@@ -215,7 +229,7 @@ export function Conversation({ dict, sessionId }: Props) {
     try {
       if (streaming) {
         // Holders mutables: los callbacks SSE asignan después del narrowing de TS.
-        const finalRef = { current: null as EditResult | null };
+        const finalRef = { current: null as EditOutcome | null };
         const streamError = { current: null as { status: number; code: string } | null };
         setProvisional("");
         await streamEdit(sessionId, w.turn, w.text.trim(), {
@@ -231,12 +245,10 @@ export function Conversation({ dict, sessionId }: Props) {
         if (streamError.current !== null)
           throw new ApiError(streamError.current.status, streamError.current.code);
         if (finalRef.current === null) throw new ApiError(0, "no_final");
-        setNotices(finalRef.current.notices);
+        await applyEditOutcome(finalRef.current);
       } else {
-        const res = await api.editTurn(sessionId, w.turn, w.text.trim());
-        setNotices(res.notices);
+        await applyEditOutcome(await api.editTurn(sessionId, w.turn, w.text.trim()));
       }
-      await reload();
     } catch (err) {
       // El reload restaura la conversación real: el retiro optimista no debe engañar (D3).
       setProvisional(null);

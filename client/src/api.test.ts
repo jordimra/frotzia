@@ -156,4 +156,31 @@ describe("api: streamEdit (fix-edit-turn-parity)", () => {
     });
     expect(reported).toBe("400:invalid_request");
   });
+
+  it("el final del stream de edición puede ser la desambiguación de la entrada", async () => {
+    // fix-edit-input-translation: una edición ambigua llega por el mismo canal (turn + final).
+    const clarify = { kind: "clarify", alternatives: ["open mailbox", "open box"] };
+    const body =
+      `event: turn\ndata: ${JSON.stringify(clarify)}\n\n` +
+      `event: final\ndata: ${JSON.stringify(clarify)}\n\n`;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(body, { headers: { "content-type": "text/event-stream" } })),
+    );
+    let final: unknown = null;
+    await streamEdit("s1", 2, "sur", {
+      onToken: () => undefined,
+      onFinal: (r) => {
+        final = r;
+      },
+      onError: () => undefined,
+    });
+    expect(final).toEqual(clarify);
+  });
+
+  it("api.editTurn entrega la desambiguación de la resolución", async () => {
+    const clarify = { kind: "clarify", alternatives: ["open mailbox", "open box"] };
+    mockFetch(clarify);
+    await expect(api.editTurn("s1", 2, "sur")).resolves.toEqual(clarify);
+  });
 });
