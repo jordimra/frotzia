@@ -19,7 +19,8 @@
     "test": "npm test --workspaces --if-present",
     "fixtures": "node scripts/fetch-fixtures.mjs",
     "check": "npm run build --workspace server && node server/dist/check.js",
-    "dev": "node scripts/dev.mjs"
+    "dev": "node scripts/dev.mjs",
+    "deploy": "node scripts/deploy.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
