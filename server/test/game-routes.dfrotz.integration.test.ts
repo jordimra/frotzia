@@ -263,6 +263,67 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
       expect(res.json().turn).toMatchObject({ ok: true, turnNumber: 1 });
     });
 
+    it("editar reejecuta el turno con la salida estilizada y persistida", async () => {
+      // fix-edit-turn-parity (D1): la reejecución pasa por el mismo styler que un turno normal.
+      const res = await call("POST", `/sessions/${sid}/turns/1/edit`, { input: "south" });
+      expect(res.statusCode).toBe(200);
+      const turn = res.json().turn as { ok: boolean; styledOutput: string | null };
+      expect(turn.ok).toBe(true);
+      expect(turn.styledOutput).toBeTruthy();
+      const persisted = await conn.db
+        .collection("turns")
+        .findOne({ playSessionId: sid, number: 1 });
+      expect(persisted?.styledOutput).toBeTruthy();
+    });
+
+    it("editar con la estilización desactivada entrega la salida en crudo", async () => {
+      await call("PATCH", `/sessions/${sid}/settings`, { stylingEnabled: false });
+      try {
+        const res = await call("POST", `/sessions/${sid}/turns/1/edit`, { input: "south" });
+        expect(res.statusCode).toBe(200);
+        const turn = res.json().turn as {
+          ok: boolean;
+          styledOutput: string | null;
+          fallbackReason: string | null;
+        };
+        expect(turn.ok).toBe(true);
+        expect(turn.styledOutput).toBeNull();
+        expect(turn.fallbackReason).toBeNull();
+        const persisted = await conn.db
+          .collection("turns")
+          .findOne({ playSessionId: sid, number: 1 });
+        expect(persisted?.styledOutput).toBeUndefined();
+      } finally {
+        await call("PATCH", `/sessions/${sid}/settings`, { stylingEnabled: true });
+      }
+    });
+
+    it("SSE de edición: token, turn y final con la salida estilizada", async () => {
+      // "northwest" no se estiliza antes en la suite: la caché no oculta al proveedor y hay token.
+      const res = await call("POST", `/sessions/${sid}/turns/1/edit`, {
+        input: "northwest",
+        stream: true,
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers["content-type"]).toContain("text/event-stream");
+      expect(res.body).toContain("event: token");
+      expect(res.body).toContain("event: turn");
+      expect(res.body).toContain("event: final");
+      expect(res.body).not.toContain("event: error");
+    });
+
+    it("SSE de edición sobre un turno inexistente: evento error con estado 404", async () => {
+      // fix-edit-turn-parity (D2): los fallos de la edición streameada llegan como evento error.
+      const res = await call("POST", `/sessions/${sid}/turns/99/edit`, {
+        input: "south",
+        stream: true,
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers["content-type"]).toContain("text/event-stream");
+      expect(res.body).toContain("event: error");
+      expect(res.body).toContain('"status":404');
+    });
+
     it("borrar la partida termina el proceso y elimina la partida", async () => {
       const res = await call("DELETE", `/sessions/${sid}`);
       expect(res.statusCode).toBe(204);

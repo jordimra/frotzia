@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, streamIntro, streamTurn, type SessionDetail } from "../api.js";
+import { api, ApiError, streamEdit, streamIntro, streamTurn, type SessionDetail } from "../api.js";
 import { dictFor } from "../i18n.js";
 import { getSessionStreaming, setSessionStreaming } from "../session-prefs.js";
 import { Conversation } from "./Conversation.js";
@@ -12,6 +12,7 @@ vi.mock("../api.js", async () => {
     api: { getSession: vi.fn(), postTurn: vi.fn(), editTurn: vi.fn(), updateSettings: vi.fn() },
     streamTurn: vi.fn(),
     streamIntro: vi.fn(),
+    streamEdit: vi.fn(),
   };
 });
 
@@ -539,6 +540,97 @@ describe("Conversation: edición (11.4)", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Send" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(api.editTurn).toHaveBeenCalledWith("s1", 2, "south"));
+  });
+
+  it("al confirmar oculta los turnos a descartar y muestra el spinner hasta el resultado", async () => {
+    // fix-edit-turn-parity (D3): retiro optimista de los turnos posteriores + spinner de proceso.
+    vi.mocked(api.editTurn).mockReturnValue(new Promise(() => {})); // la edición nunca termina
+    await open();
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]!);
+    const form = screen.getByRole("form", { name: "Edit 2" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Edit" }), {
+      target: { value: "south" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Send" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
+    // El turno 2 (el editado) y su aviso RAW dejan de mostrarse; el turno 1 sigue.
+    await waitFor(() => expect(screen.queryByText(dict.rawNotice)).toBeNull());
+    expect(screen.getByText("Bosque")).toBeTruthy();
+    const spinner = document.querySelector(".edit-progress");
+    expect(spinner).not.toBeNull();
+    expect(spinner).toHaveProperty("textContent", dict.editInProgress);
+    expect(spinner?.getAttribute("role")).toBe("status");
+  });
+
+  it("con streaming la edición streamea provisional y el final lo sustituye", async () => {
+    setSessionStreaming("s1", true);
+    vi.mocked(streamEdit).mockImplementation(async (_id, _n, _input, h) => {
+      h.onToken("Parcial");
+      await new Promise((r) => setTimeout(r, 10));
+      h.onFinal({
+        turn: {
+          kind: "turn",
+          ok: true,
+          turnNumber: 2,
+          rawOutput: "Final",
+          styledOutput: "Final estilado",
+          fallbackReason: null,
+          notices: [],
+        },
+        notices: [],
+      });
+    });
+    vi.mocked(api.getSession)
+      .mockResolvedValueOnce(detailWith(base))
+      .mockResolvedValue(
+        detailWith([
+          ...base.slice(0, 2),
+          {
+            number: 2,
+            input: "south",
+            rawOutput: "Final",
+            styledOutput: "Final estilado",
+            fallbackReason: null,
+          },
+        ]),
+      );
+    await open();
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]!);
+    const form = screen.getByRole("form", { name: "Edit 2" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Edit" }), {
+      target: { value: "south" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Send" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
+    // Mientras fluyen tokens: provisional visible y el spinner de edición retirado (D4).
+    await waitFor(() => expect(screen.getByText("Parcial")).toBeTruthy());
+    expect(document.querySelector(".provisional")).not.toBeNull();
+    expect(document.querySelector(".edit-progress")).toBeNull();
+    // El final sustituye el provisional y la recarga pinta el turno reejecutado.
+    await waitFor(() => expect(screen.getByText("Final estilado")).toBeTruthy());
+    expect(screen.queryByText("Parcial")).toBeNull();
+    expect(document.querySelector(".provisional")).toBeNull();
+  });
+
+  it("un error de la edición restaura la conversación e informa", async () => {
+    // fix-edit-turn-parity (D3): ante error el reload restaura el estado real y se muestra el error.
+    setSessionStreaming("s1", true);
+    vi.mocked(streamEdit).mockImplementation(async (_id, _n, _input, h) => {
+      h.onError(500, "internal");
+    });
+    vi.mocked(api.getSession).mockResolvedValue(detailWith(base));
+    await open();
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[1]!);
+    const form = screen.getByRole("form", { name: "Edit 2" });
+    fireEvent.change(within(form).getByRole("textbox", { name: "Edit" }), {
+      target: { value: "south" },
+    });
+    fireEvent.click(within(form).getByRole("button", { name: "Send" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", dict.errorGeneric);
+    // La conversación vuelve al estado vigente: el turno 2 y su aviso RAW reaparecen.
+    await waitFor(() => expect(screen.getByText(dict.rawNotice)).toBeTruthy());
+    expect(document.querySelector(".edit-progress")).toBeNull();
   });
 });
 

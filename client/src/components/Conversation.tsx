@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api,
   ApiError,
+  streamEdit,
   streamIntro,
   streamTurn,
+  type EditResult,
   type InputResult,
   type NoticeView,
   type SessionDetail,
@@ -63,6 +65,8 @@ export function Conversation({ dict, sessionId }: Props) {
   const [restartPending, setRestartPending] = useState(false);
   const [editing, setEditing] = useState<{ turn: number; text: string } | null>(null);
   const [editWarning, setEditWarning] = useState<{ turn: number; text: string } | null>(null);
+  /** Turno en curso de edición: sus turnos posteriores se ocultan y hay spinner (fix-edit-turn-parity, D3). */
+  const [editPending, setEditPending] = useState<number | null>(null);
   // La preferencia de streaming vive por partida en localStorage (D2); el componente se monta
   // con key={sessionId}, así que el inicializador perezoso recupera el valor guardado de cada partida.
   const [streaming, setStreaming] = useState(() => getSessionStreaming(sessionId));
@@ -78,11 +82,12 @@ export function Conversation({ dict, sessionId }: Props) {
 
   // El contador solo avanza mientras hay turno en curso con streaming y estilización activos
   // (D1); la limpieza corre al terminar el turno (busy=false) o al desmontar la conversación.
+  // Durante una edición no corre: su indicador no lleva contador (fix-edit-turn-parity, D4).
   useEffect(() => {
-    if (!busy || !streaming || !detail?.stylingEnabled) return;
+    if (!busy || editPending !== null || !streaming || !detail?.stylingEnabled) return;
     const id = window.setInterval(() => setElapsed((s) => s + 1), 1000);
     return () => window.clearInterval(id);
-  }, [busy, streaming, detail?.stylingEnabled]);
+  }, [busy, editPending, streaming, detail?.stylingEnabled]);
 
   useEffect(() => {
     let alive = true;
@@ -203,13 +208,42 @@ export function Conversation({ dict, sessionId }: Props) {
     setEditing(null);
     setBusy(true);
     setError(null);
+    setNotices([]);
+    setAlternatives([]);
+    // Retiro optimista: los turnos que se van a descartar dejan de mostrarse ya (D3).
+    setEditPending(w.turn);
     try {
-      const res = await api.editTurn(sessionId, w.turn, w.text.trim());
-      setNotices(res.notices);
+      if (streaming) {
+        // Holders mutables: los callbacks SSE asignan después del narrowing de TS.
+        const finalRef = { current: null as EditResult | null };
+        const streamError = { current: null as { status: number; code: string } | null };
+        setProvisional("");
+        await streamEdit(sessionId, w.turn, w.text.trim(), {
+          onToken: (t) => setProvisional((p) => (p ?? "") + t),
+          onFinal: (r) => {
+            finalRef.current = r;
+          },
+          onError: (status, code) => {
+            streamError.current = { status, code };
+          },
+        });
+        setProvisional(null);
+        if (streamError.current !== null)
+          throw new ApiError(streamError.current.status, streamError.current.code);
+        if (finalRef.current === null) throw new ApiError(0, "no_final");
+        setNotices(finalRef.current.notices);
+      } else {
+        const res = await api.editTurn(sessionId, w.turn, w.text.trim());
+        setNotices(res.notices);
+      }
       await reload();
     } catch (err) {
+      // El reload restaura la conversación real: el retiro optimista no debe engañar (D3).
+      setProvisional(null);
       setError(messageFor(dict, err));
+      await reload().catch(() => undefined);
     } finally {
+      setEditPending(null);
       setBusy(false);
     }
   }
@@ -292,6 +326,10 @@ export function Conversation({ dict, sessionId }: Props) {
   const failed = detail.status === "failed";
   const inputLocked = busy || creating || failed;
 
+  // La edición descarta los turnos posteriores: se ocultan en cuanto se confirma (fix-edit-turn-parity, D3).
+  const visibleTurns =
+    editPending === null ? detail.turns : detail.turns.filter((t) => t.number < editPending);
+
   return (
     <section className="flex min-h-0 flex-1 flex-col" aria-label={detail.gameId}>
       <header className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-4 py-2">
@@ -317,7 +355,7 @@ export function Conversation({ dict, sessionId }: Props) {
             </p>
           )}
           <ol className="m-0 flex list-none flex-col gap-4 p-0">
-            {detail.turns.map((t: TurnView) => (
+            {visibleTurns.map((t: TurnView) => (
               <li key={t.number} className="turn group flex flex-col gap-1">
                 {t.number > 0 && t.input && editing !== null && editing.turn === t.number ? (
                   <form
@@ -411,7 +449,18 @@ export function Conversation({ dict, sessionId }: Props) {
             </p>
           )}
 
-          {busy && streaming && detail.stylingEnabled && !provisional && (
+          {editPending !== null && !provisional && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="edit-progress flex items-center gap-2 text-sm text-zinc-500"
+            >
+              <SpinnerIcon />
+              <span>{dict.editInProgress}</span>
+            </div>
+          )}
+
+          {busy && editPending === null && streaming && detail.stylingEnabled && !provisional && (
             <div
               role="status"
               aria-live="polite"

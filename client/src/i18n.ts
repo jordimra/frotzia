@@ -38,6 +38,7 @@ export interface Dict {
   readonly busy: string;
   readonly edit: string;
   readonly editWarning: string;
+  readonly editInProgress: string;
   readonly restart: string;
   readonly restartWarning: string;
   readonly rawNotice: string;
@@ -118,6 +119,7 @@ const EN: Dict = {
   busy: "An operation is already running in this game.",
   edit: "Edit",
   editWarning: "Turns after this one will be discarded. Continue?",
+  editInProgress: "Applying the edit…",
   restart: "Restart the game?",
   restartWarning: "The current game will be reset to the beginning.",
   rawNotice: "Raw output: the styled version could not be delivered.",
@@ -202,6 +204,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     busy: "Ya hay una operación en curso en esta partida.",
     edit: "Editar",
     editWarning: "Los turnos posteriores a este se descartarán. ¿Continuar?",
+    editInProgress: "Aplicando la edición…",
     restart: "¿Reiniciar la partida?",
     restartWarning: "La partida actual volverá al principio.",
     rawNotice: "Salida cruda: no se pudo entregar la versión estilizada.",
@@ -285,6 +288,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     busy: "In diesem Spiel läuft bereits ein Vorgang.",
     edit: "Bearbeiten",
     editWarning: "Die Züge nach diesem werden verworfen. Fortfahren?",
+    editInProgress: "Bearbeitung wird angewendet…",
     restart: "Spiel neu starten?",
     restartWarning: "Das aktuelle Spiel wird auf den Anfang zurückgesetzt.",
     rawNotice: "Rohausgabe: Die gestylte Version konnte nicht geliefert werden.",
@@ -368,6 +372,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     busy: "Une opération est déjà en cours dans cette partie.",
     edit: "Modifier",
     editWarning: "Les tours après celui-ci seront supprimés. Continuer ?",
+    editInProgress: "Application de la modification…",
     restart: "Redémarrer la partie ?",
     restartWarning: "La partie en cours reviendra au début.",
     rawNotice: "Sortie brute : la version stylisée n’a pas pu être livrée.",
@@ -453,6 +458,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     busy: "Un’operazione è già in corso in questa partita.",
     edit: "Modifica",
     editWarning: "I turni successivi a questo verranno scartati. Continuare?",
+    editInProgress: "Applicazione della modifica…",
     restart: "Riavviare la partita?",
     restartWarning: "La partita attuale tornerà all’inizio.",
     rawNotice: "Output grezzo: non è stato possibile consegnare la versione stilizzata.",
@@ -536,6 +542,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     busy: "Já há uma operação em curso nesta partida.",
     edit: "Editar",
     editWarning: "Os turnos posteriores a este serão descartados. Continuar?",
+    editInProgress: "A aplicar a edição…",
     restart: "Reiniciar o jogo?",
     restartWarning: "O jogo atual voltará ao início.",
     rawNotice: "Saída crua: não foi possível entregar a versão estilizada.",

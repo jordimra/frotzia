@@ -70,7 +70,7 @@ El usuario SHALL poder enviar una entrada a su partida y recibir uno de estos re
 
 ### Requirement: Streaming opcional de la salida
 
-El sistema SHALL permitir recibir la salida estilizada en streaming mediante Server-Sent Events como texto provisional. El evento final MUST contener la salida validada o la salida cruda de fallback, y la interfaz MUST sustituir el texto provisional por ese contenido final. Cuando la estilización devuelva la salida estructurada como JSON, el texto provisional MUST contener la prosa del campo de texto estilizado, no el JSON crudo.
+El sistema SHALL permitir recibir la salida estilizada en streaming mediante Server-Sent Events como texto provisional. El evento final MUST contener la salida validada o la salida cruda de fallback, y la interfaz MUST sustituir el texto provisional por ese contenido final. Cuando la estilización devuelva la salida estructurada como JSON, el texto provisional MUST contener la prosa del campo de texto estilizado, no el JSON crudo. Aplica también al turno reejecutado por una edición.
 
 #### Scenario: Streaming con validación correcta
 
@@ -91,6 +91,11 @@ El sistema SHALL permitir recibir la salida estilizada en streaming mediante Ser
 
 - **WHEN** el usuario tiene el streaming activado y el proveedor devuelve la salida estilizada como JSON estructurado (p. ej. `{"text": "...", "mappings": []}`)
 - **THEN** el texto provisional recibido contiene la prosa del campo `text` con sus escapes decodificados (saltos de línea incluidos) y no fragmentos de JSON (llaves, nombres de campo ni secuencias de escape)
+
+#### Scenario: Streaming del turno reejecutado por una edición
+
+- **WHEN** el usuario reejecuta un turno editándolo con el streaming activado
+- **THEN** la salida llega como texto provisional y el evento final entrega la salida validada o la cruda de fallback, sustituyendo el texto provisional
 
 ### Requirement: Indicador de progreso de estilización en streaming
 
@@ -140,6 +145,20 @@ La interfaz SHALL permitir editar cualquier entrada anterior del usuario, salvo 
 
 - **WHEN** el usuario pulsa editar en el turno 4 de una conversación de 30 turnos
 - **THEN** el formulario de edición aparece dentro del turno 4, en lugar del texto escrito, sin necesidad de desplazarse hasta el final de la conversación
+
+### Requirement: Feedback del proceso de edición
+
+Tras confirmar la edición de un mensaje, la interfaz SHALL informar del proceso en curso: MUST retirar de inmediato de la vista los turnos que se van a descartar y MUST mostrar un indicador con spinner (`role="status"`) hasta que el servidor entrega el resultado. Si la petición falla, el indicador MUST desaparecer, la conversación MUST recargarse y mostrarse el error correspondiente.
+
+#### Scenario: Spinner mientras se procesa la edición
+
+- **WHEN** el usuario confirma la edición de un mensaje y el servidor aún no ha devuelto el resultado
+- **THEN** los turnos que se van a descartar dejan de mostrarse y aparece un spinner con `role="status"`
+
+#### Scenario: Error durante el proceso de edición
+
+- **WHEN** la petición de edición falla
+- **THEN** el spinner desaparece, la conversación se recarga al estado vigente y se muestra el error correspondiente
 
 ### Requirement: Confirmación de reinicio
 

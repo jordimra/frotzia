@@ -109,7 +109,7 @@ const turnBody = z.object({
   stream: z.boolean().optional(),
   confirmed: z.boolean().optional(),
 });
-const editBody = z.object({ input: z.string().min(1) });
+const editBody = z.object({ input: z.string().min(1), stream: z.boolean().optional() });
 
 /** Juego del catálogo con su verbo de guardar vigente (configurable por administración). */
 type RouteGame = CatalogGame & { readonly saveVerb: string };
@@ -481,10 +481,15 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
           .code(422)
           .send({ error: SAVE_UNAVAILABLE, message: "esta partida no admite guardado" });
       }
-      const result = await guarded(session, () =>
-        withSlot(deps, session, game, async (slot, pending) => {
+      // Las deps de la reejecución son las del turno normal: estilización con cupo y
+      // configuración efectiva (fix-edit-turn-parity, D1).
+      const runEdit = async (onToken: ((text: string) => void) | undefined): Promise<Reply> => {
+        const ctx = req.auth as AuthContext;
+        const gameLanguage = await gameLanguageOf(deps, game.gameId);
+        const settings = await deps.settingsFor(session.userId);
+        return withSlot(deps, session, game, async (slot, pending) => {
           const edited = await editTurn(
-            { client: deps.client, repos: deps.repos },
+            turnDepsOf(deps, ctx, gameLanguage, onToken, settings),
             session._id,
             n,
             body.data.input,
@@ -505,9 +510,43 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
             status: 200,
             body: { turn: turnResult(edited.turn), notices: [...pending, ...edited.notices] },
           };
-        }),
-      );
-      return reply.code(result.status).send(result.body);
+        });
+      };
+      if (body.data.stream !== true) {
+        const result = await guarded(session, () => runEdit(undefined));
+        return reply.code(result.status).send(result.body);
+      }
+      // SSE (fix-edit-turn-parity, D2): token mientras se estiliza; al terminar, turn + final
+      // (validado o RAW) o error. Mismo protocolo que el turno normal.
+      const sse = startSse(reply);
+      let sentTokens = false;
+      try {
+        const result = await guarded(session, () =>
+          runEdit((text) => {
+            sentTokens = true;
+            sse.send("token", { text });
+          }),
+        );
+        if (result.status === 200) {
+          // Sin LLM no hay deltas de estilización: se reproduce la salida final en trozos para
+          // que el streaming sea visible. No es texto del LLM; el evento final sustituye el provisional.
+          const turn = result.body.turn as
+            { ok?: boolean; styledOutput?: string | null; rawOutput?: string } | undefined;
+          if (!sentTokens && turn?.ok) {
+            await replayChunks(sse, turn.styledOutput ?? turn.rawOutput ?? "");
+          }
+          sse.send("turn", result.body);
+          sse.send("final", result.body);
+        } else {
+          // El evento error lleva el estado HTTP que se habría respondido: el cliente distingue
+          // ocupación real de cualquier otro fallo.
+          sse.send("error", { ...result.body, status: result.status });
+        }
+      } catch {
+        sse.send("error", { error: "internal", message: "error interno", status: 500 });
+      }
+      sse.end();
+      return reply;
     },
   );
 }

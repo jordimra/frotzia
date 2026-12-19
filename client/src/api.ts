@@ -83,6 +83,12 @@ export interface MetaResult {
 
 export type InputResult = TurnResult | ClarifyResult | MetaResult;
 
+/** Resultado de la edición de un mensaje: el turno reejecutado y los avisos de la operación. */
+export interface EditResult {
+  readonly turn: TurnResult;
+  readonly notices: readonly NoticeView[];
+}
+
 /** Proveedor LLM disponible en el diálogo de ajustes. */
 export type LlmProviderKind = "openai" | "ollama";
 
@@ -218,18 +224,22 @@ export const api = {
   postTurn: (id: string, input: string, confirmed = false) =>
     request<InputResult>("POST", `/sessions/${encodeURIComponent(id)}/turns`, { input, confirmed }),
   editTurn: (id: string, turnNumber: number, input: string) =>
-    request<{ turn: TurnResult; notices: readonly NoticeView[] }>(
-      "POST",
-      `/sessions/${encodeURIComponent(id)}/turns/${turnNumber}/edit`,
-      { input },
-    ),
+    request<EditResult>("POST", `/sessions/${encodeURIComponent(id)}/turns/${turnNumber}/edit`, {
+      input,
+    }),
 };
 
-export interface StreamHandlers {
+/** Handlers de un stream SSE: el payload de `final` depende del endpoint. */
+export interface FinalHandlers<T> {
   readonly onToken: (text: string) => void;
-  readonly onFinal: (result: InputResult) => void;
+  readonly onFinal: (result: T) => void;
   readonly onError: (status: number, code: string) => void;
 }
+
+export type StreamHandlers = FinalHandlers<InputResult>;
+
+/** Stream de edición: su `final` lleva `{ turn, notices }` (fix-edit-turn-parity, D2). */
+export type EditStreamHandlers = FinalHandlers<EditResult>;
 
 /**
  * Envía una entrada con `stream: true` y entrega los eventos SSE según llegan.
@@ -265,6 +275,39 @@ export async function streamTurn(
 }
 
 /**
+ * Envía una edición con `stream: true` y entrega los eventos SSE según llegan. Si el servidor
+ * responde JSON (errores previos al streaming, p. ej. un turno no editable), entrega el
+ * resultado como `final`.
+ */
+export async function streamEdit(
+  id: string,
+  turnNumber: number,
+  input: string,
+  handlers: EditStreamHandlers,
+): Promise<void> {
+  const res = await fetch(`/sessions/${encodeURIComponent(id)}/turns/${turnNumber}/edit`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: {
+      "content-type": "application/json",
+      "x-csrf-token": csrfToken,
+      accept: "text/event-stream",
+    },
+    body: JSON.stringify({ input, stream: true }),
+  });
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    handlers.onError(res.status, data.error ?? "http_error");
+    return;
+  }
+  if (!res.headers.get("content-type")?.includes("text/event-stream") || !res.body) {
+    handlers.onFinal((await res.json()) as EditResult);
+    return;
+  }
+  await pumpSse(res, handlers);
+}
+
+/**
  * Se suscribe al stream de introducción de la partida (GET /sessions/:id/intro). Con `stream`
  * activo recibe los tokens de la estilización del turno 0; el terminal (`final` o `error`) llega
  * siempre, también si la preparación terminó antes de suscribirse (el servidor replayea el buffer).
@@ -294,7 +337,7 @@ export async function streamIntro(
 }
 
 /** Consume el cuerpo SSE hasta el final y despacha los eventos. */
-async function pumpSse(res: Response, handlers: StreamHandlers): Promise<void> {
+async function pumpSse<T>(res: Response, handlers: FinalHandlers<T>): Promise<void> {
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -310,13 +353,13 @@ async function pumpSse(res: Response, handlers: StreamHandlers): Promise<void> {
   dispatch(splitSseEvents(buffer + "\n\n").events, handlers);
 }
 
-function dispatch(events: readonly SseEvent[], handlers: StreamHandlers): void {
+function dispatch<T>(events: readonly SseEvent[], handlers: FinalHandlers<T>): void {
   for (const ev of events) {
     if (ev.event === "token") {
       const parsed = JSON.parse(ev.data) as { text: string };
       handlers.onToken(parsed.text);
     } else if (ev.event === "final" || ev.event === "turn") {
-      if (ev.event === "final") handlers.onFinal(JSON.parse(ev.data) as InputResult);
+      if (ev.event === "final") handlers.onFinal(JSON.parse(ev.data) as T);
     } else if (ev.event === "error") {
       const parsed = JSON.parse(ev.data) as { status?: number; error?: string };
       handlers.onError(parsed.status ?? 500, parsed.error ?? "error");

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, setCsrfToken } from "./api.js";
+import { api, ApiError, setCsrfToken, streamEdit } from "./api.js";
 
 /** Respuesta JSON falsa para inspeccionar rutas y cuerpos enviados por la api. */
 function mockFetch(response: unknown, status = 200) {
@@ -80,5 +80,80 @@ describe("api: ajustes runtime (add-runtime-settings-dialog)", () => {
     await expect(api.updateMySettings({ llm: { timeoutMs: 0 } })).rejects.toEqual(
       new ApiError(400, "invalid_settings"),
     );
+  });
+});
+
+describe("api: streamEdit (fix-edit-turn-parity)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setCsrfToken("");
+  });
+
+  const finalEvent = [
+    'event: turn\ndata: {"ignored":true}\n\n',
+    'event: final\ndata: {"turn":{"kind":"turn","ok":true,"turnNumber":2,"rawOutput":"r","styledOutput":null,"fallbackReason":null,"notices":[]},"notices":[]}\n\n',
+  ].join("");
+
+  it("entrega los tokens y el final del stream de edición", async () => {
+    const body =
+      'event: token\ndata: {"text":"Par"}\n\n' +
+      'event: token\ndata: {"text":"cial"}\n\n' +
+      finalEvent;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(body, { headers: { "content-type": "text/event-stream" } })),
+    );
+    const events: string[] = [];
+    await streamEdit("s1", 2, "south", {
+      onToken: (t) => events.push(`token:${t}`),
+      onFinal: (r) => events.push(`final:${r.turn.turnNumber}`),
+      onError: (status, code) => events.push(`error:${status}:${code}`),
+    });
+    expect(events).toEqual(["token:Par", "token:cial", "final:2"]);
+  });
+
+  it("POSTea la edición con stream:true y la cabecera SSE; JSON ajeno al stream llega como final", async () => {
+    setCsrfToken("tok");
+    const editResult = {
+      turn: {
+        kind: "turn",
+        ok: true,
+        turnNumber: 2,
+        rawOutput: "r",
+        styledOutput: null,
+        fallbackReason: null,
+        notices: [],
+      },
+      notices: [],
+    };
+    const fetchMock = mockFetch(editResult);
+    let final: unknown = null;
+    await streamEdit("s1", 2, "south", {
+      onToken: () => undefined,
+      onFinal: (r) => {
+        final = r;
+      },
+      onError: () => undefined,
+    });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/sessions/s1/turns/2/edit");
+    expect(init.method).toBe("POST");
+    expect((init.headers as Record<string, string>)["x-csrf-token"]).toBe("tok");
+    expect((init.headers as Record<string, string>).accept).toBe("text/event-stream");
+    expect(init.body).toBe(JSON.stringify({ input: "south", stream: true }));
+    expect(final).toEqual(editResult);
+  });
+
+  it("un error HTTP previo al stream informa por onError", async () => {
+    mockFetch({ error: "invalid_request" }, 400);
+    let reported: string | null = null;
+    await streamEdit("s1", 2, "south", {
+      onToken: () => undefined,
+      onFinal: () => undefined,
+      onError: (status, code) => {
+        reported = `${status}:${code}`;
+      },
+    });
+    expect(reported).toBe("400:invalid_request");
   });
 });

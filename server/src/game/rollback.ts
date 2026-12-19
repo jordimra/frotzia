@@ -9,7 +9,7 @@
 import type { MongoClient } from "mongodb";
 import { notice, type Notice } from "./notices.js";
 import { startFromSave, type RestoreOptions } from "./restore.js";
-import { runTurn, type LiveGame, type TurnOutcome } from "./turn-engine.js";
+import { runTurn, type LiveGame, type TurnDeps, type TurnOutcome } from "./turn-engine.js";
 import type { Repositories } from "../store/repositories.js";
 import { runInTransaction } from "../store/transaction.js";
 
@@ -96,9 +96,11 @@ function fail(
 
 /**
  * Edita la entrada del turno k (k ≥ 1): rollback al save de k-1 y la entrada editada como turno k.
+ * Las deps son las del orquestador completo (`TurnDeps`): la reejecución estiliza igual que un
+ * turno normal (fix-edit-turn-parity, D1).
  */
 export async function editTurn(
-  deps: RollbackDeps,
+  deps: TurnDeps,
   sessionId: string,
   k: number,
   input: string,
