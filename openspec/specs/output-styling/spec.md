@@ -64,7 +64,7 @@ El sistema SHALL añadir al glosario las correspondencias término origen → tr
 
 ### Requirement: Validador de hechos
 
-El sistema SHALL validar cada salida estilizada con una función determinista sobre la salida cruda, la salida estilizada y el glosario. MUST fallar si falta la traducción de un término del glosario presente en la salida cruda, si aparece un término del glosario ausente en ella, o si no se conservan números o direcciones.
+El sistema SHALL validar cada salida estilizada con una función determinista sobre la salida cruda, la salida estilizada y el glosario. MUST fallar si falta la traducción de un término del glosario presente en la salida cruda, si aparece un término del glosario ausente en ella, o si no se conservan números o direcciones. La conservación de números y direcciones MUST evaluarse con tablas deterministas por idioma que reconozcan también las formas flexionadas habituales.
 
 #### Scenario: Salida fiel
 
@@ -90,6 +90,16 @@ El sistema SHALL validar cada salida estilizada con una función determinista so
 
 - **WHEN** se valida dos veces la misma combinación de salida cruda, salida estilizada y glosario
 - **THEN** ambas validaciones dan el mismo resultado
+
+#### Scenario: Dirección con forma flexionada
+
+- **WHEN** la salida cruda de un juego en inglés contiene `down a gully` y la estilizada en español la traduce con una forma flexionada (`baja por una zanja`)
+- **THEN** la validación se supera
+
+#### Scenario: Dirección alterada
+
+- **WHEN** la salida cruda menciona `north` y la estilizada la traduce como `sur`
+- **THEN** la validación falla por dirección no conservada
 
 ### Requirement: Fallback a salida cruda
 

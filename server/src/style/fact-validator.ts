@@ -103,6 +103,10 @@ const DIRECTIONS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     suroeste: "SW",
     arriba: "UP",
     abajo: "DOWN",
+    // Formas verbales flexionadas de movimiento (fix-styling-stream-and-validator, D4):
+    // «baja por una zanja» traduce «down a gully» y conserva el concepto DOWN.
+    sube: "UP",
+    baja: "DOWN",
   },
 };
 

@@ -93,17 +93,18 @@ export class LlmQuota {
     };
   }
 
-  /** Como guard, para la estilización: mismos límites y registro de la petición. */
+  /** Como guard, para la estilización: mismos límites y registro de la petición. Reenvía el
+   * callback de streaming al proveedor envuelto (fix-styling-stream-and-validator, D1). */
   guardStyle(
     userId: string,
     styler: Pick<LlmProvider, "styleTurn">,
     limits: LlmLimits,
   ): Pick<LlmProvider, "styleTurn"> {
     return {
-      styleTurn: async (raw, ctx) => {
+      styleTurn: async (raw, ctx, onToken) => {
         const { day } = await this.acquire(userId, limits);
         try {
-          return await styler.styleTurn(raw, ctx);
+          return await styler.styleTurn(raw, ctx, onToken);
         } finally {
           await this.opts.usage.add(userId, day, 1, 0);
         }

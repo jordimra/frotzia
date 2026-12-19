@@ -123,21 +123,33 @@ describe("styleRawOutput (9.3)", () => {
 });
 
 describe("streaming de estilización", () => {
-  it("pasa onToken al proveedor y los deltas llegan antes que la validación", async () => {
+  it("el consumidor recibe la prosa decodificada del campo text, no los deltas JSON", async () => {
     const tokens: string[] = [];
     const out = await styleRawOutput(
       req(),
       opts({
         styleTurn: async (_raw, _ctx, onToken) => {
-          onToken?.("Estás ");
-          onToken?.("en una habitación oscura.");
+          // El proveedor streamea el documento JSON estructurado, trozo a trozo.
+          onToken?.('{"text": "Estás ');
+          onToken?.('en una habitación oscura.", "mappings": []}');
           return GOOD;
         },
         onToken: (t) => tokens.push(t),
       }),
     );
     expect(tokens).toEqual(["Estás ", "en una habitación oscura."]);
+    expect(tokens.join("").includes("{")).toBe(false);
     expect(out.styled).toBe(GOOD.text);
+  });
+
+  it("sin onToken el proveedor se llama sin streaming", async () => {
+    const styleTurn = vi.fn(async (_raw: string, _ctx: unknown, onToken?: (t: string) => void) => {
+      expect(onToken).toBeUndefined();
+      return GOOD;
+    });
+    const out = await styleRawOutput(req(), opts({ styleTurn }));
+    expect(out.styled).toBe(GOOD.text);
+    expect(styleTurn).toHaveBeenCalledTimes(1);
   });
 });
 

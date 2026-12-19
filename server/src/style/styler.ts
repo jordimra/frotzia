@@ -4,6 +4,7 @@ import { LlmUnavailableError } from "../llm/disabled-provider.js";
 import type { GlossaryMapping, LlmProvider, StyleResult } from "../llm/provider.js";
 import { containsTerm, normalize, validateStyled } from "./fact-validator.js";
 import type { LruCache } from "./lru.js";
+import { StyledTextExtractor } from "./stream-extractor.js";
 
 export type FallbackReason =
   "validation_failed" | "provider_unavailable" | "limit_reached" | "llm_disabled";
@@ -11,7 +12,11 @@ export type FallbackReason =
 export interface StylerOptions {
   readonly provider: Pick<LlmProvider, "styleTurn">;
   readonly timeoutMs: number;
-  /** Deltas provisionales del proveedor (streaming). No son la salida final: esa se valida al terminar. */
+  /**
+   * Salida estilizada provisional (streaming): recibe la prosa del campo `text` extraída de los
+   * deltas estructurados del proveedor, no el JSON crudo. No es la salida final: esa se valida
+   * al terminar.
+   */
   readonly onToken?: (token: string) => void;
   /** Resultados ya validados, por (gameLanguage, uiLanguage, salida cruda). */
   readonly cache: LruCache<string, StyleResult>;
@@ -46,12 +51,15 @@ export async function styleRawOutput(
 
   let result = opts.cache.get(key);
   if (!result) {
+    // El proveedor streamea deltas del documento JSON estructurado: al consumidor solo llega la
+    // prosa del campo `text` (fix-styling-stream-and-validator, D2/D3).
+    const extractor = opts.onToken ? new StyledTextExtractor(opts.onToken) : undefined;
     try {
       result = await withTimeout(
         opts.provider.styleTurn(
           req.raw,
           { uiLanguage: req.uiLanguage, gameLanguage: req.gameLanguage, glossary: req.glossary },
-          opts.onToken,
+          extractor ? (delta: string) => extractor.push(delta) : undefined,
         ),
         opts.timeoutMs,
       );

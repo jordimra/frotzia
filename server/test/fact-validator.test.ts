@@ -53,6 +53,19 @@ describe("validateStyled", () => {
     expect(res).toEqual({ ok: true, violations: [] });
   });
 
+  it("conserva una dirección traducida con forma flexionada (fix-styling-stream-and-validator)", () => {
+    // Caso real de Advent: «down a gully» se traduce como «baja por una zanja».
+    const res = validateStyled(
+      "A small stream flows out of the building and down a gully.",
+      "Un pequeño arroyo sale del edificio y baja por una zanja.",
+      [],
+      esFromEn,
+    );
+    expect(res).toEqual({ ok: true, violations: [] });
+    const up = validateStyled("The path goes up.", "El camino sube.", [], esFromEn);
+    expect(up).toEqual({ ok: true, violations: [] });
+  });
+
   it("ignora diacríticos y mayúsculas al comparar términos", () => {
     const res = validateStyled(
       "LAMP",

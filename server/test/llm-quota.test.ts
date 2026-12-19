@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { LlmLimitError, LlmQuota, type LlmLimits, type UsageStore } from "../src/llm/quota.js";
 import { createFakeProvider } from "../src/llm/fake-provider.js";
-import type { TranslationResult } from "../src/llm/provider.js";
+import type { StyleContext, StyleResult, TranslationResult } from "../src/llm/provider.js";
 import { resolveInput } from "../src/lang/resolve-input.js";
 
 const tr: TranslationResult = {
@@ -102,6 +102,32 @@ describe("LlmQuota (8.5, límites por llamada)", () => {
       guarded.translate("x", { gameLanguage: "en", playerLanguage: "es", recentOutput: "" }),
     ).rejects.toThrow("timeout");
     expect(usage.requests).toBe(1);
+  });
+
+  it("guardStyle reenvía onToken al proveedor envuelto (fix-styling-stream-and-validator)", async () => {
+    const usage = memoryUsage();
+    const quota = new LlmQuota({ usage });
+    const inner = {
+      styleTurn: async (
+        _raw: string,
+        _ctx: StyleContext,
+        onToken?: (t: string) => void,
+      ): Promise<StyleResult> => {
+        onToken?.("Hola");
+        onToken?.(" mundo");
+        return { text: "Hola mundo", mappings: [] };
+      },
+    };
+    const guarded = quota.guardStyle("u1", inner, DEFAULT_LIMITS);
+    const tokens: string[] = [];
+    const result = await guarded.styleTurn(
+      "You are outside a building.",
+      { gameLanguage: "en", uiLanguage: "es", glossary: [] },
+      (t) => tokens.push(t),
+    );
+    expect(tokens).toEqual(["Hola", " mundo"]);
+    expect(result.text).toBe("Hola mundo");
+    expect(usage.requests).toBe(1); // la cuota sigue contando la petición.
   });
 
   it("resolveInput con el límite agotado: traducción rechazada con llm_limited, envío directo intacto", async () => {
