@@ -253,6 +253,83 @@ describe("App: crear partida con configuración inicial", () => {
     await waitFor(() => expect(api.deleteSession).toHaveBeenCalledWith("old"));
     expect(getSessionStreaming("old")).toBe(false);
   });
+
+  it("borrar la partida visualizada devuelve al estado vacío (fix-delete-open-session-view)", async () => {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({
+      sessions: [
+        {
+          id: "open1",
+          gameId: "advent",
+          title: "Advent",
+          activeTurn: 1,
+          lastActivityAt: "2026-01-01T10:00:00.000Z",
+          continuable: true,
+        },
+      ],
+    });
+    vi.mocked(api.listGames).mockResolvedValue({
+      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+    });
+    vi.mocked(api.deleteSession).mockResolvedValue(undefined);
+    vi.mocked(api.getSession).mockResolvedValue({ ...createdSession, id: "open1" });
+    render(<App />);
+
+    // Se abre la partida desde su fila y su conversación se carga.
+    fireEvent.click(await screen.findByRole("button", { name: /Advent/ }));
+    await waitFor(() => expect(api.getSession).toHaveBeenCalledWith("open1"));
+
+    // Se borra desde el panel y se confirma la advertencia.
+    fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Bestätigen" }));
+
+    // La vista vuelve al estado vacío: la conversación borrada deja de renderizarse.
+    expect(await screen.findByText("Wähle ein Spiel oder starte ein neues.")).toBeTruthy();
+    expect(screen.queryByText("Intro")).toBeNull();
+    expect(document.querySelector(".app-title")).toBeNull();
+  });
+
+  it("borrar otra partida conserva la conversación en curso (fix-delete-open-session-view)", async () => {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({
+      sessions: [
+        {
+          id: "open1",
+          gameId: "advent",
+          title: "Abierta",
+          activeTurn: 1,
+          lastActivityAt: "2026-01-02T10:00:00.000Z",
+          continuable: true,
+        },
+        {
+          id: "other",
+          gameId: "advent",
+          title: "Otra",
+          activeTurn: 0,
+          lastActivityAt: "2026-01-01T10:00:00.000Z",
+          continuable: true,
+        },
+      ],
+    });
+    vi.mocked(api.listGames).mockResolvedValue({
+      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+    });
+    vi.mocked(api.deleteSession).mockResolvedValue(undefined);
+    vi.mocked(api.getSession).mockResolvedValue({ ...createdSession, id: "open1" });
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Abierta/ }));
+    await waitFor(() => expect(api.getSession).toHaveBeenCalledWith("open1"));
+
+    // Se borra la otra fila: la conversación abierta no se toca.
+    const otherRow = screen.getByText("Otra").closest("li");
+    fireEvent.click(within(otherRow!).getByRole("button", { name: "Löschen" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Bestätigen" }));
+
+    await waitFor(() => expect(api.deleteSession).toHaveBeenCalledWith("other"));
+    expect(screen.getByText("Intro")).toBeTruthy();
+    expect(screen.queryByText("Wähle ein Spiel oder starte ein neues.")).toBeNull();
+  });
 });
 
 describe("App: sesión", () => {

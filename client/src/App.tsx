@@ -198,6 +198,12 @@ export function App() {
     try {
       await api.deleteSession(id);
       removeSessionStreaming(id);
+      // Si la borrada es la visualizada, se vuelve al estado vacío: la conversación no debe
+      // quedar montada con un sessionId muerto (fix-delete-open-session-view).
+      if (view.kind === "conversation" && view.id === id) {
+        setView({ kind: "list" });
+        setActiveTitle(null);
+      }
       await loadList();
     } catch {
       setError(dict.errorGeneric);

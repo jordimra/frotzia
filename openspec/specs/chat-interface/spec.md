@@ -242,7 +242,7 @@ La interfaz MUST renderizar como texto plano toda salida del juego, del LLM y en
 
 ### Requirement: Borrado de conversaciones
 
-La interfaz SHALL permitir borrar una conversación tras una confirmación explícita que advierta de que se eliminarán de forma irreversible todos sus turnos y saves.
+La interfaz SHALL permitir borrar una conversación tras una confirmación explícita que advierta de que se eliminarán de forma irreversible todos sus turnos y saves. Si la conversación borrada es la que se está visualizando, la interfaz MUST volver al estado de selección de partida.
 
 #### Scenario: Borrado confirmado
 
@@ -253,6 +253,11 @@ La interfaz SHALL permitir borrar una conversación tras una confirmación expl�
 
 - **WHEN** el usuario cancela la advertencia
 - **THEN** la conversación se conserva sin cambios
+
+#### Scenario: Borrado de la conversación visualizada
+
+- **WHEN** el usuario borra la conversación que se está visualizando y acepta la advertencia
+- **THEN** la interfaz vuelve al estado de selección de partida («Elige una partida o crea una nueva.») y no muestra la conversación borrada ni su error de carga
 
 ### Requirement: Visualización de avisos
 
