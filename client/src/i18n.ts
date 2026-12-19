@@ -227,8 +227,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     inputPlaceholder: "Befehl eingeben",
     errorIntroNotReached:
       "Dieses Spiel hat nach seiner Einführung keinen spielbaren Prompt erreicht, daher konnte die Partie nicht gestartet werden.",
-    errorCreationFailed:
-      "Die Partie konnte nicht gestartet werden. Bitte versuche es erneut.",
+    errorCreationFailed: "Die Partie konnte nicht gestartet werden. Bitte versuche es erneut.",
     errorSaveUnavailable:
       "Dieses Spiel kann nicht gespeichert werden, daher lassen sich seine Züge nicht bearbeiten.",
     errorSessionEnded: "Diese Partie ist beendet und kann nicht fortgesetzt werden.",

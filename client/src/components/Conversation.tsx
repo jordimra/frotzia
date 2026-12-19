@@ -26,11 +26,7 @@ export function messageFor(dict: Dict, err: unknown): string {
     if (err.code === "intro_not_reached") return dict.errorIntroNotReached;
     if (err.code === "save_unavailable") return dict.errorSaveUnavailable;
     if (err.code === "session_ended") return dict.errorSessionEnded;
-    if (
-      err.code === "creation_lost" ||
-      err.code === "start_failed" ||
-      err.code === "spawn_failed"
-    )
+    if (err.code === "creation_lost" || err.code === "start_failed" || err.code === "spawn_failed")
       return dict.errorCreationFailed;
     // El aviso de operación en curso solo corresponde al código `busy`: cualquier otro 409
     // (p. ej. intro_not_reached) tiene su propio mensaje.
