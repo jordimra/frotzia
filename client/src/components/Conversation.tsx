@@ -8,10 +8,10 @@ import {
   type SessionDetail,
   type TurnView,
 } from "../api.js";
-import type { Dict } from "../i18n.js";
+import { PLAYER_LANGUAGES, type Dict } from "../i18n.js";
+import { getSessionStreaming, setSessionStreaming } from "../session-prefs.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 
-const PLAYER_LANGUAGES = ["auto", "en", "es", "de", "fr", "it", "pt"] as const;
 const RESTART = "/reiniciar";
 
 interface Props {
@@ -58,7 +58,11 @@ export function Conversation({ dict, sessionId }: Props) {
   const [restartPending, setRestartPending] = useState(false);
   const [editing, setEditing] = useState<{ turn: number; text: string } | null>(null);
   const [editWarning, setEditWarning] = useState<{ turn: number; text: string } | null>(null);
-  const [streaming, setStreaming] = useState(false);
+  // La preferencia de streaming vive por partida en localStorage (D2); el componente se monta
+  // con key={sessionId}, así que el inicializador perezoso recupera el valor guardado de cada partida.
+  const [streaming, setStreaming] = useState(() => getSessionStreaming(sessionId));
+  /** Segundos transcurridos esperando la estilización; se reinicia en cada turno enviado. */
+  const [elapsed, setElapsed] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Al enviar y al llegar turnos, provisional, avisos o errores, la conversación baja al final.
@@ -66,6 +70,14 @@ export function Conversation({ dict, sessionId }: Props) {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [detail, provisional, notices, error, busy]);
+
+  // El contador solo avanza mientras hay turno en curso con streaming y estilización activos
+  // (D1); la limpieza corre al terminar el turno (busy=false) o al desmontar la conversación.
+  useEffect(() => {
+    if (!busy || !streaming || !detail?.stylingEnabled) return;
+    const id = window.setInterval(() => setElapsed((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [busy, streaming, detail?.stylingEnabled]);
 
   useEffect(() => {
     let alive = true;
@@ -94,6 +106,7 @@ export function Conversation({ dict, sessionId }: Props) {
 
   async function runInput(text: string, confirmed = false): Promise<void> {
     setBusy(true);
+    setElapsed(0);
     setError(null);
     setNotices([]);
     setAlternatives([]);
@@ -218,7 +231,10 @@ export function Conversation({ dict, sessionId }: Props) {
         <input
           type="checkbox"
           checked={streaming}
-          onChange={(e) => setStreaming(e.target.checked)}
+          onChange={(e) => {
+            setStreaming(e.target.checked);
+            setSessionStreaming(sessionId, e.target.checked);
+          }}
         />
         {dict.streaming}
       </label>
@@ -331,7 +347,20 @@ export function Conversation({ dict, sessionId }: Props) {
             ))}
           </ol>
 
-          {provisional !== null && (
+          {busy && streaming && detail.stylingEnabled && !provisional && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="styling-progress flex items-center gap-2 text-sm text-zinc-500"
+            >
+              <SpinnerIcon />
+              <span>
+                {dict.styling} · {dict.elapsedSeconds}: {elapsed}s
+              </span>
+            </div>
+          )}
+
+          {provisional !== null && provisional.length > 0 && (
             <div
               className="output provisional whitespace-pre-wrap italic text-zinc-500 opacity-70"
               aria-live="polite"
@@ -444,6 +473,24 @@ function PencilIcon() {
     >
       <path d="M12 20h9" />
       <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+function SpinnerIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="animate-spin"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+    >
+      <path d="M21 12a9 9 0 1 1-6.219-8.56" />
     </svg>
   );
 }

@@ -65,7 +65,7 @@ describe("GameList (11.1)", () => {
     expect(sortSessions(sessions)[0]?.id).toBe("new");
   });
 
-  it("crear una nueva conversación llama con el juego elegido del catálogo", () => {
+  it("crear una nueva partida abre el diálogo y al confirmar usa los ajustes por defecto", () => {
     const onCreate = vi.fn();
     render(
       <GameList
@@ -78,7 +78,63 @@ describe("GameList (11.1)", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
-    expect(onCreate).toHaveBeenCalledWith("advent");
+    // El diálogo de configuración se abre sin crear nada todavía.
+    expect(onCreate).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(`${dict.newGame} — Advent`)).toBeTruthy();
+    expect(within(dialog).getByRole("combobox")).toHaveProperty("value", "auto");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    expect(onCreate).toHaveBeenCalledWith("advent", {
+      playerLanguage: "auto",
+      stylingEnabled: true,
+      streaming: false,
+    });
+  });
+
+  it("el diálogo permite elegir idioma, estilización y streaming antes de confirmar", () => {
+    const onCreate = vi.fn();
+    render(
+      <GameList
+        dict={dict}
+        sessions={[]}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={onCreate}
+        onDelete={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "New game" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "es" } });
+    // La estilización viene activada y el streaming desactivado por defecto.
+    expect(within(dialog).getByLabelText(dict.styling)).toHaveProperty("checked", true);
+    expect(within(dialog).getByLabelText(dict.streaming)).not.toHaveProperty("checked", true);
+    fireEvent.click(within(dialog).getByLabelText(dict.styling));
+    fireEvent.click(within(dialog).getByLabelText(dict.streaming));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    expect(onCreate).toHaveBeenCalledWith("advent", {
+      playerLanguage: "es",
+      stylingEnabled: false,
+      streaming: true,
+    });
+  });
+
+  it("cancelar el diálogo de nueva partida no crea la partida", () => {
+    const onCreate = vi.fn();
+    render(
+      <GameList
+        dict={dict}
+        sessions={[]}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={onCreate}
+        onDelete={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "New game" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(onCreate).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("borrar exige confirmación: cancelar no borra y confirmar sí (11.6)", () => {
@@ -216,7 +272,7 @@ describe("GameList: partidas finalizadas (4b.10)", () => {
 describe("GameList: juegos sin guardado (4b.8)", () => {
   const noSaveGames = [{ id: "aisle", title: "Aisle", savesSupported: false }];
 
-  it("crear un juego sin guardado pide confirmación antes de llamar al servidor", () => {
+  it("el aviso de no guardado se integra en el diálogo de configuración inicial", () => {
     const onCreate = vi.fn();
     render(
       <GameList
@@ -233,10 +289,14 @@ describe("GameList: juegos sin guardado (4b.8)", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(dict.noSaveConfirm)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
-    expect(onCreate).toHaveBeenCalledWith("aisle");
+    expect(onCreate).toHaveBeenCalledWith("aisle", {
+      playerLanguage: "auto",
+      stylingEnabled: true,
+      streaming: false,
+    });
   });
 
-  it("cancelar la confirmación no crea la partida", () => {
+  it("cancelar el diálogo en un juego sin guardado no crea la partida", () => {
     const onCreate = vi.fn();
     render(
       <GameList
@@ -253,20 +313,19 @@ describe("GameList: juegos sin guardado (4b.8)", () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
-  it("un juego con guardado se crea sin confirmación", () => {
-    const onCreate = vi.fn();
+  it("un juego con guardado no muestra el aviso de no guardado en el diálogo", () => {
     render(
       <GameList
         dict={dict}
         sessions={[]}
         games={games}
         onOpen={vi.fn()}
-        onCreate={onCreate}
+        onCreate={vi.fn()}
         onDelete={vi.fn()}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
-    expect(onCreate).toHaveBeenCalledWith("advent");
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.queryByText(dict.noSaveConfirm)).toBeNull();
   });
 });

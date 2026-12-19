@@ -1,6 +1,9 @@
 export const UI_LANGUAGES = ["en", "es", "de", "fr", "it", "pt"] as const;
 export type UiLanguage = (typeof UI_LANGUAGES)[number];
 
+/** Idiomas de escritura aceptados por el servidor, compartido con la conversación y el diálogo de nueva partida. */
+export const PLAYER_LANGUAGES = ["auto", "en", "es", "de", "fr", "it", "pt"] as const;
+
 export function isUiLanguage(value: string): value is UiLanguage {
   return (UI_LANGUAGES as readonly string[]).includes(value);
 }
@@ -45,6 +48,7 @@ export interface Dict {
   readonly playerLanguage: string;
   readonly styling: string;
   readonly streaming: string;
+  readonly elapsedSeconds: string;
   readonly logout: string;
   readonly inputPlaceholder: string;
   readonly errorIntroNotReached: string;
@@ -96,6 +100,7 @@ const EN: Dict = {
   playerLanguage: "Writing language",
   styling: "Styling",
   streaming: "Stream output",
+  elapsedSeconds: "Elapsed",
   logout: "Sign out",
   inputPlaceholder: "Type a command",
   errorIntroNotReached:
@@ -151,6 +156,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     playerLanguage: "Idioma de escritura",
     styling: "Estilización",
     streaming: "Mostrar salida en streaming",
+    elapsedSeconds: "Transcurrido",
     logout: "Cerrar sesión",
     inputPlaceholder: "Escribe un comando",
     errorIntroNotReached:
@@ -204,6 +210,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     playerLanguage: "Schreibsprache",
     styling: "Stilisierung",
     streaming: "Ausgabe streamen",
+    elapsedSeconds: "Vergangen",
     logout: "Abmelden",
     inputPlaceholder: "Befehl eingeben",
     errorIntroNotReached:
@@ -258,6 +265,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     playerLanguage: "Langue d’écriture",
     styling: "Stylisation",
     streaming: "Afficher la sortie en flux",
+    elapsedSeconds: "Écoulé",
     logout: "Se déconnecter",
     inputPlaceholder: "Tape une commande",
     errorIntroNotReached:
@@ -313,6 +321,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     playerLanguage: "Lingua di scrittura",
     styling: "Stilizzazione",
     streaming: "Mostra output in streaming",
+    elapsedSeconds: "Trascorso",
     logout: "Esci",
     inputPlaceholder: "Scrivi un comando",
     errorIntroNotReached:
@@ -367,6 +376,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     playerLanguage: "Idioma de escrita",
     styling: "Estilização",
     streaming: "Mostrar saída em streaming",
+    elapsedSeconds: "Decorrido",
     logout: "Terminar sessão",
     inputPlaceholder: "Escreve um comando",
     errorIntroNotReached:

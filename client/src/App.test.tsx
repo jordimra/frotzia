@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, setCsrfToken } from "./api.js";
 import { App } from "./App.js";
+import { getSessionStreaming, setSessionStreaming } from "./session-prefs.js";
 
 vi.mock("./api.js", async () => {
   const actual = await vi.importActual<typeof import("./api.js")>("./api.js");
@@ -16,6 +17,8 @@ vi.mock("./api.js", async () => {
       listSessions: vi.fn(),
       createSession: vi.fn(),
       deleteSession: vi.fn(),
+      getSession: vi.fn(),
+      updateSettings: vi.fn(),
       authProviders: vi.fn(),
       devLogin: vi.fn(),
     },
@@ -25,6 +28,7 @@ vi.mock("./api.js", async () => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  window.localStorage.clear();
 });
 
 const me = {
@@ -59,6 +63,98 @@ describe("App: idioma de la interfaz (11.5)", () => {
     fireEvent.change(screen.getByLabelText("Oberflächensprache"), { target: { value: "fr" } });
     await waitFor(() => expect(api.setUiLanguage).toHaveBeenCalledWith("fr"));
     expect(await screen.findByText("Tu n’as encore aucune partie.")).toBeTruthy();
+  });
+});
+
+describe("App: crear partida con configuración inicial", () => {
+  const createdSession = {
+    id: "new1",
+    gameId: "advent",
+    playerLanguage: "es",
+    stylingEnabled: false,
+    savesSupported: true,
+    finished: false,
+    activeTurn: 0,
+    turns: [{ number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null }],
+  };
+
+  function mockLoggedIn(): void {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({
+      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+    });
+  }
+
+  it("crea la partida con el idioma elegido, aplica la estilización y guarda el streaming", async () => {
+    mockLoggedIn();
+    vi.mocked(api.createSession).mockResolvedValue({
+      id: "new1",
+      intro: {
+        kind: "turn",
+        ok: true,
+        turnNumber: 0,
+        rawOutput: "Intro",
+        styledOutput: null,
+        fallbackReason: null,
+        notices: [],
+      },
+    });
+    vi.mocked(api.updateSettings).mockResolvedValue({});
+    vi.mocked(api.getSession).mockResolvedValue(createdSession);
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Neues Spiel" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "es" } });
+    // La estilización viene activada por defecto y el streaming desactivado.
+    fireEvent.click(within(dialog).getByLabelText("Stilisierung"));
+    fireEvent.click(within(dialog).getByLabelText("Ausgabe streamen"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Bestätigen" }));
+
+    await waitFor(() => expect(api.createSession).toHaveBeenCalledWith("advent", "es"));
+    await waitFor(() =>
+      expect(api.updateSettings).toHaveBeenCalledWith("new1", { stylingEnabled: false }),
+    );
+    expect(getSessionStreaming("new1")).toBe(true);
+    // La conversación de la partida creada se abre con esos ajustes.
+    await waitFor(() => expect(api.getSession).toHaveBeenCalledWith("new1"));
+  });
+
+  it("cancelar el diálogo de nueva partida no crea la partida", async () => {
+    mockLoggedIn();
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Neues Spiel" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Abbrechen" }));
+    expect(api.createSession).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("al borrar una partida se limpia su preferencia de streaming", async () => {
+    setSessionStreaming("old", true);
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({
+      sessions: [
+        {
+          id: "old",
+          gameId: "advent",
+          title: "Advent",
+          activeTurn: 1,
+          lastActivityAt: "2026-01-01T10:00:00.000Z",
+          continuable: true,
+        },
+      ],
+    });
+    vi.mocked(api.listGames).mockResolvedValue({
+      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+    });
+    vi.mocked(api.deleteSession).mockResolvedValue(undefined);
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Löschen" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Bestätigen" }));
+    await waitFor(() => expect(api.deleteSession).toHaveBeenCalledWith("old"));
+    expect(getSessionStreaming("old")).toBe(false);
   });
 });
 

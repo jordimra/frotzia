@@ -3,6 +3,8 @@ import { api, ApiError, setCsrfToken, type GameItem, type Me, type SessionSummar
 import { Conversation, messageFor } from "./components/Conversation.js";
 import { GameList } from "./components/GameList.js";
 import { Login } from "./components/Login.js";
+import type { NewGameOptions } from "./components/NewGameDialog.js";
+import { removeSessionStreaming, setSessionStreaming } from "./session-prefs.js";
 import { dictFor, UI_LANGUAGES, type Dict, type UiLanguage } from "./i18n.js";
 
 type View = { readonly kind: "list" } | { readonly kind: "conversation"; readonly id: string };
@@ -141,9 +143,12 @@ export function App() {
     );
   }
 
-  async function createGame(gameId: string): Promise<void> {
+  /** Crea la partida con los ajustes iniciales del diálogo (D3): idioma en el servidor, estilización vía settings y streaming en localStorage. */
+  async function createGame(gameId: string, options: NewGameOptions): Promise<void> {
     try {
-      const created = await api.createSession(gameId, "auto");
+      const created = await api.createSession(gameId, options.playerLanguage);
+      setSessionStreaming(created.id, options.streaming);
+      await api.updateSettings(created.id, { stylingEnabled: options.stylingEnabled });
       setView({ kind: "conversation", id: created.id });
       await loadList();
     } catch (err) {
@@ -154,6 +159,7 @@ export function App() {
   async function deleteGame(id: string): Promise<void> {
     try {
       await api.deleteSession(id);
+      removeSessionStreaming(id);
       await loadList();
     } catch {
       setError(dict.errorGeneric);
@@ -203,7 +209,7 @@ export function App() {
               // En pantallas estrechas la superposición se cierra al elegir partida.
               if (window.innerWidth < 768) setNavOpen(false);
             }}
-            onCreate={(gameId) => void createGame(gameId)}
+            onCreate={(gameId, options) => void createGame(gameId, options)}
             onDelete={(id) => void deleteGame(id)}
           />
         </div>

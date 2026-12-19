@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { GameItem, SessionSummary } from "../api.js";
 import type { Dict } from "../i18n.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
+import { NewGameDialog, type NewGameOptions } from "./NewGameDialog.js";
 
 /** Orden de la lista: última actividad descendente (no depende del orden que llegue del servidor). */
 export function sortSessions(list: readonly SessionSummary[]): SessionSummary[] {
@@ -15,7 +16,7 @@ interface Props {
   /** Partida abierta en la conversación; se marca en el panel con aria-current. */
   readonly activeId?: string | null;
   readonly onOpen: (id: string) => void;
-  readonly onCreate: (gameId: string) => void;
+  readonly onCreate: (gameId: string, options: NewGameOptions) => void;
   readonly onDelete: (id: string) => void;
 }
 
@@ -24,25 +25,17 @@ interface Props {
  * Pulsar la fila abre la partida; el borrado es un icono que solo se ve al pasar el ratón o al
  * enfocarlo con teclado (el botón sigue existiendo para lectores de pantalla).
  *
- * Las partidas que no pueden continuarse llevan un candado y el título atenuado. Las partidas de
- * juegos sin guardado piden confirmación antes de crearse.
+ * Las partidas que no pueden continuarse llevan un candado y el título atenuado. Crear una
+ * partida abre el diálogo de configuración inicial (NewGameDialog), que integra el aviso de
+ * juegos sin guardado cuando corresponde.
  */
 export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, onDelete }: Props) {
   const [selected, setSelected] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
-  const [pendingNoSave, setPendingNoSave] = useState<string | null>(null);
+  const [dialogGameId, setDialogGameId] = useState<string | null>(null);
   const gameId = games.some((g) => g.id === selected) ? selected : (games[0]?.id ?? "");
   const selectedGame = games.find((g) => g.id === gameId);
-
-  /** Un juego sin guardado pide confirmación antes de crear la partida. */
-  function requestCreate(id: string): void {
-    const game = games.find((g) => g.id === id);
-    if (game && !game.savesSupported) {
-      setPendingNoSave(id);
-      return;
-    }
-    onCreate(id);
-  }
+  const dialogGame = games.find((g) => g.id === dialogGameId);
 
   return (
     <section className="flex flex-col gap-4">
@@ -69,7 +62,7 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
             aria-label={dict.newGame}
             title={selectedGame && !selectedGame.savesSupported ? dict.noSaveWarning : dict.newGame}
             disabled={!gameId}
-            onClick={() => requestCreate(gameId)}
+            onClick={() => setDialogGameId(gameId)}
             className="shrink-0 rounded-md bg-zinc-900 p-1.5 text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
           >
             <PlusIcon />
@@ -139,16 +132,15 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
           onCancel={() => setConfirming(null)}
         />
       )}
-      {pendingNoSave !== null && (
-        <ConfirmDialog
+      {dialogGame !== undefined && dialogGameId !== null && (
+        <NewGameDialog
           dict={dict}
-          title={dict.newGame}
-          message={dict.noSaveConfirm}
-          onConfirm={() => {
-            onCreate(pendingNoSave);
-            setPendingNoSave(null);
+          game={dialogGame}
+          onCreate={(options) => {
+            onCreate(dialogGameId, options);
+            setDialogGameId(null);
           }}
-          onCancel={() => setPendingNoSave(null)}
+          onCancel={() => setDialogGameId(null)}
         />
       )}
     </section>

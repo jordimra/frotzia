@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, streamTurn, type SessionDetail } from "../api.js";
 import { dictFor } from "../i18n.js";
+import { getSessionStreaming } from "../session-prefs.js";
 import { Conversation } from "./Conversation.js";
 
 vi.mock("../api.js", async () => {
@@ -47,6 +48,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.useRealTimers();
+  window.localStorage.clear();
 });
 
 async function open(): Promise<void> {
@@ -190,6 +193,189 @@ describe("Conversation: streaming (11.3)", () => {
     await waitFor(() => expect(screen.getAllByText(dict.rawNotice).length).toBeGreaterThan(0));
     expect(screen.getByText("Hello")).toBeTruthy();
     expect(screen.queryByText("Hel")).toBeNull();
+  });
+});
+
+describe("Conversation: indicador de progreso de estilización", () => {
+  const styledDetail = (): SessionDetail => ({ ...detailWith(base), stylingEnabled: true });
+
+  function indicator(): HTMLElement | null {
+    return document.querySelector(".styling-progress");
+  }
+
+  async function openStyled(): Promise<void> {
+    vi.mocked(api.getSession).mockResolvedValue(styledDetail());
+    await open();
+  }
+
+  function enableStreaming(): void {
+    fireEvent.click(screen.getByRole("checkbox", { name: dict.streaming }));
+  }
+
+  it("aparece con contador en 0 al enviar con streaming y estilización activos", async () => {
+    vi.mocked(streamTurn).mockImplementation(() => new Promise(() => {}));
+    await openStyled();
+    vi.useFakeTimers();
+    enableStreaming();
+    typeAndSend("look");
+    const el = indicator();
+    expect(el).not.toBeNull();
+    expect(el?.getAttribute("role")).toBe("status");
+    expect(el?.getAttribute("aria-live")).toBe("polite");
+    expect(el?.querySelector("svg[aria-hidden]")).not.toBeNull();
+    expect(el?.textContent).toContain(dict.styling);
+    expect(el?.textContent).toContain(dict.elapsedSeconds);
+    expect(el?.textContent).toContain("0s");
+  });
+
+  it("el contador se incrementa cada segundo mientras continúa la espera", async () => {
+    vi.mocked(streamTurn).mockImplementation(() => new Promise(() => {}));
+    await openStyled();
+    vi.useFakeTimers();
+    enableStreaming();
+    typeAndSend("look");
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(indicator()?.textContent).toContain(`${dict.elapsedSeconds}: 3s`);
+  });
+
+  it("el contador vuelve a empezar en 0 en el turno siguiente", async () => {
+    let finishFirst: (() => void) | null = null;
+    vi.mocked(streamTurn)
+      .mockImplementationOnce((_id, _input, h) => {
+        return new Promise<void>((resolve) => {
+          finishFirst = () => {
+            h.onFinal({
+              kind: "turn",
+              ok: true,
+              turnNumber: 3,
+              rawOutput: "Hello",
+              styledOutput: "Hola",
+              fallbackReason: null,
+              notices: [],
+            });
+            resolve();
+          };
+        });
+      })
+      .mockImplementation(() => new Promise(() => {}));
+    await openStyled();
+    vi.useFakeTimers();
+    enableStreaming();
+    typeAndSend("look");
+    await act(async () => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(indicator()?.textContent).toContain(`${dict.elapsedSeconds}: 2s`);
+    // El primer turno termina y el indicador desaparece.
+    await act(async () => {
+      finishFirst?.();
+    });
+    expect(indicator()).toBeNull();
+    // El turno siguiente reinicia el contador.
+    typeAndSend("look");
+    expect(indicator()?.textContent).toContain(`${dict.elapsedSeconds}: 0s`);
+  });
+
+  it("desaparece en cuanto llega texto provisional", async () => {
+    vi.mocked(streamTurn).mockImplementation(async (_id, _input, h) => {
+      h.onToken("Hel");
+      return new Promise(() => {});
+    });
+    await openStyled();
+    vi.useFakeTimers();
+    enableStreaming();
+    typeAndSend("look");
+    expect(indicator()).toBeNull();
+    expect(document.querySelector(".provisional")?.textContent).toBe("Hel");
+  });
+
+  it("desaparece al recibir el evento final", async () => {
+    vi.mocked(streamTurn).mockImplementation(async (_id, _input, h) => {
+      h.onFinal({
+        kind: "turn",
+        ok: true,
+        turnNumber: 3,
+        rawOutput: "Hello",
+        styledOutput: "Hola",
+        fallbackReason: null,
+        notices: [],
+      });
+    });
+    vi.mocked(api.getSession)
+      .mockResolvedValueOnce(styledDetail())
+      .mockResolvedValue({
+        ...styledDetail(),
+        turns: [
+          ...base,
+          {
+            number: 3,
+            input: "look",
+            rawOutput: "Hello",
+            styledOutput: "Hola",
+            fallbackReason: null,
+          },
+        ],
+      });
+    await open();
+    vi.useFakeTimers();
+    enableStreaming();
+    typeAndSend("look");
+    vi.useRealTimers();
+    expect(await screen.findByText("Hola")).toBeTruthy();
+    expect(indicator()).toBeNull();
+  });
+
+  it("desaparece al recibir un error", async () => {
+    vi.mocked(streamTurn).mockImplementation(async (_id, _input, h) => {
+      h.onError("provider_unavailable");
+    });
+    await openStyled();
+    vi.useFakeTimers();
+    enableStreaming();
+    typeAndSend("look");
+    vi.useRealTimers();
+    expect(await screen.findByRole("alert")).toHaveProperty("textContent", dict.busy);
+    expect(indicator()).toBeNull();
+  });
+
+  it("no hay indicador si el streaming está desactivado", async () => {
+    vi.mocked(api.postTurn).mockReturnValue(new Promise(() => {}));
+    await openStyled();
+    typeAndSend("look");
+    expect(indicator()).toBeNull();
+  });
+
+  it("no hay indicador si la estilización está desactivada", async () => {
+    vi.mocked(api.getSession).mockResolvedValue(detailWith(base));
+    vi.mocked(streamTurn).mockImplementation(() => new Promise(() => {}));
+    await open();
+    vi.useFakeTimers();
+    enableStreaming();
+    typeAndSend("look");
+    expect(indicator()).toBeNull();
+  });
+
+  it("la casilla de streaming se conserva por partida en localStorage", async () => {
+    vi.mocked(api.getSession).mockResolvedValue(detailWith(base));
+    render(<Conversation dict={dict} sessionId="s1" />);
+    await screen.findByRole("textbox", { name: dict.inputPlaceholder });
+    fireEvent.click(screen.getByRole("checkbox", { name: dict.streaming }));
+    expect(getSessionStreaming("s1")).toBe(true);
+    cleanup();
+
+    render(<Conversation dict={dict} sessionId="s2" />);
+    await screen.findByRole("textbox", { name: dict.inputPlaceholder });
+    expect(screen.getByRole("checkbox", { name: dict.streaming })).not.toHaveProperty(
+      "checked",
+      true,
+    );
+    cleanup();
+
+    render(<Conversation dict={dict} sessionId="s1" />);
+    await screen.findByRole("textbox", { name: dict.inputPlaceholder });
+    expect(screen.getByRole("checkbox", { name: dict.streaming })).toHaveProperty("checked", true);
   });
 });
 

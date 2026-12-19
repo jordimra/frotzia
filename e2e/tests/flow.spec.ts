@@ -19,6 +19,8 @@ test.describe.serial("flujo principal", () => {
     await expect(page.getByRole("heading", { name: "frotzia" })).toBeVisible();
 
     await page.getByRole("button", { name: "New game" }).click();
+    // El diálogo de configuración inicial se confirma con los ajustes por defecto.
+    await page.getByRole("dialog").getByRole("button", { name: "Confirm" }).click();
     await expect(page.getByText("Welcome to Adventure")).toBeVisible();
 
     await send(page, "look");
@@ -88,11 +90,8 @@ test.describe.serial("flujo principal", () => {
     await page.getByRole("button", { name: "New game" }).click();
 
     // PuebloFantasma arranca en un menú: su entrada de introducción lo salta y muestra la escena.
-    // Aisle no admite guardado: pide confirmación antes de crear la partida.
-    const dialog = page.getByRole("dialog");
-    if (await dialog.isVisible().catch(() => false)) {
-      await dialog.getByRole("button", { name: "Confirm" }).click();
-    }
+    // El diálogo de configuración inicial aparece siempre; se confirma con los ajustes por defecto.
+    await page.getByRole("dialog").getByRole("button", { name: "Confirm" }).click();
 
     // La conversación arranca con la salida de la introducción, no con el menú del juego.
     await expect(page.locator(".output").first()).not.toBeEmpty();

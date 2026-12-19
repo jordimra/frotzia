@@ -53,6 +53,7 @@ describe("messageFor: códigos de error del servidor", () => {
       expect(d.noSaveConfirm).not.toBe("");
       expect(d.noSaveNotice).not.toBe("");
       expect(d.lockedGame).not.toBe("");
+      expect(d.elapsedSeconds).not.toBe("");
     }
   });
 });

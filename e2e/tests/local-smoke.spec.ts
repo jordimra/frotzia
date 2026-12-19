@@ -18,8 +18,10 @@ test("@smoke login de desarrollo, catálogo, nueva partida y un turno RAW", asyn
   await expect(select).toBeVisible();
   await expect(select.locator("option")).not.toHaveCount(0);
 
-  // Crear partida: arranca la intro de la historia por defecto (Adventure).
+  // Crear partida: el diálogo de configuración inicial se confirma con los ajustes por
+  // defecto y arranca la intro de la historia por defecto (Adventure).
   await page.getByRole("button", { name: "New game" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByText("Welcome to Adventure")).toBeVisible();
 
   // Un turno: el jugador ve su comando y la salida llega con aviso RAW (sin LLM).
