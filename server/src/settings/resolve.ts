@@ -78,8 +78,10 @@ export function effectiveApiKey(
 }
 
 /**
- * Configuración LLM efectiva completa o null. Un grupo incompleto (falta URL, modelo o, con
- * `openai`, clave) equivale a "sin LLM": el usuario recibe el comportamiento de LLM inactivo.
+ * Configuración LLM efectiva completa o null. Un grupo incompleto (falta URL o modelo) equivale a
+ * "sin LLM": el usuario recibe el comportamiento de LLM inactivo. `openai` sin clave es válido
+ * (relays locales que no requieren autenticación): las llamadas se realizan sin credenciales
+ * (allow-keyless-openai-provider, D1).
  */
 export function resolveLlm(
   defaults: LlmConfig | null,
@@ -91,7 +93,6 @@ export function resolveLlm(
   const timeoutMs = override?.timeoutMs ?? defaults?.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS;
   const apiKey = effectiveApiKey(defaults, override);
   if (baseUrl === undefined || model === undefined) return null;
-  if (provider === "openai" && apiKey === undefined) return null;
   return {
     provider,
     baseUrl,

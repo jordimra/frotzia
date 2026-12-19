@@ -142,7 +142,8 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
     const candidate = applySettingsPatch(current, patch);
 
     // Grupo LLM: si tras el patch el usuario conserva overrides LLM, la configuración efectiva
-    // debe quedar completa (D5); si no, se rechaza sin guardar nada (400).
+    // debe tener datos de conexión (URL y modelo); openai sin clave es válido (relay local sin
+    // autenticación). Si falta algo, se rechaza sin guardar nada (400).
     if (body.llm !== undefined) {
       const llm = candidate?.llm;
       if (
@@ -153,7 +154,7 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
         return reply.code(400).send({
           error: "invalid_settings",
           message:
-            "la configuración LLM queda incompleta: falta la clave de API o los datos de conexión",
+            "la configuración LLM queda incompleta: faltan los datos de conexión (URL o modelo)",
         });
       }
     }

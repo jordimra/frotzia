@@ -25,12 +25,10 @@ export function createProviderFor(llm: LlmConfig, opts: CreateProviderOptions = 
       ...(llm.apiKey !== undefined ? { apiKey: llm.apiKey } : {}),
     });
   }
-  if (llm.apiKey === undefined) {
-    throw new Error("LLM_API_KEY es obligatoria con LLM_PROVIDER=openai");
-  }
   return createOpenAiCompatibleProvider({
     ...common,
-    apiKey: llm.apiKey,
+    // Sin clave el proveedor llama sin credenciales (relay local sin autenticación).
+    ...(llm.apiKey !== undefined ? { apiKey: llm.apiKey } : {}),
     ...(opts.maxTokens !== undefined ? { maxTokens: opts.maxTokens } : {}),
   });
 }

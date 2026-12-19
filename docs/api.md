@@ -94,18 +94,19 @@ o del despliegue). Los campos que no resuelven son `null` (`baseUrl`, `model`).
 Cuerpo parcial `{ "uiLanguage"?, "llm"?, "thresholds"?, "quotas"? }`. Por campo: valor = guardar
 override, `null` = eliminar el override (vuelve al valor del despliegue), ausente = sin cambios.
 `llm` admite `provider` (`openai` | `ollama`), `baseUrl`, `model`, `apiKey` y `timeoutMs`. Valores
-no válidos, o una configuración LLM efectiva que tras el patch queda incompleta (p. ej. `openai`
-sin clave): 400 `invalid_settings` sin guardado parcial. 200 con la nueva vista efectiva (la misma
-de `GET /me/settings`).
+no válidos, o una configuración LLM efectiva que tras el patch se queda sin datos de conexión
+(`baseUrl` o `model`): 400 `invalid_settings` sin guardado parcial. `openai` sin clave es válido
+(relay local sin autenticación). 200 con la nueva vista efectiva (la misma de `GET /me/settings`).
 
 ### POST /me/settings/llm/test · sesión
 
 Prueba de conexión con candidatos fusionados sobre la configuración guardada (todos opcionales):
 `{ "llm"?: { "provider"?, "baseUrl"?, "model"?, "apiKey"?, "timeoutMs"? } }`. Ollama se sondea vía
 `/api/tags` (no consume cuota); openai-compatible realiza una llamada mínima real (entrada fija
-corta, `max_tokens` pequeño, timeout efectivo, consume cuota). Respuesta:
-`{ "ok": true }` o `{ "ok": false, "reason": "unreachable" | "timeout" | "invalid_response" }`.
-Cupo agotado: 429 `llm_limited`. La respuesta no contiene secretos.
+corta, timeout efectivo, consume cuota). Respuesta: `{ "ok": true }` o `{ "ok": false, "reason":
+"not_configured" | "unreachable" | "timeout" | "http_error" | "invalid_response" }`; `http_error`
+lleva `status` (código HTTP del proveedor) y `not_configured` indica configuración incompleta sin
+llamar al proveedor. Cupo agotado: 429 `llm_limited`. La respuesta no contiene secretos.
 
 ### GET /admin/status · sesión de administrador
 

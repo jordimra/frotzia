@@ -23,7 +23,8 @@ export class ProviderError extends Error {
 
 export interface OpenAiCompatibleOptions {
   readonly baseUrl: string;
-  readonly apiKey: string;
+  /** Opcional: relays OpenAI-compatible locales que no requieren autenticación. */
+  readonly apiKey?: string;
   readonly model: string;
   readonly timeoutMs: number;
   /** Recibe los tokens consumidos por cada llamada correcta (para llmUsage). */
@@ -92,7 +93,8 @@ export function createOpenAiCompatibleProvider(opts: OpenAiCompatibleOptions): L
         method: "POST",
         headers: {
           "content-type": "application/json",
-          authorization: `Bearer ${opts.apiKey}`,
+          // Sin clave no se envía cabecera Authorization (relay local sin autenticación).
+          ...(opts.apiKey !== undefined ? { authorization: `Bearer ${opts.apiKey}` } : {}),
         },
         body: JSON.stringify({
           model: opts.model,

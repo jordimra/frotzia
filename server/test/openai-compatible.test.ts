@@ -165,6 +165,20 @@ describe("createOpenAiCompatibleProvider", () => {
     expect(user).toContain("mailbox -> buzón");
   });
 
+  it("sin clave no envía cabecera Authorization y con clave sí la envía", async () => {
+    let seen: SeenRequest | undefined;
+    handler = (req, res) => {
+      seen = req;
+      reply({ text: "x", mappings: [] })(null, res);
+    };
+    const styleCtx = { uiLanguage: "es", gameLanguage: "en", glossary: [] };
+    const base = { baseUrl, model: "m-test", timeoutMs: 2000 };
+    await createOpenAiCompatibleProvider(base).styleTurn("raw", styleCtx);
+    expect(seen?.auth).toBeUndefined();
+    await createOpenAiCompatibleProvider({ ...base, apiKey: "k-test" }).styleTurn("raw", styleCtx);
+    expect(seen?.auth).toBe("Bearer k-test");
+  });
+
   it("rechaza una estilización con categoría fuera de enumeración", async () => {
     handler = reply({
       text: "x",

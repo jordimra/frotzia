@@ -71,9 +71,9 @@ describe("createProviderFor", () => {
     expect(usages).toEqual([10]);
   });
 
-  it("openai sin clave es un error de programación", () => {
+  it("openai sin clave devuelve un proveedor (relay local sin autenticación)", () => {
     const openai: LlmConfig = { ...base };
     delete (openai as { apiKey?: string }).apiKey;
-    expect(() => createProviderFor(openai)).toThrow(/LLM_API_KEY/);
+    expect(() => createProviderFor(openai)).not.toThrow();
   });
 });

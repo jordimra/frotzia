@@ -284,15 +284,30 @@ describe("rutas de ajustes (integración)", () => {
       expect(await repos.userSettings.get(u.id)).toBeNull();
     });
 
-    it("openai con URL propia y sin clave: 400 y se conservan los valores previos", async () => {
+    it("openai con URL propia y sin clave se acepta: LLM activo sin credenciales (D5: sin clave del despliegue)", async () => {
       const app = buildApp();
       const u = await userWithSession("a");
       await patch(app, u, { llm: { model: "guardado" } });
       const res = await patch(app, u, { llm: { baseUrl: "https://propio.example/v1" } });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().llm).toEqual({
+        provider: "openai",
+        baseUrl: "https://propio.example/v1",
+        model: "guardado",
+        timeoutMs: 15_000,
+        hasApiKey: false,
+      });
+      // D5 conservado: la clave del despliegue no viaja al endpoint elegido por el usuario.
+      expect(res.body).not.toContain("deploy-key");
+    });
+
+    it("openai sin URL efectiva sigue en 400: solo los datos de conexión bloquean", async () => {
+      const app = buildApp({ defaults: NO_LLM_DEFAULTS });
+      const u = await userWithSession("a");
+      const res = await patch(app, u, { llm: { model: "x" } });
       expect(res.statusCode).toBe(400);
       expect(res.json()).toMatchObject({ error: "invalid_settings" });
-      // El guardado previo no se toca: el patch rechazado no deja estado parcial.
-      expect(await repos.userSettings.get(u.id)).toMatchObject({ llm: { model: "guardado" } });
+      expect(await repos.userSettings.get(u.id)).toBeNull();
     });
 
     it("openai con URL, modelo y clave propios se guarda; la clave no se expone", async () => {

@@ -59,7 +59,7 @@ La clave de API del LLM guardada por usuario MUST tratarse como secreto: MUST NO
 
 ### Requirement: Clave por defecto en overrides de conexión
 
-La clave de API por defecto del despliegue SHALL usarse como clave efectiva solo si el usuario no ha sobrescrito ni el proveedor ni la URL de la API. Si el usuario sobrescribe alguno de los dos y el proveedor efectivo es `openai`, la configuración efectiva MUST incluir la clave del usuario; si falta, el guardado MUST rechazarse.
+La clave de API por defecto del despliegue SHALL usarse como clave efectiva solo si el usuario no ha sobrescrito ni el proveedor ni la URL de la API. El proveedor `openai` SHALL poder usarse sin clave: si el usuario sobrescribe la conexión y no tiene clave propia, la configuración efectiva es válida sin clave y el guardado se acepta; el proveedor MUST realizar las llamadas sin credenciales. La clave del despliegue MUST NOT aplicarse a endpoints elegidos por el usuario.
 
 #### Scenario: Override solo de modelo
 
@@ -68,8 +68,8 @@ La clave de API por defecto del despliegue SHALL usarse como clave efectiva solo
 
 #### Scenario: URL propia sin clave
 
-- **WHEN** un usuario sobrescribe la URL de la API con proveedor efectivo `openai` y no tiene clave guardada ni clave por defecto aplicable
-- **THEN** el sistema responde 400 indicando que falta la clave y no guarda ningún cambio
+- **WHEN** un usuario sobrescribe la URL de la API con proveedor efectivo `openai` y no tiene clave guardada
+- **THEN** el guardado se acepta, el LLM del usuario queda activo sin clave y sus llamadas se realizan sin credenciales, sin usar la clave del despliegue
 
 ### Requirement: Validación de los valores
 

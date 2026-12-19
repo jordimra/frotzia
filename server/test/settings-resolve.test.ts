@@ -45,9 +45,16 @@ describe("effectiveSettings", () => {
     expect(eff.llm).toEqual({ ...LLM, model: "otro-modelo" });
   });
 
-  it("override de URL sin clave con openai se rechaza: llm null", () => {
+  it("override de URL sin clave con openai es válido: LLM activo sin credenciales", () => {
     const eff = effectiveSettings(defaults, { llm: { baseUrl: "https://propio.example/v1" } });
-    expect(eff.llm).toBeNull();
+    // D5 conservado: sin override de conexión no hay clave, pero openai sin clave ya no se rechaza.
+    expect(eff.llm).toEqual({
+      provider: "openai",
+      baseUrl: "https://propio.example/v1",
+      model: "model-x",
+      timeoutMs: 15_000,
+    });
+    expect("apiKey" in (eff.llm ?? {})).toBe(false);
   });
 
   it("override de URL con clave del usuario la usa", () => {
@@ -76,6 +83,25 @@ describe("effectiveSettings", () => {
     // Servidor con LLM y override que elimina la URL efectiva no es posible por patch, pero un
     // override de proveedor openai sin URL ni modelo tampoco resuelve.
     expect(resolveLlm(null, { provider: "openai", apiKey: "k" })).toBeNull();
+  });
+
+  it("openai sin clave con URL y modelo es configuración válida sin credenciales", () => {
+    // Relay local que no pide clave (allow-keyless-openai-provider): configuración completa.
+    const eff = effectiveSettings(noLlm, {
+      llm: { baseUrl: "http://192.168.1.11:8080/v1", model: "relay-modelo" },
+    });
+    expect(eff.llm).toEqual({
+      provider: "openai",
+      baseUrl: "http://192.168.1.11:8080/v1",
+      model: "relay-modelo",
+      timeoutMs: 15_000,
+    });
+    expect("apiKey" in (eff.llm ?? {})).toBe(false);
+  });
+
+  it("openai sin URL o sin modelo sigue sin configuración efectiva", () => {
+    expect(resolveLlm(null, { provider: "openai", model: "m" })).toBeNull();
+    expect(resolveLlm(null, { provider: "openai", baseUrl: "https://x/v1" })).toBeNull();
   });
 
   it("usuario con LLM propio en servidor sin LLM resuelve su configuración completa", () => {
