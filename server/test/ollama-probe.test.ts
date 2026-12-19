@@ -60,14 +60,14 @@ describe("probeOllama", () => {
           rej(new DOMException("aborted", "TimeoutError")),
         );
       })) as typeof fetch;
-    expect(
-      await probeOllama({ baseUrl: base, model: "x", fetchImpl, timeoutMs: 20 }),
-    ).toBe("unreachable");
+    expect(await probeOllama({ baseUrl: base, model: "x", fetchImpl, timeoutMs: 20 })).toBe(
+      "unreachable",
+    );
   });
 
   it("unreachable cuando responde HTTP de error", async () => {
-    expect(
-      await probeOllama({ baseUrl: base, model: "x", fetchImpl: tagsFetch({}, 500) }),
-    ).toBe("unreachable");
+    expect(await probeOllama({ baseUrl: base, model: "x", fetchImpl: tagsFetch({}, 500) })).toBe(
+      "unreachable",
+    );
   });
 });

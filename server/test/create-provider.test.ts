@@ -45,10 +45,10 @@ describe("createProviderFor", () => {
       usage: { total_tokens: 10 },
     });
     const usages: number[] = [];
-    await createProviderFor(base, { fetchImpl: f.fetchImpl, onUsage: (t) => usages.push(t) }).translate(
-      "abre",
-      ctx,
-    );
+    await createProviderFor(base, {
+      fetchImpl: f.fetchImpl,
+      onUsage: (t) => usages.push(t),
+    }).translate("abre", ctx);
     expect(f.seen()?.url).toBe("http://llm.example/v1/chat/completions");
     expect(f.seen()?.body.response_format).toBeDefined();
     expect(usages).toEqual([10]);

@@ -17,9 +17,10 @@ interface Seen {
   };
 }
 
-function capture(
-  respond: (seen: Seen) => Response | Promise<Response>,
-): { fetchImpl: typeof fetch; seen: () => Seen | undefined } {
+function capture(respond: (seen: Seen) => Response | Promise<Response>): {
+  fetchImpl: typeof fetch;
+  seen: () => Seen | undefined;
+} {
   let last: Seen | undefined;
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
@@ -61,7 +62,11 @@ function provider(fetchImpl: typeof fetch, over: Partial<OllamaProviderOptions> 
   });
 }
 
-const translateCtx = { gameLanguage: "en", playerLanguage: "es", recentOutput: "You see a mailbox." };
+const translateCtx = {
+  gameLanguage: "en",
+  playerLanguage: "es",
+  recentOutput: "You see a mailbox.",
+};
 const styleCtx = { uiLanguage: "es", gameLanguage: "en", glossary: [] };
 
 const translation = {
@@ -196,9 +201,7 @@ describe("createOllamaProvider: styleTurn con streaming", () => {
   });
 
   it("un flujo cuyo contenido no cumple el esquema falla con invalid_response", async () => {
-    const c = capture(() =>
-      ndjsonResponse([{ message: { content: '{"text": 3}' }, done: true }]),
-    );
+    const c = capture(() => ndjsonResponse([{ message: { content: '{"text": 3}' }, done: true }]));
     await expect(
       provider(c.fetchImpl).styleTurn("raw", styleCtx, () => undefined),
     ).rejects.toMatchObject({ code: "invalid_response" });
