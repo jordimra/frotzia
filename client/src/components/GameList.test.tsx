@@ -1,11 +1,15 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GameList, sortSessions } from "./GameList.js";
 import { dictFor } from "../i18n.js";
+import { setLastNewGameOptions } from "../session-prefs.js";
 
 const dict = dictFor("en");
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.localStorage.clear();
+});
 
 const sessions = [
   {
@@ -206,6 +210,62 @@ describe("GameList (11.1)", () => {
     expect(document.body.contains(dialog)).toBe(true);
     const gameListElement = screen.getByRole("list");
     expect(gameListElement).not.toContain(dialog);
+  });
+});
+
+describe("GameList: progreso y memoria del diálogo de nueva partida", () => {
+  it("el diálogo permanece bloqueado con progreso mientras se crea la partida", async () => {
+    let resolveCreate: (() => void) | undefined;
+    const onCreate = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveCreate = resolve;
+        }),
+    );
+    render(
+      <GameList
+        dict={dict}
+        sessions={[]}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={onCreate}
+        onDelete={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "New game" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+
+    // La creación puede tardar: el diálogo sigue abierto, bloqueado y con indicador de progreso.
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe(dict.creatingGame);
+    expect(within(dialog).getByRole("button", { name: "Confirm" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveProperty("disabled", true);
+
+    resolveCreate?.();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("el diálogo se rellena con los ajustes de la última partida creada", () => {
+    setLastNewGameOptions({ playerLanguage: "es", stylingEnabled: false, streaming: true });
+    render(
+      <GameList
+        dict={dict}
+        sessions={[]}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "New game" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("combobox")).toHaveProperty("value", "es");
+    expect(within(dialog).getByLabelText(dict.styling)).not.toHaveProperty("checked", true);
+    expect(within(dialog).getByLabelText(dict.streaming)).toHaveProperty("checked", true);
   });
 });
 

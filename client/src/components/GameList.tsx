@@ -16,7 +16,8 @@ interface Props {
   /** Partida abierta en la conversación; se marca en el panel con aria-current. */
   readonly activeId?: string | null;
   readonly onOpen: (id: string) => void;
-  readonly onCreate: (gameId: string, options: NewGameOptions) => void;
+  /** Crea la partida; el diálogo queda bloqueado hasta que la promesa se resuelve. */
+  readonly onCreate: (gameId: string, options: NewGameOptions) => Promise<void> | void;
   readonly onDelete: (id: string) => void;
 }
 
@@ -27,12 +28,14 @@ interface Props {
  *
  * Las partidas que no pueden continuarse llevan un candado y el título atenuado. Crear una
  * partida abre el diálogo de configuración inicial (NewGameDialog), que integra el aviso de
- * juegos sin guardado cuando corresponde.
+ * juegos sin guardado cuando corresponde; el diálogo permanece bloqueado con un indicador de
+ * progreso hasta que la creación termina.
  */
 export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, onDelete }: Props) {
   const [selected, setSelected] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
   const [dialogGameId, setDialogGameId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const gameId = games.some((g) => g.id === selected) ? selected : (games[0]?.id ?? "");
   const selectedGame = games.find((g) => g.id === gameId);
   const dialogGame = games.find((g) => g.id === dialogGameId);
@@ -136,11 +139,28 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
         <NewGameDialog
           dict={dict}
           game={dialogGame}
+          pending={creating}
           onCreate={(options) => {
-            onCreate(dialogGameId, options);
-            setDialogGameId(null);
+            setCreating(true);
+            const done = (): void => {
+              setCreating(false);
+              setDialogGameId(null);
+            };
+            // onCreate se invoca de forma sincrónica; solo el cierre del diálogo se aplaza
+            // hasta que la creación termina (éxito o fallo).
+            let result: Promise<void> | void;
+            try {
+              result = onCreate(dialogGameId, options);
+            } catch {
+              done();
+              return;
+            }
+            void Promise.resolve(result).then(done, done);
           }}
-          onCancel={() => setDialogGameId(null)}
+          onCancel={() => {
+            // Durante la creación el diálogo está bloqueado: no se puede cancelar.
+            if (!creating) setDialogGameId(null);
+          }}
         />
       )}
     </section>

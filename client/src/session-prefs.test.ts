@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  getLastNewGameOptions,
   getSessionStreaming,
   removeSessionStreaming,
+  setLastNewGameOptions,
   setSessionStreaming,
 } from "./session-prefs.js";
 
@@ -56,5 +58,45 @@ describe("session-prefs: preferencia de streaming por partida", () => {
     expect(getSessionStreaming("s1")).toBe(false);
     expect(() => setSessionStreaming("s1", true)).not.toThrow();
     expect(() => removeSessionStreaming("s1")).not.toThrow();
+  });
+});
+
+describe("session-prefs: ajustes recordados del diálogo de nueva partida", () => {
+  it("sin preferencia guardada devuelve null", () => {
+    expect(getLastNewGameOptions()).toBeNull();
+  });
+
+  it("guarda y recupera los ajustes usados al crear", () => {
+    setLastNewGameOptions({ playerLanguage: "es", stylingEnabled: false, streaming: true });
+    expect(getLastNewGameOptions()).toEqual({
+      playerLanguage: "es",
+      stylingEnabled: false,
+      streaming: true,
+    });
+  });
+
+  it("devuelve null si el JSON guardado está corrupto o no tiene la forma esperada", () => {
+    window.localStorage.setItem("frotzia:new-game-options", "{invalido");
+    expect(getLastNewGameOptions()).toBeNull();
+    window.localStorage.setItem(
+      "frotzia:new-game-options",
+      JSON.stringify({ playerLanguage: 42, stylingEnabled: "sí" }),
+    );
+    expect(getLastNewGameOptions()).toBeNull();
+  });
+
+  it("si el almacenamiento falla devuelve null y no lanza", () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new Error("storage blocked");
+      },
+      setItem: () => {
+        throw new Error("storage blocked");
+      },
+    });
+    expect(getLastNewGameOptions()).toBeNull();
+    expect(() =>
+      setLastNewGameOptions({ playerLanguage: "en", stylingEnabled: true, streaming: false }),
+    ).not.toThrow();
   });
 });

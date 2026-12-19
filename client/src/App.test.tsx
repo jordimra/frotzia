@@ -2,7 +2,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, setCsrfToken } from "./api.js";
 import { App } from "./App.js";
-import { getSessionStreaming, setSessionStreaming } from "./session-prefs.js";
+import {
+  getLastNewGameOptions,
+  getSessionStreaming,
+  setSessionStreaming,
+} from "./session-prefs.js";
 
 vi.mock("./api.js", async () => {
   const actual = await vi.importActual<typeof import("./api.js")>("./api.js");
@@ -128,6 +132,71 @@ describe("App: crear partida con configuración inicial", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Abbrechen" }));
     expect(api.createSession).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("si falla el guardado de los ajustes, la partida se abre igualmente y se avisa", async () => {
+    mockLoggedIn();
+    vi.mocked(api.createSession).mockResolvedValue({
+      id: "new1",
+      intro: {
+        kind: "turn",
+        ok: true,
+        turnNumber: 0,
+        rawOutput: "Intro",
+        styledOutput: null,
+        fallbackReason: null,
+        notices: [],
+      },
+    });
+    vi.mocked(api.updateSettings).mockRejectedValue(new ApiError(500, "boom"));
+    vi.mocked(api.getSession).mockResolvedValue(createdSession);
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Neues Spiel" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Bestätigen" }));
+
+    // La conversación se abre aunque el PATCH de ajustes falle, con un aviso explícito.
+    await waitFor(() => expect(api.getSession).toHaveBeenCalledWith("new1"));
+    expect(
+      await screen.findByText(
+        "Das Spiel wurde erstellt, aber die Einstellungen konnten nicht gespeichert werden.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("guarda los ajustes del diálogo para la próxima creación", async () => {
+    mockLoggedIn();
+    vi.mocked(api.createSession).mockResolvedValue({
+      id: "new1",
+      intro: {
+        kind: "turn",
+        ok: true,
+        turnNumber: 0,
+        rawOutput: "Intro",
+        styledOutput: null,
+        fallbackReason: null,
+        notices: [],
+      },
+    });
+    vi.mocked(api.updateSettings).mockResolvedValue({});
+    vi.mocked(api.getSession).mockResolvedValue(createdSession);
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Neues Spiel" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "es" } });
+    fireEvent.click(within(dialog).getByLabelText("Stilisierung"));
+    fireEvent.click(within(dialog).getByLabelText("Ausgabe streamen"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Bestätigen" }));
+
+    await waitFor(() =>
+      expect(api.updateSettings).toHaveBeenCalledWith("new1", { stylingEnabled: false }),
+    );
+    expect(getLastNewGameOptions()).toEqual({
+      playerLanguage: "es",
+      stylingEnabled: false,
+      streaming: true,
+    });
   });
 
   it("al borrar una partida se limpia su preferencia de streaming", async () => {

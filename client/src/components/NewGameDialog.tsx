@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import type { GameItem } from "../api.js";
+import { getLastNewGameOptions } from "../session-prefs.js";
 import { PLAYER_LANGUAGES, type Dict } from "../i18n.js";
 
 /** Ajustes iniciales elegidos en el diálogo de nueva partida (chat-styling-progress-and-game-settings, D3). */
@@ -13,6 +14,8 @@ export interface NewGameOptions {
 interface Props {
   readonly dict: Dict;
   readonly game: GameItem;
+  /** Cierra los botones y muestra el progreso mientras la partida se está creando. */
+  readonly pending?: boolean;
   readonly onCreate: (options: NewGameOptions) => void;
   readonly onCancel: () => void;
 }
@@ -22,11 +25,20 @@ interface Props {
  * y streaming. Se renderiza en document.body mediante portal (mismo patrón que ConfirmDialog) para
  * cubrir toda la ventana aunque el panel lateral esté inert. Si el juego no admite guardado, el
  * aviso se integra en el propio diálogo en lugar de encadenar una segunda confirmación.
+ *
+ * Los ajustes se recuerdan entre creaciones (última selección guardada en localStorage) y, mientras
+ * `pending`, el diálogo queda bloqueado con un indicador de progreso: la creación puede tardar
+ * (el servidor procesa la introducción y el primer guardado antes de responder).
  */
-export function NewGameDialog({ dict, game, onCreate, onCancel }: Props) {
-  const [playerLanguage, setPlayerLanguage] = useState<string>("auto");
-  const [stylingEnabled, setStylingEnabled] = useState(true);
-  const [streaming, setStreaming] = useState(false);
+export function NewGameDialog({ dict, game, pending = false, onCreate, onCancel }: Props) {
+  const [lastOptions] = useState(() => getLastNewGameOptions());
+  const [playerLanguage, setPlayerLanguage] = useState<string>(
+    lastOptions?.playerLanguage ?? "auto",
+  );
+  const [stylingEnabled, setStylingEnabled] = useState<boolean>(
+    lastOptions?.stylingEnabled ?? true,
+  );
+  const [streaming, setStreaming] = useState<boolean>(lastOptions?.streaming ?? false);
 
   return createPortal(
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
@@ -74,18 +86,26 @@ export function NewGameDialog({ dict, game, onCreate, onCancel }: Props) {
           />
           {dict.streaming}
         </label>
+        {pending && (
+          <p role="status" className="m-0 text-sm text-zinc-500">
+            {dict.creatingGame}
+          </p>
+        )}
         <div className="flex justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
+            disabled={pending}
+            className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
           >
             {dict.cancel}
           </button>
           <button
             type="button"
             onClick={() => onCreate({ playerLanguage, stylingEnabled, streaming })}
-            className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-50 hover:bg-zinc-700"
+            disabled={pending}
+            aria-busy={pending}
+            className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
           >
             {dict.confirm}
           </button>

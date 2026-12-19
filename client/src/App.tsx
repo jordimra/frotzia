@@ -4,7 +4,11 @@ import { Conversation, messageFor } from "./components/Conversation.js";
 import { GameList } from "./components/GameList.js";
 import { Login } from "./components/Login.js";
 import type { NewGameOptions } from "./components/NewGameDialog.js";
-import { removeSessionStreaming, setSessionStreaming } from "./session-prefs.js";
+import {
+  removeSessionStreaming,
+  setLastNewGameOptions,
+  setSessionStreaming,
+} from "./session-prefs.js";
 import { dictFor, UI_LANGUAGES, type Dict, type UiLanguage } from "./i18n.js";
 
 type View = { readonly kind: "list" } | { readonly kind: "conversation"; readonly id: string };
@@ -143,17 +147,34 @@ export function App() {
     );
   }
 
-  /** Crea la partida con los ajustes iniciales del diálogo (D3): idioma en el servidor, estilización vía settings y streaming en localStorage. */
+  /**
+   * Crea la partida con los ajustes iniciales del diálogo (D3): idioma en el servidor, estilización
+   * vía settings y streaming en localStorage. La partida existe en el servidor desde la creación:
+   * ni un fallo al guardar los ajustes ni al refrescar la lista impiden abrirla.
+   */
   async function createGame(gameId: string, options: NewGameOptions): Promise<void> {
+    let createdId: string;
     try {
-      const created = await api.createSession(gameId, options.playerLanguage);
-      setSessionStreaming(created.id, options.streaming);
-      await api.updateSettings(created.id, { stylingEnabled: options.stylingEnabled });
-      setView({ kind: "conversation", id: created.id });
-      await loadList();
+      createdId = (await api.createSession(gameId, options.playerLanguage)).id;
     } catch (err) {
       setError(messageFor(dict, err));
+      return;
     }
+    setSessionStreaming(createdId, options.streaming);
+    setLastNewGameOptions(options);
+    let settingsSaved = true;
+    try {
+      await api.updateSettings(createdId, { stylingEnabled: options.stylingEnabled });
+    } catch {
+      settingsSaved = false;
+    }
+    setView({ kind: "conversation", id: createdId });
+    try {
+      await loadList();
+    } catch {
+      // La lista se refrescará en la próxima carga; la partida ya está abierta.
+    }
+    if (!settingsSaved) setError(dict.settingsNotSaved);
   }
 
   async function deleteGame(id: string): Promise<void> {
@@ -209,7 +230,7 @@ export function App() {
               // En pantallas estrechas la superposición se cierra al elegir partida.
               if (window.innerWidth < 768) setNavOpen(false);
             }}
-            onCreate={(gameId, options) => void createGame(gameId, options)}
+            onCreate={createGame}
             onDelete={(id) => void deleteGame(id)}
           />
         </div>
