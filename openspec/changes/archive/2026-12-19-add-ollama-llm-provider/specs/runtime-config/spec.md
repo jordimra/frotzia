@@ -16,6 +16,11 @@ El LLM SHALL estar activo solo si están definidos los campos obligatorios de su
 - **WHEN** están definidos `LLM_BASE_URL` y `LLM_MODEL` con `LLM_PROVIDER` ausente y sin `LLM_API_KEY`
 - **THEN** el servidor no arranca y el diagnóstico nombra `LLM_API_KEY` como la variable que falta
 
+#### Scenario: Configuración parcial de Ollama
+
+- **WHEN** están definidos `LLM_PROVIDER=ollama` y `LLM_BASE_URL` pero falta `LLM_MODEL`
+- **THEN** el servidor no arranca y el diagnóstico nombra `LLM_MODEL` como la variable que falta
+
 #### Scenario: Aviso al arrancar
 
 - **WHEN** el servidor arranca con el LLM inactivo

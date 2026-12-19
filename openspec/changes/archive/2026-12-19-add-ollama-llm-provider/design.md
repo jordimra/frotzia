@@ -9,11 +9,13 @@ Restricciones: el dominio no debe conocer el proveedor; los esquemas de respuest
 ## Goals / Non-Goals
 
 **Goals:**
+
 - Un segundo `LlmProvider` nativo para Ollama que respete los mismos contratos de dominio y de errores que el adaptador OpenAI-compatible.
 - Configuración que distinga proveedor y que no exija clave con Ollama.
 - Aviso temprano (arranque y `npm run check`) si Ollama no responde o falta el modelo, sin bloquear el arranque.
 
 **Non-Goals:**
+
 - Gestión del ciclo de vida de Ollama (descargar modelos, arrancar el daemon).
 - Streaming de tokens hacia el cliente en la traducción (solo la estilización ya soporta `onToken`).
 - Cambios en la API HTTP, el cliente, MongoDB o el proveedor OpenAI-compatible.
@@ -52,6 +54,7 @@ Regla: si `LLM_BASE_URL` termina en `/api/chat`, se usa tal cual; en otro caso s
 ### 7. Comprobación de disponibilidad (aviso, no bloqueo)
 
 Función `probeOllama(baseUrl, model)` en `server/src/llm/ollama-probe.ts` (o en el mismo módulo): `GET {baseUrlRaíz}/api/tags` con timeout corto (p. ej. 2 s) y comprobación de que algún `models[].name` empieza por el modelo o coincide (`gemma4:e2b` o `gemma4:e2b:latest`). Devuelve un resultado discriminado (`ok | model_missing | unreachable`). Se invoca:
+
 - en `checkDependencies` (solo cuando `config.llm?.provider === "ollama"`): añade a `warnings`, no a `issues` (respetando el requisito "sin impedir el arranque" y código 0 de `check`);
 - en el arranque de `index.ts` mediante `startupNotices` ampliado o una llamada asíncrona antes de `listen`, registrando el aviso.
 

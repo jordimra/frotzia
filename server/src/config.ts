@@ -61,6 +61,9 @@ const HINTS: Readonly<Record<string, string>> = {
     "nombre del modelo, p. ej. model-x (openai) o gemma4:e2b (ollama). Si no usas LLM, deja vacías LLM_BASE_URL y LLM_MODEL.",
   LLM_API_KEY:
     "clave del endpoint (obligatoria con LLM_PROVIDER=openai; con ollama déjala vacía). Si no usas LLM, deja vacías LLM_BASE_URL y LLM_MODEL.",
+  LLM_TIMEOUT_MS: "milisegundos de espera por petición al proveedor LLM, p. ej. 15000.",
+  LLM_REQUESTS_PER_MINUTE: "peticiones de LLM por minuto y usuario, p. ej. 20.",
+  LLM_DAILY_TOKEN_BUDGET: "tokens de LLM por día y usuario, p. ej. 1000000.",
   SESSION_TTL_DAYS: "número entero de días mayor que cero, p. ej. 30.",
   ADMIN_IDENTITIES:
     "lista separada por comas de provider:externalId, p. ej. google:123,github:456.",

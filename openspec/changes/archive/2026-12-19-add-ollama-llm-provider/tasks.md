@@ -3,7 +3,7 @@
 ## 1. Configuración del proveedor
 
 - [x] 1.1 Añadir `LLM_PROVIDER` (`openai | ollama`, por defecto `openai`) al esquema de `server/src/config.ts`, exponerlo en `LlmConfig.provider` y hacer `apiKey` opcional cuando el proveedor es `ollama`; verificar con tests en `server/test/config.test.ts` (valor ausente → `openai`; `ollama` sin clave válido; `ollama` con solo URL → error que nombra `LLM_MODEL`; valor desconocido → error que nombra `LLM_PROVIDER`; `openai` sin clave sigue siendo inválido).
-- [ ] 1.2 Actualizar los hints de `config.ts` para las variables `LLM_*` y añadir el bloque de Ollama a `.env.example` (con `LLM_BASE_URL=http://127.0.0.1:11434`, `LLM_MODEL=gemma4:e2b`, `LLM_API_KEY=` vacía y nota sobre `127.0.0.1` dentro de docker compose); verificar con `npm run check` contra `.env.example` y con los tests de config.
+- [x] 1.2 Actualizar los hints de `config.ts` para las variables `LLM_*` y añadir el bloque de Ollama a `.env.example` (con `LLM_BASE_URL=http://127.0.0.1:11434`, `LLM_MODEL=gemma4:e2b`, `LLM_API_KEY=` vacía y nota sobre `127.0.0.1` dentro de docker compose); verificar con `npm run check` contra `.env.example` y con los tests de config.
 
 ## 2. Proveedor Ollama nativo
 
@@ -23,7 +23,7 @@
 
 ## 5. Verificación de integración
 
-- [ ] 5.1 Con Ollama local arrancado con `gemma4:e2b`, ejecutar `npm run check` (sin avisos de disponibilidad), `npm test`, `npm run lint` y probar un turno manual en la app con traducción y estilización activas comprobando que la salida estilizada aparece y que el glosario se cumple.
+- [x] 5.1 Con Ollama local arrancado con `gemma4:e2b`, ejecutar `npm run check` (sin avisos de disponibilidad), `npm test`, `npm run lint` y probar un turno manual en la app con traducción y estilización activas comprobando que la salida estilizada aparece y que el glosario se cumple.
 
 ## Workflow follow-up
 

@@ -50,7 +50,7 @@ El sistema MUST NOT arrancar si no hay ningún método de inicio de sesión acti
 
 ### Requirement: LLM opcional
 
-El LLM SHALL estar activo solo si su URL base, su modelo y su clave están definidos. Si solo están definidos algunos, la configuración MUST considerarse inválida. Con el LLM inactivo, el sistema MUST NOT hacer llamadas al proveedor: las entradas se envían sin traducir y la salida se entrega en crudo con el aviso de salida RAW.
+El LLM SHALL estar activo solo si están definidos los campos obligatorios de su proveedor: `LLM_BASE_URL`, `LLM_MODEL` y, con `LLM_PROVIDER` ausente o `openai`, `LLM_API_KEY`. Si falta alguno o algún `LLM_*` de conexión está definido sin el resto, la configuración MUST considerarse inválida. Con el LLM inactivo, el sistema MUST NOT hacer llamadas al proveedor: las entradas se envían sin traducir y la salida se entrega en crudo con el aviso de salida RAW.
 
 #### Scenario: Sin LLM configurado
 
@@ -59,8 +59,13 @@ El LLM SHALL estar activo solo si su URL base, su modelo y su clave están defin
 
 #### Scenario: Configuración parcial del LLM
 
-- **WHEN** están definidos `LLM_BASE_URL` y `LLM_MODEL` pero no `LLM_API_KEY`
-- **THEN** el servidor no arranca y el diagnóstico nombra la variable que falta
+- **WHEN** están definidos `LLM_BASE_URL` y `LLM_MODEL` con `LLM_PROVIDER` ausente y sin `LLM_API_KEY`
+- **THEN** el servidor no arranca y el diagnóstico nombra `LLM_API_KEY` como la variable que falta
+
+#### Scenario: Configuración parcial de Ollama
+
+- **WHEN** están definidos `LLM_PROVIDER=ollama` y `LLM_BASE_URL` pero falta `LLM_MODEL`
+- **THEN** el servidor no arranca y el diagnóstico nombra `LLM_MODEL` como la variable que falta
 
 #### Scenario: Aviso al arrancar
 
@@ -99,3 +104,17 @@ El sistema SHALL ofrecer un comando que ejecute la misma validación de configur
 
 - **WHEN** el desarrollador ejecuta la comprobación con una configuración inválida
 - **THEN** el comando muestra los mismos diagnósticos que el arranque y termina con código distinto de cero
+
+### Requirement: Clave de API opcional con Ollama
+
+Con `LLM_PROVIDER=ollama`, `LLM_API_KEY` SHALL ser opcional: si está vacía el servidor arranca con el LLM activo y, si está definida, SHALL aceptarse e ignorarse.
+
+#### Scenario: Configuración de Ollama sin clave
+
+- **WHEN** están definidos `LLM_PROVIDER=ollama`, `LLM_BASE_URL` y `LLM_MODEL` y `LLM_API_KEY` está vacía
+- **THEN** el servidor arranca con el LLM activo usando el proveedor Ollama
+
+#### Scenario: Configuración de Ollama con clave
+
+- **WHEN** están definidos `LLM_PROVIDER=ollama`, `LLM_BASE_URL`, `LLM_MODEL` y `LLM_API_KEY`
+- **THEN** el servidor arranca con el LLM activo usando el proveedor Ollama

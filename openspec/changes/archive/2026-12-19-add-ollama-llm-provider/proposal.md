@@ -8,8 +8,8 @@ La capa LLM de frotzia solo habla con APIs compatibles con OpenAI que exigen cla
 
 - Nuevo proveedor `createOllamaProvider` que implementa `LlmProvider` sobre la API nativa de Ollama (`/api/chat`): `format` con JSON Schema para traducción y estilización, streaming NDJSON con `onToken`, conteo de tokens (`prompt_eval_count` + `eval_count`), timeout por petición y errores tipificados (`timeout`, `http_error`, `network`, `invalid_response`).
 - Nueva variable `LLM_PROVIDER` (`openai` por defecto, `ollama`) y `LLM_API_KEY` pasa a ser opcional cuando el proveedor es `ollama` (Ollama no usa clave). `LLM_BASE_URL` acepta la raíz de Ollama (`http://127.0.0.1:11434`) y el adaptador añade `/api/chat`, o bien la URL completa terminada en `/api/chat`.
-- Comprobación opcional de conectividad y modelo en `npm run check` y aviso de arranque: si `LLM_PROVIDER=ollama`, se consulta `/api/models` (o `/api/tags`) para confirmar que el servidor responde y el modelo está descargado; un fallo se reporta como aviso (no impide arrancar) y se registra en `startup-notices`.
-- `.env.example`, `docs/api.md` (si aplica) y `README.md` documentan la configuración con Ollama y el valor de ejemplo `gemma4:e2b`.
+- Comprobación opcional de conectividad y modelo en `npm run check` y aviso de arranque: si `LLM_PROVIDER=ollama`, se consulta `/api/tags` para confirmar que el servidor responde y el modelo está descargado; un fallo se reporta como aviso (no impide arrancar) y se registra en `startup-notices`.
+- `.env.example` y `README.md` documentan la configuración con Ollama y el valor de ejemplo `gemma4:e2b`.
 - Sin cambios en los contratos de dominio: `LlmProvider`, esquemas `TranslationResultSchema`/`StyleResultSchema`, validador de hechos, cuota y fallback a salida RAW se mantienen. El proveedor OpenAI-compatible sigue disponible sin cambios de comportamiento.
 
 ## Capabilities
@@ -28,5 +28,5 @@ La capa LLM de frotzia solo habla con APIs compatibles con OpenAI que exigen cla
 - `server/src/config.ts` y `server/test/config.test.ts`: `LLM_PROVIDER`, `LLM_API_KEY` condicional.
 - `server/src/index.ts`: selección de proveedor según `config.llm.provider`.
 - `server/src/check.ts`, `server/src/startup-notices.ts` y sus tests: aviso de disponibilidad de Ollama/modelo.
-- `.env.example`, `README.md`, `docs/api.md` (documentación de configuración).
+- `.env.example` y `README.md` (documentación de configuración).
 - Sin cambios en cliente, API HTTP pública ni esquema de MongoDB.

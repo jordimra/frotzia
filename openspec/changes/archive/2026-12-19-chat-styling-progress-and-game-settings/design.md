@@ -5,6 +5,7 @@
 Véase `proposal.md` para la motivación y `specs/chat-interface/spec.md` para los requisitos observables.
 
 Estado actual relevante en el cliente (`client/src/`):
+
 - `Conversation.tsx` mantiene `streaming` como estado local efímero (`useState(false)`), por lo que se pierde al cambiar de partida o recargar. En cambio, `playerLanguage` y `stylingEnabled` ya se cargan desde `GET /sessions/:id` y se persisten en el servidor mediante `PATCH /sessions/:id/settings`.
 - Al enviar un turno con `streaming` activo, `runInput` fija `busy = true` y `provisional = ""` antes de llamar a `streamTurn(...)`; hasta que llega el primer evento `token` no hay realimentación visual de progreso.
 - `GameList.tsx` solo muestra `ConfirmDialog` cuando el juego seleccionado tiene `savesSupported === false`; para el resto invoca `onCreate(gameId)` directamente y `App.tsx` llama a `api.createSession(gameId, "auto")`.
@@ -13,12 +14,14 @@ Estado actual relevante en el cliente (`client/src/`):
 ## Goals / Non-Goals
 
 **Goals:**
+
 - Mostrar un indicador accesible (`role="status"`, `aria-live="polite"`) con spinner, texto de estilización y contador de segundos desde `0` mientras `streaming` y la estilización están activos y no ha llegado texto provisional.
 - Persistir a nivel de partida (`sessionId`) los tres ajustes (`playerLanguage`, `stylingEnabled` y `streaming`) reutilizando los contratos existentes del servidor y almacenamiento local del navegador para `streaming`.
 - Presentar un diálogo modal sobre toda la ventana al crear una partida nueva para configurar inicialmente los tres ajustes, integrando la advertencia de juego sin guardado cuando corresponda.
 - Cubrir todos los idiomas existentes en `client/src/i18n.ts` (`en`, `es`, `de`, `fr`, `it`, `pt`) y validar el comportamiento con tests unitarios/componentes en Vitest + Testing Library.
 
 **Non-Goals:**
+
 - Modificar rutas, esquemas Zod, modelos de MongoDB o respuestas SSE en `server/`.
 - Alterar la lógica de fallback RAW ni su aviso visual.
 - Sincronizar la preferencia `streaming` entre distintos navegadores o dispositivos (al ser una preferencia solo de cliente sin campo en el contrato del servidor).

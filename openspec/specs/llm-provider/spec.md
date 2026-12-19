@@ -4,7 +4,7 @@
 
 Define cómo frotzia selecciona y usa el proveedor LLM configurado (API compatible con OpenAI u Ollama local nativo), garantizando salida estructurada válida, streaming de tokens, contabilidad de uso, errores tipificados y aviso temprano cuando el servidor Ollama o el modelo no están disponibles.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Selección de proveedor
 
@@ -22,7 +22,7 @@ La configuración SHALL admitir `LLM_PROVIDER` con los valores `openai` (por def
 
 ### Requirement: Ollama sin clave
 
-Con `LLM_PROVIDER=ollama`, `LLM_API_KEY` SHALL ser opcional. El proveedor Ollama MUST hablar con la API nativa `/api/chat` del servidor configurado en `LLM_BASE_URL` y MUST NOT enviar ninguna cabecera de autorización cuando no hay clave. `LLM_BASE_URL` SHALL aceptar la raíz del servidor (p. ej. `http://127.0.0.1:11434`) o la URL completa del endpoint `/api/chat`.
+Con `LLM_PROVIDER=ollama`, `LLM_API_KEY` SHALL ser opcional y, si está definida, se ignora. El proveedor Ollama MUST hablar con la API nativa `/api/chat` del servidor configurado en `LLM_BASE_URL` y MUST NOT enviar ninguna cabecera de autorización. `LLM_BASE_URL` SHALL aceptar la raíz del servidor (p. ej. `http://127.0.0.1:11434`) o la URL completa del endpoint `/api/chat`.
 
 #### Scenario: Configuración mínima de Ollama
 
