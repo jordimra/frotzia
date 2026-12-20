@@ -585,7 +585,7 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                                     e.stopPropagation();
                                     void saveGame(g);
                                   }}
-                                  className={`rounded-md p-1.5 text-zinc-600 disabled:opacity-50 ${HOVER_ACTION_CLASSES}`}
+                                  className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50"
                                 >
                                   <SaveIcon />
                                 </button>
