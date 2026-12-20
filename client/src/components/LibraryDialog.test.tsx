@@ -126,6 +126,23 @@ describe("LibraryDialog: listado del catálogo (add-game-library)", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
+  it("las acciones de la fila son iconos SVG revelados al hover o al foco", () => {
+    const { dialog } = renderDialog();
+    const item = within(dialog).getAllByRole("listitem")[0] as HTMLElement;
+    expect(item.className).toContain("group");
+    const actions = item.lastElementChild as HTMLElement;
+    // Ocultas por opacidad (siguen en el flow, sin desplazar el listado): se revelan al pasar
+    // el ratón o enfocar una acción.
+    expect(actions.className).toContain("opacity-0");
+    expect(actions.className).toContain("group-hover:opacity-100");
+    expect(actions.className).toContain("group-focus-within:opacity-100");
+    // Iconos SVG sin texto: el nombre accesible vive en el aria-label de cada botón.
+    expect(actions.querySelectorAll("button > svg")).toHaveLength(2);
+    for (const b of actions.querySelectorAll("button")) {
+      expect(b.textContent).toBe("");
+    }
+  });
+
   it("catálogo vacío e filtro sin coincidencias informan con sus avisos", () => {
     const empty = renderDialog([]);
     expect(within(empty.dialog).queryByText(dict.noStoriesAvailable)).toBeTruthy();

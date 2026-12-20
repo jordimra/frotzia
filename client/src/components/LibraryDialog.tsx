@@ -23,7 +23,8 @@ interface Props {
  * Diálogo de la biblioteca de juegos (add-game-library): catálogo navegable con filtro por título,
  * filtro por idioma (códigos presentes en el catálogo, D4) y conmutador de orden A–Z/Z–A (mismo
  * patrón que NewGameDialog). Cada entrada muestra su título, un badge con el idioma conocido y un
- * badge de no guardado cuando aplica (D7). La vista de detalle es conmutable dentro del mismo
+ * badge de no guardado cuando aplica (D7); sus acciones (detalle y jugar) son iconos que se
+ * revelan al pasar el ratón o enfocar la fila. La vista de detalle es conmutable dentro del mismo
  * diálogo (D5): versión de máquina Z, release, descripción del manifiesto cuando existe, idioma y
  * soporte de guardado. Desde add-ifdb-download el diálogo tiene dos pestañas: el catálogo local y
  * la búsqueda de juegos en IFDB con descarga segura a través del servidor. El panel de tamaño fijo
@@ -213,7 +214,10 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
             </div>
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {visible.map((g) => (
-                <li key={g.id} className="flex items-center gap-1">
+                <li
+                  key={g.id}
+                  className="group flex items-center gap-1 rounded-md pr-1 hover:bg-zinc-100/60"
+                >
                   <span className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-sm text-zinc-800">
                     <span className="truncate">{g.title}</span>
                     {g.gameLanguage !== null && (
@@ -227,22 +231,29 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
                       </span>
                     )}
                   </span>
-                  <button
-                    type="button"
-                    aria-label={`${dict.gameDetails}: ${g.title}`}
-                    onClick={() => setDetailGameId(g.id)}
-                    className="shrink-0 rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
-                  >
-                    {dict.gameDetails}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`${dict.playGame}: ${g.title}`}
-                    onClick={() => onPlay(g.id)}
-                    className="shrink-0 rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-50 hover:bg-zinc-700"
-                  >
-                    {dict.playGame}
-                  </button>
+                  {/* Acciones de fila: iconos SVG ocultos por opacidad (siguen en el flow, sin
+                      desplazar el listado) y revelados al pasar el ratón o enfocar una acción;
+                      mismo patrón que las filas del sidebar. */}
+                  <span className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+                    <button
+                      type="button"
+                      aria-label={`${dict.gameDetails}: ${g.title}`}
+                      title={dict.gameDetails}
+                      onClick={() => setDetailGameId(g.id)}
+                      className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
+                    >
+                      <DetailsIcon />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`${dict.playGame}: ${g.title}`}
+                      title={dict.playGame}
+                      onClick={() => onPlay(g.id)}
+                      className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
+                    >
+                      <PlayIcon />
+                    </button>
+                  </span>
                 </li>
               ))}
             </ul>
@@ -470,5 +481,44 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Icono de detalle (ojo): acción de fila del catálogo. */
+function DetailsIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+/** Icono de jugar (triángulo): acción de fila del catálogo. */
+function PlayIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M6 4.5v15l13-7.5-13-7.5Z" />
+    </svg>
   );
 }
