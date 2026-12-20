@@ -11,6 +11,8 @@ export interface CatalogEntryInput {
   readonly introInputs?: readonly string[];
   /** false si el juego no admite guardado (se juega sin saves). Por defecto, sí. */
   readonly saves?: boolean;
+  /** Descripción del manifiesto (add-game-library, D6); ausente si no se declara. */
+  readonly description?: string | undefined;
 }
 
 export interface CatalogGame {
@@ -23,6 +25,8 @@ export interface CatalogGame {
   readonly introInputs: readonly string[];
   /** false si el juego no admite guardado. */
   readonly saves: boolean;
+  /** Descripción del manifiesto (add-game-library, D6); undefined si no se declara. */
+  readonly description?: string | undefined;
 }
 
 export type CatalogRejectReason =
@@ -106,6 +110,7 @@ export async function loadCatalog(
       header: parsed.header,
       introInputs: entry.introInputs ?? [],
       saves: entry.saves ?? true,
+      description: entry.description,
     });
   }
   return { games, rejected };

@@ -263,6 +263,28 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     };
   });
 
+  // Detalle de un juego (add-game-library, D2): versión y release de la cabecera Z-machine y la
+  // descripción del manifiesto cuando existe. Nunca expone rutas, serial ni checksum.
+  app.get<{ Params: { gameId: string } }>(
+    "/games/:gameId",
+    { preHandler: auth },
+    async (req, reply) => {
+      const game = gameById.get(req.params.gameId);
+      if (!game)
+        return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      const doc = await deps.repos.games.findById(game.gameId);
+      return {
+        id: game.gameId,
+        title: game.title,
+        version: game.header.version,
+        release: game.header.release,
+        ...(game.description !== undefined ? { description: game.description } : {}),
+        savesSupported: game.saves,
+        gameLanguage: doc?.gameLanguage.code ?? null,
+      };
+    },
+  );
+
   app.post("/sessions", { preHandler: auth }, async (req, reply) => {
     const body = createBody.safeParse(req.body);
     if (!body.success)

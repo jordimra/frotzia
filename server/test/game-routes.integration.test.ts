@@ -251,6 +251,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
   it("sin sesión responde 401 en catálogo y partidas", async () => {
     const app = buildApp();
     expect((await app.inject({ method: "GET", url: "/games" })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: "/games/advent" })).statusCode).toBe(401);
     expect((await app.inject({ method: "GET", url: "/sessions" })).statusCode).toBe(401);
     expect((await app.inject({ method: "GET", url: "/sessions/search?q=x" })).statusCode).toBe(401);
   });
@@ -318,6 +319,68 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     } finally {
       catalog.pop();
     }
+  });
+
+  // Detalle de juego (add-game-library): versión, release y descripción del manifiesto; nunca
+  // rutas del sistema de ficheros ni serial/checksum de la cabecera.
+  it("el detalle de un juego expone sus campos sin rutas ni serial/checksum", async () => {
+    // El mapa de juegos se construye al registrar las rutas: la entrada va antes que buildApp().
+    catalog.push({
+      gameId: "detalle",
+      title: "Detalle",
+      absolutePath: ADVENT,
+      header: story,
+      introInputs: [],
+      saves: false,
+      description: "Una historia de prueba.",
+    });
+    const app = buildApp();
+    const u = await userWithSession("a");
+    try {
+      const res = await app.inject({
+        method: "GET",
+        url: "/games/detalle",
+        headers: { cookie: u.cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({
+        id: "detalle",
+        title: "Detalle",
+        version: story.version,
+        release: story.release,
+        description: "Una historia de prueba.",
+        savesSupported: false,
+        gameLanguage: null,
+      });
+      expect(res.body).not.toContain("Advent.z5");
+      expect(res.body).not.toContain(story.serial);
+      expect(res.body).not.toContain("checksum");
+    } finally {
+      catalog.pop();
+    }
+  });
+
+  it("el detalle de un juego sin descripción declarada no incluye el campo", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const res = await app.inject({
+      method: "GET",
+      url: "/games/advent",
+      headers: { cookie: u.cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).not.toHaveProperty("description");
+  });
+
+  it("el detalle de un gameId desconocido responde 404", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const res = await app.inject({
+      method: "GET",
+      url: "/games/nope",
+      headers: { cookie: u.cookie },
+    });
+    expect(res.statusCode).toBe(404);
   });
 
   it("crear partida con juego desconocido o idioma no soportado responde 404 / 400", async () => {

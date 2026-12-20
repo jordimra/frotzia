@@ -47,6 +47,20 @@ export interface SessionSearchResult {
   readonly excerpt?: string;
 }
 
+/** Detalle de un juego del catálogo (add-game-library, D2): cabecera Z-machine y manifiesto. */
+export interface GameDetail {
+  readonly id: string;
+  readonly title: string;
+  /** Versión de la máquina Z de la cabecera. */
+  readonly version: number;
+  /** Release de la cabecera. */
+  readonly release: number;
+  /** Descripción del manifiesto (add-game-library, D6); ausente si no se declara. */
+  readonly description?: string;
+  readonly savesSupported: boolean;
+  readonly gameLanguage: string | null;
+}
+
 export interface TurnView {
   readonly number: number;
   readonly input: string;
@@ -301,6 +315,8 @@ export const api = {
     ),
   logout: () => request<void>("POST", "/auth/logout"),
   listGames: () => request<{ games: GameItem[] }>("GET", "/games"),
+  /** Detalle de un juego del catálogo (add-game-library, D2). */
+  getGame: (gameId: string) => request<GameDetail>("GET", `/games/${encodeURIComponent(gameId)}`),
   listSessions: () => request<{ sessions: SessionSummary[] }>("GET", "/sessions"),
   /** Búsqueda global de partidas por título o conversación (add-global-search, D2). */
   searchSessions: (q: string) =>

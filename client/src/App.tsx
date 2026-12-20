@@ -14,6 +14,7 @@ import { AdminDialog } from "./components/AdminDialog.js";
 import { GameList } from "./components/GameList.js";
 import { Login } from "./components/Login.js";
 import { NewGameDialog, type NewGameOptions } from "./components/NewGameDialog.js";
+import { LibraryDialog } from "./components/LibraryDialog.js";
 import { MenuPopover } from "./components/MenuPopover.js";
 import { SettingsDialog } from "./components/SettingsDialog.js";
 import {
@@ -234,8 +235,13 @@ export function App() {
   const [searchResults, setSearchResults] = useState<readonly SessionSearchResult[]>([]);
   /** La búsqueda de partidas está en curso (debounce pendiente o petición en vuelo). */
   const [searchLoading, setSearchLoading] = useState(false);
-  /** «Nueva partida» abierto desde un resultado de juego (D4). */
-  const [newGameFromSearch, setNewGameFromSearch] = useState(false);
+  /**
+   * «Nueva partida» abierto desde el panel: sin preselección desde un resultado de búsqueda
+   * (add-global-search, D4) o con el juego elegido en la biblioteca (add-game-library, D3).
+   */
+  const [newGameOpts, setNewGameOpts] = useState<{ initialGameId?: string } | null>(null);
+  /** Diálogo de la biblioteca de juegos abierto (add-game-library). */
+  const [libraryOpen, setLibraryOpen] = useState(false);
 
   const dict = dictFor(me?.uiLanguage ?? "en");
 
@@ -446,6 +452,12 @@ export function App() {
     setSearchFilter("all");
   }
 
+  /** Abre la biblioteca (add-game-library, D9): en pantallas estrechas cierra el panel. */
+  function openLibrary(): void {
+    setLibraryOpen(true);
+    if (window.innerWidth < 768) setNavOpen(false);
+  }
+
   /** Consulta activa de búsqueda en minúsculas (base del filtrado de juegos, patrón de NewGameDialog). */
   const searchNeedle = searchQuery.trim().toLowerCase();
   /** Juegos del catálogo cuyo título contiene la consulta (filtrado en cliente, D3). */
@@ -570,7 +582,7 @@ export function App() {
                               <li key={g.id}>
                                 <button
                                   type="button"
-                                  onClick={() => setNewGameFromSearch(true)}
+                                  onClick={() => setNewGameOpts({})}
                                   className="w-full truncate rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
                                 >
                                   {g.title}
@@ -635,9 +647,9 @@ export function App() {
                 belowNewGameAction={
                   <button
                     type="button"
-                    disabled
                     title={dict.library}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100 disabled:cursor-default disabled:hover:bg-transparent"
+                    onClick={openLibrary}
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
                   >
                     <LibraryIcon />
                     {dict.library}
@@ -770,17 +782,29 @@ export function App() {
       {adminOpen && (
         <AdminDialog dict={dict} currentUserId={me.id} onCancel={() => setAdminOpen(false)} />
       )}
-      {/* «Nueva partida» abierto desde un resultado de juego (add-global-search, D4): sin
-          preselección; la elección del juego ocurre dentro del diálogo. */}
-      {newGameFromSearch && (
+      {/* «Nueva partida» desde el panel: resultado de búsqueda sin preselección o juego elegido
+          en la biblioteca (add-game-library, D3). */}
+      {newGameOpts !== null && (
         <NewGameDialog
           dict={dict}
           games={games}
+          initialGameId={newGameOpts.initialGameId}
           onCreate={(gameId, options) => {
-            setNewGameFromSearch(false);
+            setNewGameOpts(null);
             void createGame(gameId, options);
           }}
-          onCancel={() => setNewGameFromSearch(false)}
+          onCancel={() => setNewGameOpts(null)}
+        />
+      )}
+      {libraryOpen && (
+        <LibraryDialog
+          dict={dict}
+          games={games}
+          onPlay={(gameId) => {
+            setLibraryOpen(false);
+            setNewGameOpts({ initialGameId: gameId });
+          }}
+          onCancel={() => setLibraryOpen(false)}
         />
       )}
     </div>

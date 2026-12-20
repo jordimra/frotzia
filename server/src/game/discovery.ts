@@ -10,6 +10,8 @@ export const MANIFEST_NAME = "catalog.json";
 /** Tope de entradas de introducción por historia y de longitud de cada entrada. */
 export const MAX_INTRO_INPUTS = 10;
 export const MAX_INTRO_INPUT_CHARS = 200;
+/** Tope de longitud de la descripción de una historia en el manifiesto (add-game-library, D6). */
+export const MAX_DESCRIPTION_CHARS = 2000;
 
 /**
  * Una entrada de introducción es una línea que el servidor envía al juego tras la introducción.
@@ -32,6 +34,11 @@ const storySchema = z.object({
     .max(MAX_INTRO_INPUTS, "demasiadas entradas de introducción")
     .optional(),
   saves: z.boolean().optional(),
+  /** Descripción opcional del manifiesto (add-game-library, D6): solo texto; lo demás excluye. */
+  description: z
+    .string()
+    .max(MAX_DESCRIPTION_CHARS, "la descripción es demasiado larga")
+    .optional(),
 });
 
 /** Entrada válida del manifiesto, ya normalizada. */
@@ -41,6 +48,7 @@ interface ManifestStory {
   readonly title: string | undefined;
   readonly introInputs: readonly string[];
   readonly saves: boolean;
+  readonly description: string | undefined;
   /** true si la entrada del manifiesto no era válida: la historia queda fuera del catálogo. */
   readonly invalid: boolean;
 }
@@ -71,9 +79,10 @@ function errCode(err: unknown): string | null {
 /**
  * Descubre las historias en el directorio (no recursivo). Sin manifiesto, el gameId sale del nombre
  * y el título es el nombre sin extensión. Con `catalog.json`, sus entradas fijan gameId, título,
- * entradas de introducción y si el juego admite guardado. Los gameId duplicados excluyen a todos
- * los ficheros que lo producen. Una entrada del manifiesto inválida (introInputs, saves, título)
- * excluye solo esa historia y su motivo queda en las incidencias.
+ * entradas de introducción, si el juego admite guardado y su descripción (add-game-library, D6).
+ * Los gameId duplicados excluyen a todos los ficheros que lo producen. Una entrada del manifiesto
+ * inválida (introInputs, saves, título, descripción) excluye solo esa historia y su motivo queda
+ * en las incidencias.
  */
 export async function discoverStories(storiesDir: string): Promise<DiscoveryResult> {
   const warnings: string[] = [];
@@ -97,6 +106,7 @@ export async function discoverStories(storiesDir: string): Promise<DiscoveryResu
       title,
       introInputs: override?.introInputs ?? [],
       saves: override?.saves ?? true,
+      description: override?.description,
     };
   });
 
@@ -129,6 +139,7 @@ export async function discoverStories(storiesDir: string): Promise<DiscoveryResu
       title: c.title,
       introInputs: c.introInputs,
       saves: c.saves,
+      description: c.description,
     });
   }
   return { entries, warnings };
@@ -184,6 +195,7 @@ async function readManifest(storiesDir: string, warnings: string[]): Promise<Man
         title: undefined,
         introInputs: [],
         saves: true,
+        description: undefined,
         invalid: true,
       });
       continue;
@@ -194,6 +206,7 @@ async function readManifest(storiesDir: string, warnings: string[]): Promise<Man
       title: parsed.data.title,
       introInputs: parsed.data.introInputs ?? [],
       saves: parsed.data.saves ?? true,
+      description: parsed.data.description,
       invalid: false,
     });
   }

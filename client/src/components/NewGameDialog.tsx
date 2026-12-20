@@ -19,6 +19,8 @@ interface Props {
   readonly games: readonly GameItem[];
   /** Cierra los botones y muestra el progreso mientras la partida se está creando. */
   readonly pending?: boolean;
+  /** Juego preseleccionado al abrir (add-game-library, D3); sin él, la elección es libre. */
+  readonly initialGameId?: string;
   readonly onCreate: (gameId: string, options: NewGameOptions) => void;
   readonly onCancel: () => void;
 }
@@ -36,9 +38,17 @@ interface Props {
  * de inmediato y la preparación de la partida (introducción y primer guardado) continúa en segundo
  * plano, informada en la conversación.
  */
-export function NewGameDialog({ dict, games, pending = false, onCreate, onCancel }: Props) {
+export function NewGameDialog({
+  dict,
+  games,
+  pending = false,
+  initialGameId,
+  onCreate,
+  onCancel,
+}: Props) {
   const [lastOptions] = useState(() => getLastNewGameOptions());
-  const [selectedGameId, setSelectedGameId] = useState("");
+  // Preselección desde la biblioteca (add-game-library, D3): el juego llega ya elegido.
+  const [selectedGameId, setSelectedGameId] = useState(initialGameId ?? "");
   const [filter, setFilter] = useState("");
   const [sortAZ, setSortAZ] = useState(true);
   const [playerLanguage, setPlayerLanguage] = useState<string>(

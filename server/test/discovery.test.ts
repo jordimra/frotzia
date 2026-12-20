@@ -212,3 +212,43 @@ describe("discoverStories: introInputs y saves", () => {
     expect(found.warnings.some((w) => w.includes("Advent.z5"))).toBe(true);
   });
 });
+
+describe("discoverStories: descripción del manifiesto (add-game-library)", () => {
+  it("conserva la descripción declarada y la propaga al catálogo", async () => {
+    copyFileSync(join(FIXTURES, "Aisle.z5"), join(dir, "Aisle.z5"));
+    writeFileSync(
+      join(dir, "catalog.json"),
+      JSON.stringify({ stories: [{ file: "Aisle.z5", description: "Un pasillo infinito." }] }),
+    );
+    const found = await discoverStories(dir);
+    expect(found.entries[0]?.description).toBe("Un pasillo infinito.");
+    expect(found.warnings).toEqual([]);
+    const loaded = await loadCatalog(dir, found.entries);
+    expect(loaded.games[0]?.description).toBe("Un pasillo infinito.");
+  });
+
+  it("una descripción que no es texto deja el juego fuera del catálogo con su motivo", async () => {
+    copyFileSync(join(FIXTURES, "Advent.z5"), join(dir, "Advent.z5"));
+    copyFileSync(join(FIXTURES, "Aisle.z5"), join(dir, "Aisle.z5"));
+    writeFileSync(
+      join(dir, "catalog.json"),
+      JSON.stringify({
+        stories: [
+          { file: "Advent.z5", description: 42 },
+          { file: "Aisle.z5", title: "El pasillo" },
+        ],
+      }),
+    );
+    const found = await discoverStories(dir);
+    expect(found.entries.map((e) => e.gameId)).toEqual(["aisle"]);
+    expect(found.warnings.some((w) => w.includes("Advent.z5"))).toBe(true);
+  });
+
+  it("sin descripción declarada el juego entra sin descripción", async () => {
+    copyFileSync(join(FIXTURES, "Advent.z5"), join(dir, "Advent.z5"));
+    const found = await discoverStories(dir);
+    expect(found.entries[0]?.description).toBeUndefined();
+    const loaded = await loadCatalog(dir, found.entries);
+    expect(loaded.games[0]?.description).toBeUndefined();
+  });
+});

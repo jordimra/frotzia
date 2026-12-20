@@ -157,4 +157,25 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
       true,
     );
   });
+
+  it("initialGameId preselecciona el juego al abrir (add-game-library, D3)", () => {
+    render(
+      <NewGameDialog
+        dict={dict}
+        games={games}
+        initialGameId="advent"
+        onCreate={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    const dialog = screen.getByRole("dialog");
+    // La entrada aparece marcada y «Confirmar» habilitado para ese juego.
+    expect(
+      within(dialog).getByRole("button", { name: "Advent" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(within(dialog).getByRole("button", { name: "Confirm" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
 });

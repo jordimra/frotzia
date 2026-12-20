@@ -63,6 +63,15 @@ export interface Dict {
   readonly searchPlaceholder: string;
   readonly searchNoResults: string;
   readonly library: string;
+  /** Biblioteca de juegos (add-game-library). */
+  readonly playGame: string;
+  readonly libraryNoResults: string;
+  readonly noSaveBadge: string;
+  readonly gameDetails: string;
+  readonly libraryVersion: string;
+  readonly libraryRelease: string;
+  readonly libraryDescription: string;
+  readonly languageFilterAll: string;
   readonly sidebarPinned: string;
   readonly sidebarGames: string;
   readonly pin: string;
@@ -197,6 +206,14 @@ const EN: Dict = {
   searchPlaceholder: "Search games and sessions",
   searchNoResults: "No results",
   library: "Library",
+  playGame: "Play",
+  libraryNoResults: "No matching games",
+  noSaveBadge: "No save",
+  gameDetails: "Details",
+  libraryVersion: "Z-machine version",
+  libraryRelease: "Release",
+  libraryDescription: "Description",
+  languageFilterAll: "All languages",
   sidebarPinned: "Pinned",
   sidebarGames: "Games",
   pin: "Pin",
@@ -334,6 +351,14 @@ const DICTS: Record<UiLanguage, Dict> = {
     searchPlaceholder: "Buscar juegos y partidas",
     searchNoResults: "Sin resultados",
     library: "Biblioteca",
+    playGame: "Jugar",
+    libraryNoResults: "No hay juegos que coincidan",
+    noSaveBadge: "Sin guardado",
+    gameDetails: "Detalle",
+    libraryVersion: "Versión de máquina Z",
+    libraryRelease: "Release",
+    libraryDescription: "Descripción",
+    languageFilterAll: "Todos los idiomas",
     sidebarPinned: "Fijados",
     sidebarGames: "Partidas",
     pin: "Fijar",
@@ -470,6 +495,14 @@ const DICTS: Record<UiLanguage, Dict> = {
     searchPlaceholder: "Spiele und Partien durchsuchen",
     searchNoResults: "Keine Ergebnisse",
     library: "Bibliothek",
+    playGame: "Spielen",
+    libraryNoResults: "Keine passenden Spiele",
+    noSaveBadge: "Ohne Speicherstand",
+    gameDetails: "Details",
+    libraryVersion: "Z-Maschinen-Version",
+    libraryRelease: "Release",
+    libraryDescription: "Beschreibung",
+    languageFilterAll: "Alle Sprachen",
     sidebarPinned: "Angepinnt",
     sidebarGames: "Partien",
     pin: "Anheften",
@@ -606,6 +639,14 @@ const DICTS: Record<UiLanguage, Dict> = {
     searchPlaceholder: "Rechercher des jeux et des parties",
     searchNoResults: "Aucun résultat",
     library: "Bibliothèque",
+    playGame: "Jouer",
+    libraryNoResults: "Aucun jeu ne correspond",
+    noSaveBadge: "Sans sauvegarde",
+    gameDetails: "Détails",
+    libraryVersion: "Version de la machine Z",
+    libraryRelease: "Release",
+    libraryDescription: "Description",
+    languageFilterAll: "Toutes les langues",
     sidebarPinned: "Épinglés",
     sidebarGames: "Parties",
     pin: "Épingler",
@@ -744,6 +785,14 @@ const DICTS: Record<UiLanguage, Dict> = {
     searchPlaceholder: "Cerca giochi e partite",
     searchNoResults: "Nessun risultato",
     library: "Libreria",
+    playGame: "Gioca",
+    libraryNoResults: "Nessun gioco corrispondente",
+    noSaveBadge: "Senza salvataggi",
+    gameDetails: "Dettagli",
+    libraryVersion: "Versione della macchina Z",
+    libraryRelease: "Release",
+    libraryDescription: "Descrizione",
+    languageFilterAll: "Tutte le lingue",
     sidebarPinned: "Fissati",
     sidebarGames: "Partite",
     pin: "Aggiungi ai fissati",
@@ -880,6 +929,14 @@ const DICTS: Record<UiLanguage, Dict> = {
     searchPlaceholder: "Pesquisar jogos e partidas",
     searchNoResults: "Sem resultados",
     library: "Biblioteca",
+    playGame: "Jogar",
+    libraryNoResults: "Não há jogos correspondentes",
+    noSaveBadge: "Sem gravação",
+    gameDetails: "Detalhes",
+    libraryVersion: "Versão da máquina Z",
+    libraryRelease: "Release",
+    libraryDescription: "Descrição",
+    languageFilterAll: "Todos os idiomas",
     sidebarPinned: "Fixados",
     sidebarGames: "Partidas",
     pin: "Fixar",

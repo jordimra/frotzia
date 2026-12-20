@@ -21,6 +21,7 @@ vi.mock("./api.js", async () => {
       testLlmConnection: vi.fn(),
       logout: vi.fn(),
       listGames: vi.fn(),
+      getGame: vi.fn(),
       listSessions: vi.fn(),
       searchSessions: vi.fn(),
       createSession: vi.fn(),
@@ -193,7 +194,7 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     turns: [{ number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null }],
   };
 
-  it("«Buscar» junto al panel (activo) y «Biblioteca» debajo de «Nueva partida» (deshabilitada)", async () => {
+  it("«Buscar» junto al panel y «Biblioteca» debajo de «Nueva partida», ambos activos", async () => {
     vi.mocked(api.me).mockResolvedValue(me);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
     vi.mocked(api.listGames).mockResolvedValue({ games: [] });
@@ -205,16 +206,16 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     expect(search).toHaveProperty("disabled", false);
     expect(search.getAttribute("aria-expanded")).toBe("false");
     expect(search).toHaveProperty("title", "Suchen");
-    // «Biblioteca» es un botón completo con el aspecto de «Nueva partida», justo debajo.
+    // «Biblioteca» es un botón completo con el aspecto de «Nueva partida», justo debajo;
+    // desde add-game-library también está activo.
     const library = screen.getByRole("button", { name: "Bibliothek" });
-    expect(library).toHaveProperty("disabled", true);
+    expect(library).toHaveProperty("disabled", false);
     expect(library).toHaveProperty("title", "Bibliothek");
     const newGame = screen.getByRole("button", { name: "Neues Spiel" });
     expect(newGame.parentElement).toBe(library.parentElement);
     expect(library.className).toContain("text-left");
-    // Mismo tono de texto que «Nueva partida»: sin atenuación por estar deshabilitada.
+    // Mismo tono de texto que «Nueva partida».
     expect(library.className).toContain("text-zinc-800");
-    expect(library.className).not.toContain("disabled:text-zinc-400");
     expect(library.firstElementChild?.tagName).toBe("svg");
   });
 
@@ -409,6 +410,104 @@ describe("App: búsqueda global del panel (add-global-search)", () => {
     // «Juegos»: el juego coincide y el aviso desaparece.
     fireEvent.click(screen.getByRole("button", { name: "Spiele" }));
     expect(screen.queryByText("Keine Ergebnisse")).toBeNull();
+  });
+});
+
+describe("App: biblioteca de juegos (add-game-library)", () => {
+  const createdSession = {
+    id: "new1",
+    gameId: "aisle",
+    playerLanguage: "auto",
+    gameLanguage: "auto",
+    effectiveGameLanguage: null,
+    stylingEnabled: true,
+    savesSupported: false,
+    finished: false,
+    status: "ready" as const,
+    activeTurn: 0,
+    turns: [{ number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null }],
+  };
+
+  function mockLoggedIn(): void {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({
+      games: [
+        {
+          id: "advent",
+          title: "Advent",
+          savesSupported: true,
+          gameLanguage: "en",
+          languageStatus: "confirmed",
+          saveVerb: "save",
+        },
+        {
+          id: "aisle",
+          title: "Aisle",
+          savesSupported: false,
+          gameLanguage: null,
+          languageStatus: "pending",
+          saveVerb: "save",
+        },
+      ],
+    });
+  }
+
+  it("«Biblioteca» abre el diálogo y en ventana estrecha cierra el panel", async () => {
+    mockLoggedIn();
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+    const library = screen.getByRole("button", { name: "Bibliothek" });
+    expect(library).toHaveProperty("disabled", false);
+    fireEvent.click(library);
+    // El diálogo lista el catálogo del servidor.
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Bibliothek" })).toBeTruthy();
+    expect(within(dialog).getByText("Advent")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // Ventana estrecha: abrir la biblioteca cierra el panel como superposición (D9).
+    Object.defineProperty(window, "innerWidth", { value: 500, configurable: true });
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Bibliothek" }));
+      const nav = screen.getByRole("navigation", { name: "Deine Spiele" });
+      expect(nav.className).toContain("-translate-x-full");
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+      );
+    } finally {
+      Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
+    }
+  });
+
+  it("«Jugar» abre «Nueva partida» preseleccionada; cancelar no crea partidas", async () => {
+    mockLoggedIn();
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+    fireEvent.click(screen.getByRole("button", { name: "Bibliothek" }));
+    // «Spielen: Aisle» cierra la biblioteca y abre la creación con el juego preseleccionado.
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Spielen: Aisle" }),
+    );
+    expect(screen.queryByRole("dialog", { name: "Bibliothek" })).toBeNull();
+    const newGame = screen.getByRole("dialog");
+    expect(within(newGame).getByRole("heading", { name: "Neues Spiel" })).toBeTruthy();
+    expect(
+      within(newGame).getByRole("button", { name: "Aisle" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    // Cancelar la creación no crea partidas.
+    fireEvent.click(within(newGame).getByRole("button", { name: "Abbrechen" }));
+    expect(api.createSession).not.toHaveBeenCalled();
+    // Confirmar sí crea la partida con el juego preseleccionado.
+    vi.mocked(api.createSession).mockResolvedValue({ id: "new1" });
+    vi.mocked(api.updateSettings).mockResolvedValue({});
+    vi.mocked(api.getSession).mockResolvedValue(createdSession);
+    fireEvent.click(screen.getByRole("button", { name: "Bibliothek" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Spielen: Aisle" }),
+    );
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Bestätigen" }));
+    await waitFor(() => expect(api.createSession).toHaveBeenCalledWith("aisle", "auto", "auto"));
   });
 });
 
