@@ -24,6 +24,7 @@ function detailWith(turns: SessionDetail["turns"]): SessionDetail {
     gameId: "advent",
     playerLanguage: "auto",
     gameLanguage: "auto",
+    effectiveGameLanguage: null,
     stylingEnabled: false,
     savesSupported: true,
     finished: false,
@@ -736,6 +737,40 @@ describe("Conversation: ajustes (11.5)", () => {
     await waitFor(() =>
       expect(api.updateSettings).toHaveBeenCalledWith("s1", { gameLanguage: "es" }),
     );
+  });
+});
+
+describe("Conversation: visibilidad del idioma efectivo (show-effective-game-language-on-auto)", () => {
+  /** Selector 2: idioma del juego (add-session-game-language). */
+  const gameSelect = () => screen.getAllByRole("combobox")[1]!;
+
+  it("con auto y idioma efectivo conocido la opción se muestra «auto (código)»", async () => {
+    vi.mocked(api.getSession).mockResolvedValue({
+      ...detailWith(base),
+      effectiveGameLanguage: "es",
+    });
+    await open();
+    expect(within(gameSelect()).getByText("auto (es)")).toBeTruthy();
+    // La configuración guardada sigue siendo auto: el valor del selector no cambia.
+    expect(gameSelect()).toHaveProperty("value", "auto");
+  });
+
+  it("con auto y idioma efectivo desconocido la opción se muestra solo «auto»", async () => {
+    vi.mocked(api.getSession).mockResolvedValue(detailWith(base));
+    await open();
+    expect(within(gameSelect()).getByText("auto")).toBeTruthy();
+    expect(within(gameSelect()).queryByText(/auto \(/)).toBeNull();
+  });
+
+  it("con idioma del juego configurado la opción auto no lleva sufijo", async () => {
+    vi.mocked(api.getSession).mockResolvedValue({
+      ...detailWith(base),
+      gameLanguage: "es",
+      effectiveGameLanguage: "es",
+    });
+    await open();
+    expect(gameSelect()).toHaveProperty("value", "es");
+    expect(within(gameSelect()).queryByText("auto (es)")).toBeNull();
   });
 });
 

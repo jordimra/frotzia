@@ -322,7 +322,11 @@ export function Conversation({ dict, sessionId }: Props) {
         >
           {PLAYER_LANGUAGES.map((l) => (
             <option key={l} value={l}>
-              {l}
+              {l === "auto" &&
+              detail.gameLanguage === "auto" &&
+              detail.effectiveGameLanguage !== null
+                ? `auto (${detail.effectiveGameLanguage})`
+                : l}
             </option>
           ))}
         </select>

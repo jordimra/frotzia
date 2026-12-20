@@ -45,6 +45,11 @@ export interface SessionDetail {
   readonly playerLanguage: string;
   /** Idioma del juego de la partida: `auto` o código ISO 639-1 (add-session-game-language). */
   readonly gameLanguage: string;
+  /**
+   * Idioma efectivo resuelto (show-effective-game-language-on-auto): el override de la partida si
+   * no es `auto` y, si no, el del juego; `null` si todavía no se conoce.
+   */
+  readonly effectiveGameLanguage: string | null;
   readonly stylingEnabled: boolean;
   /** false si el juego no admite guardado: no hay edición ni rehidratación. */
   readonly savesSupported: boolean;

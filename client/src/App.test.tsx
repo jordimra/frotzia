@@ -138,6 +138,7 @@ describe("App: crear partida con configuración inicial", () => {
     gameId: "advent",
     playerLanguage: "es",
     gameLanguage: "auto",
+    effectiveGameLanguage: null,
     stylingEnabled: false,
     savesSupported: true,
     finished: false,

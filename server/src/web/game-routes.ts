@@ -236,13 +236,23 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     },
   );
 
-  app.get("/games", { preHandler: auth }, async () => ({
-    games: deps.catalog.map((g) => ({
-      id: g.gameId,
-      title: g.title,
-      savesSupported: g.saves,
-    })),
-  }));
+  app.get("/games", { preHandler: auth }, async () => {
+    // gameLanguage y estado de confirmación viven en el documento del juego (no en el catálogo
+    // del filesystem): se leen del repositorio para cumplir «Listado del catálogo» (game-catalog).
+    const docs = await Promise.all(deps.catalog.map((g) => deps.repos.games.findById(g.gameId)));
+    return {
+      games: deps.catalog.map((g, i) => {
+        const doc = docs[i] ?? null;
+        return {
+          id: g.gameId,
+          title: g.title,
+          savesSupported: g.saves,
+          gameLanguage: doc?.gameLanguage.code ?? null,
+          languageStatus: doc?.status ?? "pending",
+        };
+      }),
+    };
+  });
 
   app.post("/sessions", { preHandler: auth }, async (req, reply) => {
     const body = createBody.safeParse(req.body);
@@ -308,16 +318,16 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     if (!session) return reply;
     const turns = await deps.repos.turns.listBySession(session._id);
     const game = gameById.get(session.gameId);
-    // El aviso RAW se suprime cuando el idioma efectivo vigente coincide con la interfaz (D2).
-    const suppress = rawNoticeSuppressed(
-      effectiveGameLanguage(session, await gameLanguageOf(deps, session.gameId)),
-      (req.auth as AuthContext).user.uiLanguage,
-    );
+    // El idioma efectivo se expone para que el cliente muestre el idioma resuelto de `auto`
+    // (show-effective-game-language-on-auto) y alimenta la supresión del aviso RAW (D2).
+    const effective = effectiveGameLanguage(session, await gameLanguageOf(deps, session.gameId));
+    const suppress = rawNoticeSuppressed(effective, (req.auth as AuthContext).user.uiLanguage);
     return reply.send({
       id: session._id,
       gameId: session.gameId,
       playerLanguage: session.playerLanguage,
       gameLanguage: sessionGameLanguage(session),
+      effectiveGameLanguage: effective,
       stylingEnabled: session.stylingEnabled,
       savesSupported: game?.saves !== false,
       finished: session.finished === true,

@@ -99,3 +99,85 @@ describe("números en español (tabla alineada con el índice)", () => {
     expect(r.ok).toBe(true);
   });
 });
+
+describe("cobertura de los seis idiomas de la interfaz (extend-fact-validator-language-coverage)", () => {
+  it("números en letra se conservan entre en y de", () => {
+    const r = validateStyled("two lamps", "zwei Lampen", [], {
+      rawLang: "en",
+      styledLang: "de",
+    });
+    expect(r.ok).toBe(true);
+  });
+
+  it("números en letra se conservan entre en y fr", () => {
+    const r = validateStyled("two lamps", "deux lampes", [], {
+      rawLang: "en",
+      styledLang: "fr",
+    });
+    expect(r.ok).toBe(true);
+  });
+
+  it("números en letra se conservan entre en y it", () => {
+    const r = validateStyled("two lamps", "due lampade", [], {
+      rawLang: "en",
+      styledLang: "it",
+    });
+    expect(r.ok).toBe(true);
+  });
+
+  it("números en letra se conservan entre en y pt", () => {
+    const r = validateStyled("three lamps", "três lâmpadas", [], {
+      rawLang: "en",
+      styledLang: "pt",
+    });
+    expect(r.ok).toBe(true);
+  });
+
+  it("direcciones se detectan en alemán", () => {
+    const r = validateStyled("Go north.", "Geh nach Norden.", [], {
+      rawLang: "en",
+      styledLang: "de",
+    });
+    expect(r.ok).toBe(true);
+  });
+
+  it("una dirección alterada hacia francés sigue fallando", () => {
+    const r = validateStyled("Go north.", "Va au sud.", [], {
+      rawLang: "en",
+      styledLang: "fr",
+    });
+    expect(r.violations).toContainEqual({
+      kind: "direction_mismatch",
+      expected: ["N"],
+      found: ["S"],
+    });
+  });
+});
+
+describe("regla simétrica: idiomas sin tabla (extend-fact-validator-language-coverage)", () => {
+  const nlToEs = { rawLang: "nl", styledLang: "es" };
+
+  it("números en letra de un idioma sin tabla no fallan: solo se comparan dígitos", () => {
+    const r = validateStyled("twee lampen", "dos lámparas", [], nlToEs);
+    expect(r.ok).toBe(true);
+  });
+
+  it("los dígitos se siguen comparando con un idioma sin tabla", () => {
+    const r = validateStyled("2 lampen", "dos lámparas", [], nlToEs);
+    expect(r.ok).toBe(false);
+    expect(r.violations[0]?.kind).toBe("number_mismatch");
+  });
+
+  it("direcciones de un idioma sin tabla se omiten", () => {
+    const r = validateStyled("naar het noorden", "hacia el norte", [], nlToEs);
+    expect(r.ok).toBe(true);
+  });
+
+  it("la estilización en un idioma sin tabla tampoco cuenta números en letra", () => {
+    const r = validateStyled("tres lámparas", "drie lampen", [], {
+      rawLang: "es",
+      styledLang: "nl",
+    });
+    expect(r.ok).toBe(true);
+  });
+});

@@ -122,11 +122,23 @@ Cuerpo `{ "gameLanguage": "en" }` (ISO 639-1). Guarda `source: manual`, `confide
 ### GET /games · sesión
 
 ```json
-{ "games": [{ "id": "advent", "title": "Advent", "savesSupported": true }] }
+{
+  "games": [
+    {
+      "id": "advent",
+      "title": "Advent",
+      "savesSupported": true,
+      "gameLanguage": "en",
+      "languageStatus": "confirmed"
+    }
+  ]
+}
 ```
 
 Nunca expone rutas del sistema de ficheros. `savesSupported` es `false` en los juegos que no
-admiten guardado: se juegan sin saves y no se pueden editar ni rehidratar.
+admiten guardado: se juegan sin saves y no se pueden editar ni rehidratar. `gameLanguage` es el
+código ISO 639-1 del juego o `null` si el idioma todavía no se conoce; `languageStatus` es
+`"confirmed"` o `"pending"`.
 
 ### POST /sessions · sesión
 
@@ -149,7 +161,10 @@ save.
 
 ### GET /sessions/:id · sesión
 
-Detalle con los turnos en orden: `{ id, gameId, playerLanguage, stylingEnabled, savesSupported, finished, status, activeTurn, turns: [ { number, input, rawOutput, styledOutput, fallbackReason } ] }`.
+Detalle con los turnos en orden: `{ id, gameId, playerLanguage, gameLanguage, effectiveGameLanguage, stylingEnabled, savesSupported, finished, status, activeTurn, turns: [ { number, input, rawOutput, styledOutput, fallbackReason } ] }`.
+`gameLanguage` es la opción configurada de la partida (`auto` o código); `effectiveGameLanguage` es
+el idioma efectivo resuelto (el override si no es `auto` y, si no, el del juego; `null` si todavía
+no se conoce).
 `status` es el estado de preparación: `creating` (todavía preparándose), `ready` o `failed`; si es
 `failed`, `statusError` trae el código identificable del fallo. Los documentos heredados sin el
 campo se interpretan como `ready`.

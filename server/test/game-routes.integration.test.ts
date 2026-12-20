@@ -246,15 +246,68 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect((await app.inject({ method: "GET", url: "/sessions" })).statusCode).toBe(401);
   });
 
-  it("el catálogo expone id y título, nunca rutas del sistema de ficheros", async () => {
+  it("el catálogo expone id, título, guardado e idioma, nunca rutas del sistema de ficheros", async () => {
     const app = buildApp();
     const u = await userWithSession("a");
     const res = await app.inject({ method: "GET", url: "/games", headers: { cookie: u.cookie } });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({
-      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+      games: [
+        {
+          id: "advent",
+          title: "Advent",
+          savesSupported: true,
+          gameLanguage: "en",
+          languageStatus: "confirmed",
+        },
+      ],
     });
     expect(res.body).not.toContain("Advent.z5");
+  });
+
+  it("el catálogo expone gameLanguage nulo y pendiente para el juego sin idioma", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    catalog.push({
+      gameId: "nolang",
+      title: "NoLang",
+      absolutePath: ADVENT,
+      header: story,
+      introInputs: [],
+      saves: true,
+    });
+    await repos.games.upsert({
+      _id: "nolang",
+      storyPath: ADVENT,
+      title: "NoLang",
+      header: {
+        version: story.version,
+        release: story.release,
+        serial: story.serial,
+        checksum: story.checksum,
+      },
+      gameLanguage: { code: null, confidence: 0, source: "auto" },
+      status: "pending",
+      saveVerb: "save",
+    });
+    try {
+      const res = await app.inject({
+        method: "GET",
+        url: "/games",
+        headers: { cookie: u.cookie },
+      });
+      const games = res.json().games as Array<{
+        id: string;
+        gameLanguage: string | null;
+        languageStatus: string;
+      }>;
+      expect(games.find((g) => g.id === "nolang")).toMatchObject({
+        gameLanguage: null,
+        languageStatus: "pending",
+      });
+    } finally {
+      catalog.pop();
+    }
   });
 
   it("crear partida con juego desconocido o idioma no soportado responde 404 / 400", async () => {
@@ -315,6 +368,59 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       headers: { cookie: u.cookie },
     });
     expect(detail.json()).toMatchObject({ gameLanguage: "auto" });
+  });
+
+  it("el detalle expone el idioma efectivo de la partida", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    // `auto` con juego de idioma conocido (advent, en): el efectivo lo aporta el juego.
+    const auto = await seedSession(u.id);
+    // Override explícito: gana el override sobre el idioma del juego.
+    const override = await seedSession(u.id, { gameLanguage: "es" });
+    // Juego sin idioma determinado: efectivo nulo.
+    catalog.push({
+      gameId: "nolang",
+      title: "NoLang",
+      absolutePath: ADVENT,
+      header: story,
+      introInputs: [],
+      saves: true,
+    });
+    await repos.games.upsert({
+      _id: "nolang",
+      storyPath: ADVENT,
+      title: "NoLang",
+      header: {
+        version: story.version,
+        release: story.release,
+        serial: story.serial,
+        checksum: story.checksum,
+      },
+      gameLanguage: { code: null, confidence: 0, source: "auto" },
+      status: "pending",
+      saveVerb: "save",
+    });
+    const noLang = await seedSession(u.id, { gameId: "nolang" });
+    try {
+      const detail = (id: string) =>
+        app
+          .inject({ method: "GET", url: `/sessions/${id}`, headers: { cookie: u.cookie } })
+          .then((r) => r.json() as Record<string, unknown>);
+      expect(await detail(auto)).toMatchObject({
+        gameLanguage: "auto",
+        effectiveGameLanguage: "en",
+      });
+      expect(await detail(override)).toMatchObject({
+        gameLanguage: "es",
+        effectiveGameLanguage: "es",
+      });
+      expect(await detail(noLang)).toMatchObject({
+        gameLanguage: "auto",
+        effectiveGameLanguage: null,
+      });
+    } finally {
+      catalog.pop();
+    }
   });
 
   it("el detalle informa el estado de preparación y el error de las fallidas", async () => {
