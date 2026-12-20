@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GameList, sortSessions } from "./GameList.js";
 import { dictFor } from "../i18n.js";
 import { setLastNewGameOptions } from "../session-prefs.js";
+import type { GameItem } from "../api.js";
 
 const dict = dictFor("en");
 
@@ -336,6 +337,58 @@ describe("GameList: partidas finalizadas (4b.10)", () => {
       />,
     );
     expect(screen.queryByRole("img", { name: dict.lockedGame })).toBeNull();
+  });
+});
+
+describe("GameList: selector colapsado (add-more-games-dialog, 3.1)", () => {
+  function manyGames(count: number): GameItem[] {
+    return Array.from({ length: count }, (_, i) => ({
+      id: `game-${i + 1}`,
+      title: `Game ${String(i + 1).padStart(2, "0")}`,
+      savesSupported: true,
+    }));
+  }
+
+  function renderWith(gameCount: number): HTMLElement {
+    render(
+      <GameList
+        dict={dict}
+        sessions={[]}
+        games={manyGames(gameCount)}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    return screen.getByRole("combobox");
+  }
+
+  it("once juegos colapsan: diez en línea más la opción «Más juegos…»", () => {
+    const select = renderWith(11);
+    const options = within(select).getAllByRole("option");
+    expect(options).toHaveLength(11);
+    expect(options.at(-1)).toHaveProperty("textContent", dict.moreGames);
+    // El undécimo título no aparece en línea.
+    expect(screen.queryByText("Game 11")).toBeNull();
+  });
+
+  it("diez juegos no colapsan: todos en línea y sin opción «Más juegos…»", () => {
+    const select = renderWith(10);
+    expect(within(select).getAllByRole("option")).toHaveLength(10);
+    expect(screen.queryByRole("option", { name: dict.moreGames })).toBeNull();
+  });
+
+  it("elegir en el diálogo «Más juegos…» fija la selección y cierra", () => {
+    const select = renderWith(11);
+    const options = within(select).getAllByRole("option");
+    const moreValue = (options.at(-1) as HTMLOptionElement).value;
+    fireEvent.change(select, { target: { value: moreValue } });
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Game 11" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(select).toHaveProperty("value", "game-11");
+    // La selección fuera del tramo en línea se muestra en el selector.
+    expect(within(select).getByRole("option", { name: "Game 11" })).toBeTruthy();
   });
 });
 

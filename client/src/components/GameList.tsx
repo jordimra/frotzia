@@ -2,7 +2,14 @@ import { useState } from "react";
 import type { GameItem, SessionSummary } from "../api.js";
 import type { Dict } from "../i18n.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
+import { MoreGamesDialog } from "./MoreGamesDialog.js";
 import { NewGameDialog, type NewGameOptions } from "./NewGameDialog.js";
+
+/** Juegos que caben en el selector en línea; el resto se eligen en el diálogo «Más juegos…». */
+const MAX_INLINE_GAMES = 10;
+
+/** Valor sentinel de la opción «Más juegos…» del selector; no puede coincidir con un id real. */
+const MORE_GAMES_OPTION = "__more_games__";
 
 /** Orden de la lista: última actividad descendente (no depende del orden que llegue del servidor). */
 export function sortSessions(list: readonly SessionSummary[]): SessionSummary[] {
@@ -30,15 +37,25 @@ interface Props {
  * partida abre el diálogo de configuración inicial (NewGameDialog), que integra el aviso de
  * juegos sin guardado cuando corresponde; el diálogo permanece bloqueado con un indicador de
  * progreso hasta que la creación termina.
+ *
+ * Con más de MAX_INLINE_GAMES juegos el selector se colapsa a los primeros más una opción
+ * «Más juegos…» que abre MoreGamesDialog (add-more-games-dialog).
  */
 export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, onDelete }: Props) {
   const [selected, setSelected] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
   const [dialogGameId, setDialogGameId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const collapsed = games.length > MAX_INLINE_GAMES;
+  const inlineGames = collapsed ? games.slice(0, MAX_INLINE_GAMES) : games;
   const gameId = games.some((g) => g.id === selected) ? selected : (games[0]?.id ?? "");
   const selectedGame = games.find((g) => g.id === gameId);
   const dialogGame = games.find((g) => g.id === dialogGameId);
+  // Si la selección quedó fuera del tramo en línea (elegida en el diálogo), se añade al selector
+  // para que el select no quede vacío.
+  const selectedOutOfLine =
+    collapsed && !inlineGames.some((g) => g.id === gameId) ? selectedGame : undefined;
 
   return (
     <section className="flex flex-col gap-4">
@@ -51,13 +68,26 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
             <select
               className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1.5 text-sm text-zinc-900"
               value={gameId}
-              onChange={(e) => setSelected(e.target.value)}
+              onChange={(e) => {
+                if (e.target.value === MORE_GAMES_OPTION) {
+                  // La opción «Más juegos…» no cambia la selección: abre el diálogo completo.
+                  setMoreOpen(true);
+                  return;
+                }
+                setSelected(e.target.value);
+              }}
             >
-              {games.map((g) => (
+              {inlineGames.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.title}
                 </option>
               ))}
+              {selectedOutOfLine !== undefined && (
+                <option key={selectedOutOfLine.id} value={selectedOutOfLine.id}>
+                  {selectedOutOfLine.title}
+                </option>
+              )}
+              {collapsed && <option value={MORE_GAMES_OPTION}>{dict.moreGames}</option>}
             </select>
           </label>
           <button
@@ -133,6 +163,17 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
             setConfirming(null);
           }}
           onCancel={() => setConfirming(null)}
+        />
+      )}
+      {moreOpen && (
+        <MoreGamesDialog
+          dict={dict}
+          games={games}
+          onSelect={(id) => {
+            setSelected(id);
+            setMoreOpen(false);
+          }}
+          onCancel={() => setMoreOpen(false)}
         />
       )}
       {dialogGame !== undefined && dialogGameId !== null && (

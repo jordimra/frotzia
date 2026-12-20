@@ -15,6 +15,10 @@ export interface Dict {
   readonly games: string;
   readonly newGame: string;
   readonly noGames: string;
+  readonly moreGames: string;
+  readonly gamesFilter: string;
+  readonly sortAZ: string;
+  readonly sortZA: string;
   readonly loginNoMethods: string;
   readonly loginDevLabel: string;
   readonly loginDevSubmit: string;
@@ -97,6 +101,10 @@ const EN: Dict = {
   games: "Your games",
   newGame: "New game",
   noGames: "You have no games yet.",
+  moreGames: "More games…",
+  gamesFilter: "Filter by title",
+  sortAZ: "A–Z",
+  sortZA: "Z–A",
   loginNoMethods: "No sign-in method is configured on this server.",
   loginDevLabel: "Name (development login)",
   loginDevSubmit: "Enter",
@@ -183,6 +191,10 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Tus partidas",
     newGame: "Nueva partida",
     noGames: "Aún no tienes partidas.",
+    moreGames: "Más juegos…",
+    gamesFilter: "Filtrar por título",
+    sortAZ: "A–Z",
+    sortZA: "Z–A",
     loginNoMethods: "Este servidor no tiene ningún método de inicio de sesión configurado.",
     loginDevLabel: "Nombre (login de desarrollo)",
     loginDevSubmit: "Entrar",
@@ -266,6 +278,10 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Deine Spiele",
     newGame: "Neues Spiel",
     noGames: "Du hast noch keine Spiele.",
+    moreGames: "Weitere Spiele…",
+    gamesFilter: "Nach Titel filtern",
+    sortAZ: "A–Z",
+    sortZA: "Z–A",
     loginNoMethods: "Auf diesem Server ist keine Anmeldemethode eingerichtet.",
     loginDevLabel: "Name (Entwicklungs-Login)",
     loginDevSubmit: "Anmelden",
@@ -353,6 +369,10 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Tes parties",
     newGame: "Nouvelle partie",
     noGames: "Tu n’as encore aucune partie.",
+    moreGames: "Plus de jeux…",
+    gamesFilter: "Filtrer par titre",
+    sortAZ: "A–Z",
+    sortZA: "Z–A",
     loginNoMethods: "Aucune méthode de connexion n’est configurée sur ce serveur.",
     loginDevLabel: "Nom (connexion de développement)",
     loginDevSubmit: "Entrer",
@@ -438,6 +458,10 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Le tue partite",
     newGame: "Nuova partita",
     noGames: "Non hai ancora partite.",
+    moreGames: "Altri giochi…",
+    gamesFilter: "Filtra per titolo",
+    sortAZ: "A–Z",
+    sortZA: "Z–A",
     loginNoMethods: "Nessun metodo di accesso è configurato su questo server.",
     loginDevLabel: "Nome (accesso di sviluppo)",
     loginDevSubmit: "Entra",
@@ -524,6 +548,10 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Os teus jogos",
     newGame: "Novo jogo",
     noGames: "Ainda não tens jogos.",
+    moreGames: "Mais jogos…",
+    gamesFilter: "Filtrar por título",
+    sortAZ: "A–Z",
+    sortZA: "Z–A",
     loginNoMethods: "Nenhum método de início de sessão está configurado neste servidor.",
     loginDevLabel: "Nome (início de sessão de desenvolvimento)",
     loginDevSubmit: "Entrar",
