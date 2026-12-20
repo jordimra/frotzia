@@ -5,7 +5,6 @@
  * propio) se muestran sin cerrarse.
  */
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   api,
   ApiError,
@@ -15,6 +14,7 @@ import {
   type GameItem,
 } from "../api.js";
 import { UI_LANGUAGES, type Dict } from "../i18n.js";
+import { ModalShell } from "./ModalShell.js";
 
 interface Props {
   readonly dict: Dict;
@@ -283,376 +283,363 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
     { id: "status", label: dict.adminTabStatus },
   ];
 
-  return createPortal(
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="admin-title"
-        className="dialog flex h-[75vh] w-full max-w-2xl flex-col gap-4 rounded-xl border border-zinc-300 bg-white p-5 shadow-2xl"
-      >
-        <h2 id="admin-title" className="m-0 shrink-0 text-base font-semibold text-zinc-900">
-          {dict.admin}
-        </h2>
-        {loadError !== null && (
-          <p role="alert" className="m-0 text-sm text-red-700">
-            {loadError}
-          </p>
-        )}
-        {loadError === null && (
-          <>
-            <div role="tablist" className="flex shrink-0 gap-1 border-b border-zinc-200">
-              {tabs.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === t.id}
-                  onClick={() => setTab(t.id)}
-                  className={`rounded-t-md px-3 py-1.5 text-sm ${
-                    tab === t.id
-                      ? "border border-b-0 border-zinc-200 bg-zinc-50 font-medium text-zinc-900"
-                      : "text-zinc-600 hover:bg-zinc-100"
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+  return (
+    <ModalShell titleId="admin-title" title={dict.admin}>
+      {loadError !== null && (
+        <p role="alert" className="m-0 text-sm text-red-700">
+          {loadError}
+        </p>
+      )}
+      {loadError === null && (
+        <>
+          <div role="tablist" className="flex shrink-0 gap-1 border-b border-zinc-200">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={`rounded-t-md px-3 py-1.5 text-sm ${
+                  tab === t.id
+                    ? "border border-b-0 border-zinc-200 bg-zinc-50 font-medium text-zinc-900"
+                    : "text-zinc-600 hover:bg-zinc-100"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
 
-            {/* Área scrollable del panel: el contenido de la pestaña se desplaza sin mover
+          {/* Área scrollable del panel: el contenido de la pestaña se desplaza sin mover
                 título, pestañas ni pie (altura del diálogo fija). */}
-            <div role="tabpanel" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-              {tab === "users" && users !== null && (
-                <div className="flex flex-col gap-2">
-                  {users.map((u) => (
-                    <div
-                      key={u.id}
-                      className="group flex flex-wrap items-center justify-between gap-2 rounded-md border border-zinc-200 px-3 py-2"
-                    >
-                      <div className="flex flex-col">
-                        <span className="text-sm font-medium text-zinc-900">
-                          {userLabel({ ...u, fallback: u.id })}
-                        </span>
-                        <span className="text-xs text-zinc-500">
-                          {u.provider} ·{" "}
-                          {u.allowlisted
-                            ? dict.adminRoleAllowlisted
-                            : u.isAdmin
-                              ? dict.adminRoleAdmin
-                              : dict.adminRoleUser}
-                        </span>
-                      </div>
-                      {!u.allowlisted && (
-                        <button
-                          type="button"
-                          disabled={usersBusy === u.id}
-                          aria-busy={usersBusy === u.id}
-                          aria-label={u.isAdmin ? dict.adminDemote : dict.adminPromote}
-                          onClick={() => void toggleAdmin(u)}
-                          className={`rounded-md p-1.5 text-zinc-600 disabled:opacity-50 ${HOVER_ACTION_CLASSES}`}
-                        >
-                          {u.isAdmin ? <DemoteIcon /> : <PromoteIcon />}
-                        </button>
-                      )}
+          <div role="tabpanel" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+            {tab === "users" && users !== null && (
+              <div className="flex flex-col gap-2">
+                {users.map((u) => (
+                  <div
+                    key={u.id}
+                    className="group flex flex-wrap items-center justify-between gap-2 rounded-md border border-zinc-200 px-3 py-2"
+                  >
+                    <div className="flex flex-col">
+                      <span className="text-sm font-medium text-zinc-900">
+                        {userLabel({ ...u, fallback: u.id })}
+                      </span>
+                      <span className="text-xs text-zinc-500">
+                        {u.provider} ·{" "}
+                        {u.allowlisted
+                          ? dict.adminRoleAllowlisted
+                          : u.isAdmin
+                            ? dict.adminRoleAdmin
+                            : dict.adminRoleUser}
+                      </span>
                     </div>
-                  ))}
-                  {usersError !== null && (
-                    <p role="alert" className="m-0 text-sm text-red-700">
-                      {usersError}
-                    </p>
-                  )}
-                </div>
-              )}
+                    {!u.allowlisted && (
+                      <button
+                        type="button"
+                        disabled={usersBusy === u.id}
+                        aria-busy={usersBusy === u.id}
+                        aria-label={u.isAdmin ? dict.adminDemote : dict.adminPromote}
+                        onClick={() => void toggleAdmin(u)}
+                        className={`rounded-md p-1.5 text-zinc-600 disabled:opacity-50 ${HOVER_ACTION_CLASSES}`}
+                      >
+                        {u.isAdmin ? <DemoteIcon /> : <PromoteIcon />}
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {usersError !== null && (
+                  <p role="alert" className="m-0 text-sm text-red-700">
+                    {usersError}
+                  </p>
+                )}
+              </div>
+            )}
 
-              {tab === "sessions" && sessions !== null && (
-                <div className="flex flex-col gap-3">
-                  {sessionsByUser.length === 0 && (
-                    <p className="m-0 text-sm text-zinc-500">{dict.adminTabSessions}: 0</p>
-                  )}
-                  {sessionsByUser.map(([userId, list]) => (
-                    <div
-                      key={userId}
-                      className="flex flex-col gap-1 rounded-md border border-zinc-200 p-2"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-sm font-medium text-zinc-900">
-                          {userLabel({
-                            name: list[0]?.userName ?? null,
-                            email: list[0]?.userEmail ?? null,
-                            provider: list[0]?.provider ?? null,
-                            fallback: userId,
-                          })}
+            {tab === "sessions" && sessions !== null && (
+              <div className="flex flex-col gap-3">
+                {sessionsByUser.length === 0 && (
+                  <p className="m-0 text-sm text-zinc-500">{dict.adminTabSessions}: 0</p>
+                )}
+                {sessionsByUser.map(([userId, list]) => (
+                  <div
+                    key={userId}
+                    className="flex flex-col gap-1 rounded-md border border-zinc-200 p-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-medium text-zinc-900">
+                        {userLabel({
+                          name: list[0]?.userName ?? null,
+                          email: list[0]?.userEmail ?? null,
+                          provider: list[0]?.provider ?? null,
+                          fallback: userId,
+                        })}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={sessionsBusy === userId}
+                        aria-busy={sessionsBusy === userId}
+                        onClick={() =>
+                          setConfirm(
+                            confirm?.kind === "all" && confirm.userId === userId
+                              ? null
+                              : { kind: "all", userId },
+                          )
+                        }
+                        className="rounded-md border border-zinc-300 px-3 py-1 text-sm text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+                      >
+                        {dict.adminRevokeAll}
+                      </button>
+                    </div>
+                    {list.map((s) => (
+                      <div
+                        key={s.id}
+                        className="group flex flex-wrap items-center justify-between gap-2 rounded-md bg-zinc-50 px-2 py-1.5"
+                      >
+                        <span className="text-xs text-zinc-600">
+                          {dict.adminExpires}: {new Date(s.expiresAt).toLocaleString()}
+                          {s.userId === currentUserId ? ` · ${dict.adminYourSession}` : ""}
                         </span>
                         <button
                           type="button"
-                          disabled={sessionsBusy === userId}
-                          aria-busy={sessionsBusy === userId}
+                          disabled={sessionsBusy === s.id}
+                          aria-busy={sessionsBusy === s.id}
+                          aria-label={dict.adminRevoke}
                           onClick={() =>
                             setConfirm(
-                              confirm?.kind === "all" && confirm.userId === userId
+                              confirm?.kind === "one" && confirm.sessionId === s.id
                                 ? null
-                                : { kind: "all", userId },
+                                : { kind: "one", sessionId: s.id },
                             )
                           }
-                          className="rounded-md border border-zinc-300 px-3 py-1 text-sm text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+                          className={`rounded-md p-1.5 text-zinc-500 disabled:opacity-50 ${HOVER_ACTION_CLASSES}`}
                         >
-                          {dict.adminRevokeAll}
+                          <RevokeIcon />
                         </button>
                       </div>
-                      {list.map((s) => (
-                        <div
-                          key={s.id}
-                          className="group flex flex-wrap items-center justify-between gap-2 rounded-md bg-zinc-50 px-2 py-1.5"
+                    ))}
+                    {confirm?.kind === "all" && confirm.userId === userId && (
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <span className="text-xs text-zinc-600">{dict.adminRevokeAllConfirm}</span>
+                        <button
+                          type="button"
+                          onClick={() => void revokeAll(userId)}
+                          className="rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-50 hover:bg-zinc-700"
                         >
-                          <span className="text-xs text-zinc-600">
-                            {dict.adminExpires}: {new Date(s.expiresAt).toLocaleString()}
-                            {s.userId === currentUserId ? ` · ${dict.adminYourSession}` : ""}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={sessionsBusy === s.id}
-                            aria-busy={sessionsBusy === s.id}
-                            aria-label={dict.adminRevoke}
-                            onClick={() =>
-                              setConfirm(
-                                confirm?.kind === "one" && confirm.sessionId === s.id
-                                  ? null
-                                  : { kind: "one", sessionId: s.id },
-                              )
-                            }
-                            className={`rounded-md p-1.5 text-zinc-500 disabled:opacity-50 ${HOVER_ACTION_CLASSES}`}
-                          >
-                            <RevokeIcon />
-                          </button>
-                        </div>
-                      ))}
-                      {confirm?.kind === "all" && confirm.userId === userId && (
-                        <div className="flex flex-wrap items-center justify-end gap-2">
-                          <span className="text-xs text-zinc-600">
-                            {dict.adminRevokeAllConfirm}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => void revokeAll(userId)}
-                            className="rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-50 hover:bg-zinc-700"
-                          >
-                            {dict.confirm}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirm(null)}
-                            className="rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-800 hover:bg-zinc-100"
-                          >
-                            {dict.cancel}
-                          </button>
-                        </div>
-                      )}
-                      {confirm?.kind === "one" && list.some((s) => s.id === confirm.sessionId) && (
-                        <div className="flex flex-wrap items-center justify-end gap-2">
-                          <span className="text-xs text-zinc-600">
-                            {list.some(
-                              (s) => s.id === confirm.sessionId && s.userId === currentUserId,
-                            )
-                              ? dict.adminRevokeSelfConfirm
-                              : dict.adminRevokeConfirm}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const s = list.find((x) => x.id === confirm.sessionId);
-                              if (s) void revokeSession(s);
-                            }}
-                            className="rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-50 hover:bg-zinc-700"
-                          >
-                            {dict.confirm}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirm(null)}
-                            className="rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-800 hover:bg-zinc-100"
-                          >
-                            {dict.cancel}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                  {sessionsError !== null && (
-                    <p role="alert" className="m-0 text-sm text-red-700">
-                      {sessionsError}
-                    </p>
-                  )}
-                </div>
-              )}
+                          {dict.confirm}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirm(null)}
+                          className="rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-800 hover:bg-zinc-100"
+                        >
+                          {dict.cancel}
+                        </button>
+                      </div>
+                    )}
+                    {confirm?.kind === "one" && list.some((s) => s.id === confirm.sessionId) && (
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <span className="text-xs text-zinc-600">
+                          {list.some(
+                            (s) => s.id === confirm.sessionId && s.userId === currentUserId,
+                          )
+                            ? dict.adminRevokeSelfConfirm
+                            : dict.adminRevokeConfirm}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const s = list.find((x) => x.id === confirm.sessionId);
+                            if (s) void revokeSession(s);
+                          }}
+                          className="rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-50 hover:bg-zinc-700"
+                        >
+                          {dict.confirm}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirm(null)}
+                          className="rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-800 hover:bg-zinc-100"
+                        >
+                          {dict.cancel}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {sessionsError !== null && (
+                  <p role="alert" className="m-0 text-sm text-red-700">
+                    {sessionsError}
+                  </p>
+                )}
+              </div>
+            )}
 
-              {tab === "games" && games !== null && (
-                <div className="flex flex-col gap-2">
-                  {/* Tabla con cabeceras por columna. Los controles de edición solo se montan
+            {tab === "games" && games !== null && (
+              <div className="flex flex-col gap-2">
+                {/* Tabla con cabeceras por columna. Los controles de edición solo se montan
                       en la fila pulsada (editingGame): el resto muestra los valores vigentes
                       como texto, sin formularios por fila. */}
-                  <table className="w-full border-collapse text-sm">
-                    <thead>
-                      <tr className="border-b border-zinc-200 text-xs text-zinc-500">
-                        <th scope="col" className="px-2 py-1.5 text-left font-medium">
-                          {dict.adminGamesColGame}
-                        </th>
-                        <th scope="col" className="w-[9.5rem] px-2 py-1.5 text-left font-medium">
-                          {dict.gameLanguage}
-                        </th>
-                        <th scope="col" className="w-[8rem] px-2 py-1.5 text-left font-medium">
-                          {dict.adminSaveVerb}
-                        </th>
-                        <th scope="col" className="w-[3.5rem] px-2 py-1.5 text-right font-medium">
-                          {dict.adminGamesColActions}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {games.map((g) => {
-                        const form = gameForms[g.id];
-                        if (form === undefined) return null;
-                        const editing = editingGame === g.id;
-                        return (
-                          <tr
-                            key={g.id}
-                            tabIndex={0}
-                            onClick={() => setEditingGame(editing ? null : g.id)}
-                            onKeyDown={(e) => {
-                              if (!editing && (e.key === "Enter" || e.key === " ")) {
-                                e.preventDefault();
-                                setEditingGame(g.id);
-                              }
-                            }}
-                            className={`group border-b border-zinc-100 ${
-                              editing ? "" : "cursor-pointer hover:bg-zinc-50"
-                            }`}
-                          >
-                            <td className="px-2 py-2">
-                              {/* Cada celda envuelve su contenido en un bloque de altura fija
+                <table className="w-full border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-zinc-200 text-xs text-zinc-500">
+                      <th scope="col" className="px-2 py-1.5 text-left font-medium">
+                        {dict.adminGamesColGame}
+                      </th>
+                      <th scope="col" className="w-[9.5rem] px-2 py-1.5 text-left font-medium">
+                        {dict.gameLanguage}
+                      </th>
+                      <th scope="col" className="w-[8rem] px-2 py-1.5 text-left font-medium">
+                        {dict.adminSaveVerb}
+                      </th>
+                      <th scope="col" className="w-[3.5rem] px-2 py-1.5 text-right font-medium">
+                        {dict.adminGamesColActions}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {games.map((g) => {
+                      const form = gameForms[g.id];
+                      if (form === undefined) return null;
+                      const editing = editingGame === g.id;
+                      return (
+                        <tr
+                          key={g.id}
+                          tabIndex={0}
+                          onClick={() => setEditingGame(editing ? null : g.id)}
+                          onKeyDown={(e) => {
+                            if (!editing && (e.key === "Enter" || e.key === " ")) {
+                              e.preventDefault();
+                              setEditingGame(g.id);
+                            }
+                          }}
+                          className={`group border-b border-zinc-100 ${
+                            editing ? "" : "cursor-pointer hover:bg-zinc-50"
+                          }`}
+                        >
+                          <td className="px-2 py-2">
+                            {/* Cada celda envuelve su contenido en un bloque de altura fija
                                   (h-6): sin caja de línea ni alineación por baseline, la fila
                                   mide exactamente lo mismo en visualización y en edición. */}
+                            <div className="flex h-6 items-center">
+                              <span className="text-sm font-medium text-zinc-900">{g.title}</span>
+                              {gamesSaved === g.id && (
+                                <span role="status" className="ml-2 text-xs text-zinc-600">
+                                  {dict.adminGameSaved}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-2 py-2">
+                            {editing ? (
                               <div className="flex h-6 items-center">
-                                <span className="text-sm font-medium text-zinc-900">{g.title}</span>
-                                {gamesSaved === g.id && (
-                                  <span role="status" className="ml-2 text-xs text-zinc-600">
-                                    {dict.adminGameSaved}
-                                  </span>
-                                )}
+                                <select
+                                  aria-label={dict.gameLanguage}
+                                  className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
+                                  value={form.language}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={(e) => setGameField(g.id, "language", e.target.value)}
+                                >
+                                  {g.gameLanguage === null && (
+                                    <option value="">{dict.adminGameNotSet}</option>
+                                  )}
+                                  {UI_LANGUAGES.map((l) => (
+                                    <option key={l} value={l}>
+                                      {l}
+                                    </option>
+                                  ))}
+                                </select>
                               </div>
-                            </td>
-                            <td className="px-2 py-2">
-                              {editing ? (
-                                <div className="flex h-6 items-center">
-                                  <select
-                                    aria-label={dict.gameLanguage}
-                                    className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
-                                    value={form.language}
-                                    onClick={(e) => e.stopPropagation()}
-                                    onChange={(e) => setGameField(g.id, "language", e.target.value)}
-                                  >
-                                    {g.gameLanguage === null && (
-                                      <option value="">{dict.adminGameNotSet}</option>
-                                    )}
-                                    {UI_LANGUAGES.map((l) => (
-                                      <option key={l} value={l}>
-                                        {l}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </div>
-                              ) : (
-                                <div className="flex h-6 items-center">
-                                  <span className="text-zinc-700">
-                                    {g.gameLanguage ?? dict.adminGameNotSet}
-                                  </span>
-                                </div>
-                              )}
-                            </td>
-                            <td className="px-2 py-2">
-                              {editing ? (
-                                <div className="flex h-6 items-center">
-                                  <input
-                                    aria-label={dict.adminSaveVerb}
-                                    className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
-                                    type="text"
-                                    value={form.saveVerb}
-                                    onClick={(e) => e.stopPropagation()}
-                                    onChange={(e) => setGameField(g.id, "saveVerb", e.target.value)}
-                                  />
-                                </div>
-                              ) : (
-                                <div className="flex h-6 items-center">
-                                  <span className="text-zinc-700">{g.saveVerb}</span>
-                                </div>
-                              )}
-                            </td>
-                            <td className="px-2 py-2">
-                              {editing && (
-                                <div className="flex h-6 items-center justify-end">
-                                  <button
-                                    type="button"
-                                    disabled={gamesBusy === g.id}
-                                    aria-busy={gamesBusy === g.id}
-                                    aria-label={dict.settingsSave}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      void saveGame(g);
-                                    }}
-                                    className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50"
-                                  >
-                                    <SaveIcon />
-                                  </button>
-                                </div>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                  {gamesError !== null && (
-                    <p role="alert" className="m-0 text-sm text-red-700">
-                      {gamesError}
-                    </p>
-                  )}
-                </div>
-              )}
+                            ) : (
+                              <div className="flex h-6 items-center">
+                                <span className="text-zinc-700">
+                                  {g.gameLanguage ?? dict.adminGameNotSet}
+                                </span>
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-2 py-2">
+                            {editing ? (
+                              <div className="flex h-6 items-center">
+                                <input
+                                  aria-label={dict.adminSaveVerb}
+                                  className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
+                                  type="text"
+                                  value={form.saveVerb}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={(e) => setGameField(g.id, "saveVerb", e.target.value)}
+                                />
+                              </div>
+                            ) : (
+                              <div className="flex h-6 items-center">
+                                <span className="text-zinc-700">{g.saveVerb}</span>
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-2 py-2">
+                            {editing && (
+                              <div className="flex h-6 items-center justify-end">
+                                <button
+                                  type="button"
+                                  disabled={gamesBusy === g.id}
+                                  aria-busy={gamesBusy === g.id}
+                                  aria-label={dict.settingsSave}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void saveGame(g);
+                                  }}
+                                  className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50"
+                                >
+                                  <SaveIcon />
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                {gamesError !== null && (
+                  <p role="alert" className="m-0 text-sm text-red-700">
+                    {gamesError}
+                  </p>
+                )}
+              </div>
+            )}
 
-              {tab === "status" && status !== null && (
-                <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-                  <dt className="m-0 text-zinc-600">{dict.adminStatusUsers}</dt>
-                  <dd className="m-0 text-zinc-900">{status.users}</dd>
-                  <dt className="m-0 text-zinc-600">{dict.adminStatusGames}</dt>
-                  <dd className="m-0 text-zinc-900">{status.games}</dd>
-                  <dt className="m-0 text-zinc-600">{dict.adminStatusPlaySessions}</dt>
-                  <dd className="m-0 text-zinc-900">{status.playSessions}</dd>
-                  <dt className="m-0 text-zinc-600">{dict.adminStatusTurns}</dt>
-                  <dd className="m-0 text-zinc-900">{status.turns}</dd>
-                  <dt className="m-0 text-zinc-600">{dict.adminStatusSaves}</dt>
-                  <dd className="m-0 text-zinc-900">{status.saves}</dd>
-                  <dt className="m-0 text-zinc-600">{dict.adminStatusVersion}</dt>
-                  <dd className="m-0 text-zinc-900">{status.version}</dd>
-                  <dt className="m-0 text-zinc-600">{dict.adminStatusLlm}</dt>
-                  <dd className="m-0 text-zinc-900">
-                    {status.llmConfigured ? dict.adminYes : dict.adminNo}
-                  </dd>
-                </dl>
-              )}
-            </div>
-          </>
-        )}
-        <div className="flex shrink-0 justify-end">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
-          >
-            {dict.adminClose}
-          </button>
-        </div>
+            {tab === "status" && status !== null && (
+              <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                <dt className="m-0 text-zinc-600">{dict.adminStatusUsers}</dt>
+                <dd className="m-0 text-zinc-900">{status.users}</dd>
+                <dt className="m-0 text-zinc-600">{dict.adminStatusGames}</dt>
+                <dd className="m-0 text-zinc-900">{status.games}</dd>
+                <dt className="m-0 text-zinc-600">{dict.adminStatusPlaySessions}</dt>
+                <dd className="m-0 text-zinc-900">{status.playSessions}</dd>
+                <dt className="m-0 text-zinc-600">{dict.adminStatusTurns}</dt>
+                <dd className="m-0 text-zinc-900">{status.turns}</dd>
+                <dt className="m-0 text-zinc-600">{dict.adminStatusSaves}</dt>
+                <dd className="m-0 text-zinc-900">{status.saves}</dd>
+                <dt className="m-0 text-zinc-600">{dict.adminStatusVersion}</dt>
+                <dd className="m-0 text-zinc-900">{status.version}</dd>
+                <dt className="m-0 text-zinc-600">{dict.adminStatusLlm}</dt>
+                <dd className="m-0 text-zinc-900">
+                  {status.llmConfigured ? dict.adminYes : dict.adminNo}
+                </dd>
+              </dl>
+            )}
+          </div>
+        </>
+      )}
+      <div className="flex shrink-0 justify-end">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
+        >
+          {dict.adminClose}
+        </button>
       </div>
-    </div>,
-    document.body,
+    </ModalShell>
   );
 }

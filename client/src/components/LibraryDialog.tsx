@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { api, type GameDetail, type GameItem } from "../api.js";
 import type { Dict } from "../i18n.js";
+import { ModalShell } from "./ModalShell.js";
 
 interface Props {
   readonly dict: Dict;
@@ -17,8 +17,7 @@ interface Props {
  * patrón que NewGameDialog). Cada entrada muestra su título, un badge con el idioma conocido y un
  * badge de no guardado cuando aplica (D7). La vista de detalle es conmutable dentro del mismo
  * diálogo (D5): versión de máquina Z, release, descripción del manifiesto cuando existe, idioma y
- * soporte de guardado. Se renderiza en document.body mediante portal (mismo patrón que
- * NewGameDialog) para cubrir toda la ventana aunque el panel lateral esté inert.
+ * soporte de guardado. El panel de tamaño fijo y el portal proceden de ModalShell.
  */
 export function LibraryDialog({ dict, games, onPlay, onCancel }: Props) {
   const [filter, setFilter] = useState("");
@@ -71,17 +70,9 @@ export function LibraryDialog({ dict, games, onPlay, onCancel }: Props) {
 
   const detailItem = detailGameId !== null ? games.find((g) => g.id === detailGameId) : undefined;
 
-  return createPortal(
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="library-title"
-        className="dialog flex w-full max-w-md flex-col gap-4 rounded-xl border border-zinc-300 bg-white p-5 shadow-2xl"
-      >
-        <h2 id="library-title" className="m-0 text-base font-semibold text-zinc-900">
-          {dict.library}
-        </h2>
+  return (
+    <ModalShell titleId="library-title" title={dict.library}>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         {games.length === 0 ? (
           <p className="m-0 text-sm text-zinc-500">{dict.noStoriesAvailable}</p>
         ) : detailGameId !== null ? (
@@ -176,7 +167,7 @@ export function LibraryDialog({ dict, games, onPlay, onCancel }: Props) {
                 {sortAZ ? dict.sortAZ : dict.sortZA}
               </button>
             </div>
-            <ul className="m-0 flex max-h-64 list-none flex-col gap-1 overflow-y-auto p-0">
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
               {visible.map((g) => (
                 <li key={g.id} className="flex items-center gap-1">
                   <span className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-sm text-zinc-800">
@@ -216,17 +207,16 @@ export function LibraryDialog({ dict, games, onPlay, onCancel }: Props) {
             )}
           </>
         )}
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
-          >
-            {dict.cancel}
-          </button>
-        </div>
       </div>
-    </div>,
-    document.body,
+      <div className="flex shrink-0 justify-end">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
+        >
+          {dict.cancel}
+        </button>
+      </div>
+    </ModalShell>
   );
 }

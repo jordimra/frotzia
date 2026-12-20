@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   api,
   ApiError,
@@ -8,6 +7,7 @@ import {
   type SettingsPatchPayload,
 } from "../api.js";
 import { UI_LANGUAGES, type Dict } from "../i18n.js";
+import { ModalShell } from "./ModalShell.js";
 
 interface Props {
   readonly dict: Dict;
@@ -214,30 +214,22 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
 
   const testing = test.kind === "testing";
 
-  return createPortal(
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="settings-title"
-        className="dialog flex max-h-full w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-xl border border-zinc-300 bg-white p-5 shadow-2xl"
-      >
-        <h2 id="settings-title" className="m-0 text-base font-semibold text-zinc-900">
-          {dict.settings}
-        </h2>
-        {loadError !== null && (
-          <p role="alert" className="m-0 text-sm text-red-700">
-            {loadError}
-          </p>
-        )}
-        {form !== null && settings !== null && (
-          <form
-            className="flex flex-col gap-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save();
-            }}
-          >
+  return (
+    <ModalShell titleId="settings-title" title={dict.settings}>
+      {loadError !== null && (
+        <p role="alert" className="m-0 shrink-0 text-sm text-red-700">
+          {loadError}
+        </p>
+      )}
+      {form !== null && settings !== null && (
+        <form
+          className="flex min-h-0 flex-1 flex-col gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
             <section className="flex flex-col gap-2">
               <h3 className="m-0 text-sm font-medium text-zinc-800">
                 {dict.settingsSectionInterface}
@@ -399,34 +391,33 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
                 {error}
               </p>
             )}
+          </div>
 
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={onCancel}
-                disabled={saving}
-                className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
-              >
-                {dict.cancel}
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                aria-busy={saving}
-                className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
-              >
-                {dict.settingsSave}
-              </button>
-            </div>
-          </form>
-        )}
-        {settings === null && loadError === null && (
-          <p role="status" className="m-0 text-sm text-zinc-500">
-            …
-          </p>
-        )}
-      </div>
-    </div>,
-    document.body,
+          <div className="flex shrink-0 justify-end gap-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={saving}
+              className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+            >
+              {dict.cancel}
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              aria-busy={saving}
+              className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
+            >
+              {dict.settingsSave}
+            </button>
+          </div>
+        </form>
+      )}
+      {settings === null && loadError === null && (
+        <p role="status" className="m-0 text-sm text-zinc-500">
+          …
+        </p>
+      )}
+    </ModalShell>
   );
 }
