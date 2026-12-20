@@ -1,0 +1,236 @@
+/**
+ * Rutas IFDB (add-ifdb-download, D2): búsqueda, ficha con opciones y descarga, con autenticación
+ * real (sesión + csrf) y el cliente de IFDB simulado. La descarga usa un directorio temporal.
+ */
+import Fastify, { type FastifyInstance } from "fastify";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
+import { ensureIndexes } from "../src/store/indexes.js";
+import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
+import { registerIfdbRoutes } from "../src/web/ifdb-routes.js";
+import type { DownloadPolicy } from "../src/ifdb/download.js";
+
+const SETUP_TIMEOUT_MS = 180_000;
+const ORIGIN = "http://localhost:3000";
+
+const POLICY: DownloadPolicy = {
+  downloadHosts: ["ifarchive.org"],
+  maxBytes: 4096,
+  timeoutMs: 1000,
+};
+
+/** Cabecera Z-machine mínima válida (64 bytes). */
+function zStoryBytes(): Buffer {
+  const buf = Buffer.alloc(64);
+  buf[0x00] = 5;
+  buf[0x02] = 0;
+  buf[0x03] = 1;
+  Buffer.from("123456").copy(buf, 0x12);
+  return buf;
+}
+
+/** Ficha de IFDB con una opción descargable, una no jugable y una de host prohibido. */
+function gameJson(): unknown {
+  return {
+    identification: { format: "z-code" },
+    bibliographic: { title: "Mi juego", author: "Ana" },
+    ifdb: {
+      tuid: "abc123",
+      downloads: {
+        links: [
+          {
+            url: "https://ifarchive.org/if-archive/games/zcode/mi.z5",
+            title: "mi.z5",
+            isGame: true,
+            format: "z-code",
+          },
+          { url: "https://ifarchive.org/docs/manual.pdf", title: "manual", isGame: false },
+          { url: "https://evil.example/mi.z5", title: "mala", isGame: true, format: "z-code" },
+        ],
+      },
+    },
+  };
+}
+
+describe("rutas IFDB (integración)", () => {
+  let repl: MongoMemoryReplSet;
+  let conn: MongoConnection;
+  let repos: Repositories;
+  let storiesDir: string;
+
+  beforeAll(async () => {
+    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+    conn = await connectMongo(repl.getUri("frotzia_ifdb_test"), "frotzia_ifdb_test");
+    await ensureIndexes(conn.db);
+    repos = createRepositories(conn.db);
+  }, SETUP_TIMEOUT_MS);
+
+  beforeEach(() => {
+    storiesDir = mkdtempSync(join(tmpdir(), "frotzia-ifdb-routes-"));
+    for (const name of ["users", "authSessions"]) {
+      void conn.db.collection(name).deleteMany({});
+    }
+  });
+
+  afterAll(async () => {
+    rmSync(storiesDir, { recursive: true, force: true });
+    await conn?.close();
+    await repl?.stop();
+  }, SETUP_TIMEOUT_MS);
+
+  async function userWithSession(externalId: string) {
+    const user = await repos.users.upsertByIdentity("google", externalId, { uiLanguage: "es" });
+    const s = await issueSession(repos, user._id, 30);
+    return { id: user._id, cookie: `${SESSION_COOKIE}=${s.token}`, csrf: s.csrfToken };
+  }
+
+  function buildApp(doFetch: typeof fetch, reloadCatalog = vi.fn(async () => undefined)) {
+    const app = Fastify({ logger: false });
+    registerIfdbRoutes(app, {
+      client: { timeoutMs: POLICY.timeoutMs, fetch: doFetch },
+      policy: POLICY,
+      storiesDir,
+      reloadCatalog,
+      auth: { repos, providers: {} as never, admins: [], ttlDays: 30, publicOrigin: ORIGIN },
+    });
+    return { app, reloadCatalog };
+  }
+
+  const post = (
+    app: FastifyInstance,
+    url: string,
+    u: { cookie: string; csrf: string },
+    payload: unknown,
+  ) =>
+    app.inject({
+      method: "POST",
+      url,
+      headers: {
+        cookie: u.cookie,
+        origin: ORIGIN,
+        "x-csrf-token": u.csrf,
+        "content-type": "application/json",
+      },
+      payload: payload as Record<string, unknown>,
+    });
+
+  it("sin sesión responde 401 en las tres rutas", async () => {
+    const { app } = buildApp(vi.fn() as unknown as typeof fetch);
+    const u = { cookie: "", csrf: "" };
+    expect((await app.inject({ method: "GET", url: "/ifdb/search?q=x" })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: "/ifdb/games/abc123" })).statusCode).toBe(401);
+    expect((await post(app, "/ifdb/download", u, { tuid: "abc123", link: 0 })).statusCode).toBe(
+      401,
+    );
+  });
+
+  it("la búsqueda exige término y devuelve resultados normalizados", async () => {
+    const doFetch = vi.fn(async () => Response.json({ games: [{ tuid: "t1", title: "Juego" }] }));
+    const { app } = buildApp(doFetch as typeof fetch);
+    const u = await userWithSession("busca");
+    const bad = await app.inject({
+      method: "GET",
+      url: "/ifdb/search",
+      headers: { cookie: u.cookie },
+    });
+    expect(bad.statusCode).toBe(400);
+    const ok = await app.inject({
+      method: "GET",
+      url: "/ifdb/search?q=juego",
+      headers: { cookie: u.cookie },
+    });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toEqual({
+      results: [{ tuid: "t1", title: "Juego", author: "", devsys: "" }],
+    });
+  });
+
+  it("IFDB caído responde 502 explícito", async () => {
+    const doFetch = vi.fn(async () => new Response("", { status: 403 }));
+    const { app } = buildApp(doFetch as typeof fetch);
+    const u = await userWithSession("caido");
+    const res = await app.inject({
+      method: "GET",
+      url: "/ifdb/search?q=x",
+      headers: { cookie: u.cookie },
+    });
+    expect(res.statusCode).toBe(502);
+    expect(res.json().error).toBe("ifdb_unavailable");
+  });
+
+  it("la ficha marca como descargable solo la opción jugable en Z-code y allowlist", async () => {
+    const doFetch = vi.fn(async () => Response.json(gameJson()));
+    const { app } = buildApp(doFetch as typeof fetch);
+    const u = await userWithSession("ficha");
+    const bad = await app.inject({
+      method: "GET",
+      url: "/ifdb/games/no-valido!",
+      headers: { cookie: u.cookie },
+    });
+    expect(bad.statusCode).toBe(400);
+    const ok = await app.inject({
+      method: "GET",
+      url: "/ifdb/games/abc123",
+      headers: { cookie: u.cookie },
+    });
+    expect(ok.statusCode).toBe(200);
+    const body = ok.json();
+    expect(body.downloads.map((d: { downloadable: boolean }) => d.downloadable)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    // La URL viaja en la ficha para mostrar las referencias externas.
+    expect(body.downloads[2].url).toBe("https://evil.example/mi.z5");
+  });
+
+  it("la descarga importa el juego, escribe el fichero y recarga el catálogo", async () => {
+    const doFetch = vi.fn(async (url: string | URL | Request) =>
+      String(url).includes("/viewgame")
+        ? Response.json(gameJson())
+        : new Response(new Uint8Array(zStoryBytes())),
+    );
+    const { app, reloadCatalog } = buildApp(doFetch as typeof fetch);
+    const u = await userWithSession("descarga");
+    const res = await post(app, "/ifdb/download", u, { tuid: "abc123", link: 0 });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ gameId: "ifdb-abc123", title: "Mi juego" });
+    expect(readdirSync(storiesDir).sort()).toEqual(["catalog.json", "ifdb-abc123.z5"]);
+    expect(reloadCatalog).toHaveBeenCalledTimes(1);
+  });
+
+  it("un índice de enlace inexistente responde 400 sin descargar", async () => {
+    const doFetch = vi.fn(async () => Response.json(gameJson()));
+    const { app, reloadCatalog } = buildApp(doFetch as typeof fetch);
+    const u = await userWithSession("indice");
+    const res = await post(app, "/ifdb/download", u, { tuid: "abc123", link: 9 });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toBe("not_downloadable");
+    expect(reloadCatalog).not.toHaveBeenCalled();
+    expect(readdirSync(storiesDir)).toEqual([]);
+  });
+
+  it("una opción de host prohibido se rechaza sin descargar", async () => {
+    const doFetch = vi.fn(async () => Response.json(gameJson()));
+    const { app } = buildApp(doFetch as typeof fetch);
+    const u = await userWithSession("host");
+    // El índice 2 de la ficha apunta a evil.example (descargable=false en la política).
+    const res = await post(app, "/ifdb/download", u, { tuid: "abc123", link: 2 });
+    expect(res.statusCode).toBe(400);
+    expect(readdirSync(storiesDir)).toEqual([]);
+  });
+
+  it("un cuerpo inválido responde 400", async () => {
+    const { app } = buildApp(vi.fn() as unknown as typeof fetch);
+    const u = await userWithSession("cuerpo");
+    expect((await post(app, "/ifdb/download", u, { tuid: "abc123" })).statusCode).toBe(400);
+    expect((await post(app, "/ifdb/download", u, { tuid: "abc123", link: -1 })).statusCode).toBe(
+      400,
+    );
+  });
+});

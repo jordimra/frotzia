@@ -1,5 +1,11 @@
-import { useEffect, useState } from "react";
-import { api, type GameDetail, type GameItem } from "../api.js";
+import { useEffect, useRef, useState } from "react";
+import {
+  api,
+  type GameDetail,
+  type GameItem,
+  type IfdbGame,
+  type IfdbSearchResult,
+} from "../api.js";
 import type { Dict } from "../i18n.js";
 import { ModalShell } from "./ModalShell.js";
 
@@ -8,6 +14,8 @@ interface Props {
   readonly games: readonly GameItem[];
   /** «Jugar» en un juego: cierra la biblioteca y abre la creación con ese juego (D3). */
   readonly onPlay: (gameId: string) => void;
+  /** Juego importado desde IFDB: la app refresca el listado (add-ifdb-download, D7). */
+  readonly onImported?: () => void;
   readonly onCancel: () => void;
 }
 
@@ -17,9 +25,13 @@ interface Props {
  * patrón que NewGameDialog). Cada entrada muestra su título, un badge con el idioma conocido y un
  * badge de no guardado cuando aplica (D7). La vista de detalle es conmutable dentro del mismo
  * diálogo (D5): versión de máquina Z, release, descripción del manifiesto cuando existe, idioma y
- * soporte de guardado. El panel de tamaño fijo y el portal proceden de ModalShell.
+ * soporte de guardado. Desde add-ifdb-download el diálogo tiene dos pestañas: el catálogo local y
+ * la búsqueda de juegos en IFDB con descarga segura a través del servidor. El panel de tamaño fijo
+ * y el portal proceden de ModalShell.
  */
-export function LibraryDialog({ dict, games, onPlay, onCancel }: Props) {
+export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Props) {
+  /** Pestaña activa (add-ifdb-download, D7). */
+  const [tab, setTab] = useState<"catalog" | "ifdb">("catalog");
   const [filter, setFilter] = useState("");
   const [langFilter, setLangFilter] = useState("");
   const [sortAZ, setSortAZ] = useState(true);
@@ -72,8 +84,40 @@ export function LibraryDialog({ dict, games, onPlay, onCancel }: Props) {
 
   return (
     <ModalShell titleId="library-title" title={dict.library}>
+      {/* Pestañas catálogo/IFDB (add-ifdb-download): conmutan el cuerpo del diálogo. */}
+      <div className="flex shrink-0 gap-1" role="group" aria-label={dict.library}>
+        {(
+          [
+            ["catalog", dict.libraryTabCatalog],
+            ["ifdb", dict.libraryTabIfdb],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={tab === id}
+            onClick={() => setTab(id)}
+            className={
+              tab === id
+                ? "rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-50"
+                : "rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
+            }
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-        {games.length === 0 ? (
+        {tab === "ifdb" ? (
+          <IfdbPanel
+            dict={dict}
+            onImported={() => {
+              // Éxito: la app refresca el listado y se vuelve al catálogo donde aparece el juego.
+              onImported?.();
+              setTab("catalog");
+            }}
+          />
+        ) : games.length === 0 ? (
           <p className="m-0 text-sm text-zinc-500">{dict.noStoriesAvailable}</p>
         ) : detailGameId !== null ? (
           /* Vista de detalle (D5): sustituye a la lista hasta volver. */
@@ -218,5 +262,213 @@ export function LibraryDialog({ dict, games, onPlay, onCancel }: Props) {
         </button>
       </div>
     </ModalShell>
+  );
+}
+
+/**
+ * Vista de búsqueda en IFDB (add-ifdb-download): búsqueda con debounce de 300 ms (mismo patrón
+ * que SearchDialog), resultados (título, autor, sistema), ficha conmutable con sus opciones de
+ * descarga y descarga segura a través del servidor. Las opciones no descargables se muestran solo
+ * como referencia externa.
+ */
+function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImported: () => void }) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<readonly IfdbSearchResult[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState(false);
+  /** tuid de la ficha abierta; null muestra los resultados. */
+  const [openTuid, setOpenTuid] = useState<string | null>(null);
+  const [game, setGame] = useState<IfdbGame | null>(null);
+  /** Índice de la opción en descarga; null si no hay ninguna en curso. */
+  const [downloading, setDownloading] = useState<number | null>(null);
+  const [downloadError, setDownloadError] = useState(false);
+
+  // Búsqueda con debounce y control de secuencia: las respuestas obsoletas se descartan.
+  const seq = useRef(0);
+  useEffect(() => {
+    const q = query.trim();
+    if (q === "") {
+      seq.current += 1;
+      setResults([]);
+      setSearching(false);
+      setSearchError(false);
+      return;
+    }
+    const current = ++seq.current;
+    setSearching(true);
+    const timer = setTimeout(() => {
+      api
+        .searchIfdb(q)
+        .then((res) => {
+          if (seq.current !== current) return;
+          setResults(res.results);
+          setSearchError(false);
+          setSearching(false);
+        })
+        .catch(() => {
+          if (seq.current !== current) return;
+          setResults([]);
+          setSearchError(true);
+          setSearching(false);
+        });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  // La ficha se consulta a demanda; si falla se vuelve a los resultados.
+  useEffect(() => {
+    if (openTuid === null) return;
+    let cancelled = false;
+    api
+      .getIfdbGame(openTuid)
+      .then((g) => {
+        if (!cancelled) setGame(g);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setOpenTuid(null);
+          setGame(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [openTuid]);
+
+  async function download(link: number): Promise<void> {
+    if (openTuid === null) return;
+    setDownloading(link);
+    setDownloadError(false);
+    try {
+      await api.downloadIfdbGame(openTuid, link);
+      onImported();
+    } catch {
+      setDownloadError(true);
+    } finally {
+      setDownloading(null);
+    }
+  }
+
+  if (openTuid !== null && game !== null) {
+    return (
+      <div className="flex flex-col gap-3">
+        <h3 className="m-0 text-sm font-semibold text-zinc-900">{game.title}</h3>
+        <dl className="m-0 flex flex-col gap-1 text-sm">
+          {game.author !== "" && (
+            <div className="flex gap-2">
+              <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbAuthor}</dt>
+              <dd className="m-0 text-zinc-900">{game.author}</dd>
+            </div>
+          )}
+          {game.format !== null && (
+            <div className="flex gap-2">
+              <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbSystem}</dt>
+              <dd className="m-0 text-zinc-900">{game.format}</dd>
+            </div>
+          )}
+        </dl>
+        {game.downloads.length > 0 && (
+          <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            {game.downloads.map((d, i) => (
+              <li key={`${d.url}-${String(i)}`} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-sm text-zinc-800">
+                  {d.title ?? d.url}
+                </span>
+                {d.downloadable ? (
+                  <button
+                    type="button"
+                    disabled={downloading !== null}
+                    aria-label={`${dict.ifdbDownload}: ${d.title ?? d.url}`}
+                    onClick={() => void download(i)}
+                    className="shrink-0 rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
+                  >
+                    {downloading === i ? dict.ifdbDownloading : dict.ifdbDownload}
+                  </button>
+                ) : (
+                  <a
+                    href={d.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="shrink-0 rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+                  >
+                    {dict.ifdbExternalLink}
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {downloadError && (
+          <p role="alert" className="m-0 text-sm text-red-700">
+            {dict.ifdbDownloadError}
+          </p>
+        )}
+        <div>
+          <button
+            type="button"
+            onClick={() => {
+              setOpenTuid(null);
+              setGame(null);
+              setDownloadError(false);
+            }}
+            className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
+          >
+            {dict.back}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <label>
+        <span className="sr-only">{dict.ifdbSearchPlaceholder}</span>
+        <input
+          type="search"
+          placeholder={dict.ifdbSearchPlaceholder}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1.5 text-sm text-zinc-900"
+        />
+      </label>
+      {searchError && (
+        <p role="alert" className="m-0 text-sm text-red-700">
+          {dict.ifdbSearchError}
+        </p>
+      )}
+      {searching && (
+        <p role="status" className="m-0 text-sm text-zinc-500">
+          …
+        </p>
+      )}
+      {!searching && !searchError && query.trim() !== "" && results.length === 0 && (
+        <p className="m-0 text-sm text-zinc-500">{dict.ifdbNoResults}</p>
+      )}
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        {results.map((r) => (
+          <li key={r.tuid} className="flex items-center gap-1">
+            <span className="flex min-w-0 flex-1 flex-col px-2 py-1.5">
+              <span className="truncate text-sm text-zinc-800">{r.title}</span>
+              <span className="truncate text-xs text-zinc-500">
+                {[r.author, r.devsys].filter((s) => s !== "").join(" · ")}
+              </span>
+            </span>
+            <button
+              type="button"
+              aria-label={`${dict.gameDetails}: ${r.title}`}
+              onClick={() => {
+                setOpenTuid(r.tuid);
+                setGame(null);
+                setDownloadError(false);
+              }}
+              className="shrink-0 rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+            >
+              {dict.gameDetails}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

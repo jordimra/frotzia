@@ -6,7 +6,16 @@ import { dictFor } from "../i18n.js";
 
 vi.mock("../api.js", async () => {
   const actual = await vi.importActual<typeof import("../api.js")>("../api.js");
-  return { ...actual, api: { ...actual.api, getGame: vi.fn() } };
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      getGame: vi.fn(),
+      searchIfdb: vi.fn(),
+      getIfdbGame: vi.fn(),
+      downloadIfdbGame: vi.fn(),
+    },
+  };
 });
 
 const dict = dictFor("en");
@@ -43,11 +52,19 @@ const games: GameItem[] = [
   },
 ];
 
-function renderDialog(gameList: readonly GameItem[] = games) {
+function renderDialog(gameList: readonly GameItem[] = games, onImported = vi.fn()) {
   const onPlay = vi.fn();
   const onCancel = vi.fn();
-  render(<LibraryDialog dict={dict} games={gameList} onPlay={onPlay} onCancel={onCancel} />);
-  return { onPlay, onCancel, dialog: screen.getByRole("dialog") };
+  render(
+    <LibraryDialog
+      dict={dict}
+      games={gameList}
+      onPlay={onPlay}
+      onImported={onImported}
+      onCancel={onCancel}
+    />,
+  );
+  return { onPlay, onCancel, onImported, dialog: screen.getByRole("dialog") };
 }
 
 /** Título de cada entrada de la lista (el span interno del badge queda fuera). */
@@ -179,5 +196,155 @@ describe("LibraryDialog: vista de detalle (add-game-library, D5)", () => {
     await waitFor(() => expect(api.getGame).toHaveBeenCalledWith("advent"));
     fireEvent.click(within(dialog).getByRole("button", { name: dict.playGame }));
     expect(onPlay).toHaveBeenCalledWith("advent");
+  });
+});
+
+describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => {
+  /** Ficha de IFDB con una opción descargable y otra solo de referencia externa. */
+  const ifdbGame = {
+    tuid: "abc123",
+    title: "Mi juego",
+    author: "Ana",
+    format: "z-code",
+    downloads: [
+      {
+        title: "mi.z5",
+        format: "z-code",
+        url: "https://ifarchive.org/if-archive/games/zcode/mi.z5",
+        downloadable: true,
+      },
+      {
+        title: "manual",
+        format: null,
+        url: "https://example.org/manual.pdf",
+        downloadable: false,
+      },
+    ],
+  };
+
+  function openIfdbTab(dialog: HTMLElement): void {
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.libraryTabIfdb }));
+  }
+
+  it("las pestañas conmutan entre el catálogo y el campo de búsqueda de IFDB", () => {
+    const { dialog } = renderDialog();
+    // Por defecto el catálogo: el filtro local está visible y la búsqueda de IFDB no.
+    expect(within(dialog).queryByPlaceholderText(dict.ifdbSearchPlaceholder)).toBeNull();
+    expect(
+      within(dialog)
+        .getByRole("button", { name: dict.libraryTabCatalog })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    openIfdbTab(dialog);
+    expect(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder)).toBeTruthy();
+    expect(within(dialog).queryByPlaceholderText(dict.gamesFilter)).toBeNull();
+  });
+
+  it("la búsqueda tiene debounce de 300 ms y lista título, autor y sistema", async () => {
+    vi.mocked(api.searchIfdb).mockResolvedValue({
+      results: [{ tuid: "t1", title: "Juego", author: "Ana", devsys: "TADS 2" }],
+    });
+    const { dialog } = renderDialog();
+    openIfdbTab(dialog);
+    fireEvent.change(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
+      target: { value: "juego" },
+    });
+    // El debounce agrupa los tecleos: la petición no sale de inmediato.
+    expect(api.searchIfdb).not.toHaveBeenCalled();
+    await waitFor(() => expect(api.searchIfdb).toHaveBeenCalledWith("juego"));
+    expect(await within(dialog).findByText("Juego")).toBeTruthy();
+    expect(within(dialog).getByText("Ana · TADS 2")).toBeTruthy();
+  });
+
+  it("sin coincidencias informa y el error de búsqueda es explícito", async () => {
+    vi.mocked(api.searchIfdb).mockResolvedValue({ results: [] });
+    const { dialog } = renderDialog();
+    openIfdbTab(dialog);
+    fireEvent.change(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
+      target: { value: "nada" },
+    });
+    expect(await within(dialog).findByText(dict.ifdbNoResults)).toBeTruthy();
+
+    cleanup();
+    vi.mocked(api.searchIfdb).mockRejectedValue(new Error("502"));
+    const second = renderDialog();
+    openIfdbTab(second.dialog);
+    fireEvent.change(within(second.dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
+      target: { value: "caído" },
+    });
+    expect(await within(second.dialog).findByRole("alert")).toBeTruthy();
+    expect(second.dialog.textContent).toContain(dict.ifdbSearchError);
+  });
+
+  it("la ficha muestra autor, sistema, descarga y referencia externa", async () => {
+    vi.mocked(api.searchIfdb).mockResolvedValue({
+      results: [{ tuid: "abc123", title: "Mi juego", author: "Ana", devsys: "Z-machine" }],
+    });
+    vi.mocked(api.getIfdbGame).mockResolvedValue(ifdbGame);
+    const { dialog } = renderDialog();
+    openIfdbTab(dialog);
+    fireEvent.change(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
+      target: { value: "juego" },
+    });
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Details: Mi juego" }));
+    await waitFor(() => expect(api.getIfdbGame).toHaveBeenCalledWith("abc123"));
+    expect(within(dialog).getByRole("heading", { level: 3, name: "Mi juego" })).toBeTruthy();
+    expect(within(dialog).getByText(dict.ifdbAuthor)).toBeTruthy();
+    expect(within(dialog).getByText("Ana")).toBeTruthy();
+    expect(within(dialog).getByText(dict.ifdbSystem)).toBeTruthy();
+    expect(within(dialog).getByText("z-code")).toBeTruthy();
+    // La opción no descargable es un enlace externo sin acción de descarga.
+    const external = within(dialog).getByRole("link", { name: dict.ifdbExternalLink });
+    expect(external.getAttribute("href")).toBe("https://example.org/manual.pdf");
+    expect(external.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
+  it("descargar con éxito avisa a la app y vuelve al catálogo", async () => {
+    vi.mocked(api.getIfdbGame).mockResolvedValue(ifdbGame);
+    vi.mocked(api.downloadIfdbGame).mockResolvedValue({ gameId: "ifdb-abc123", title: "Mi juego" });
+    const { onImported, dialog } = renderDialog();
+    openIfdbTab(dialog);
+    // Se entra directo a la ficha simulando el estado previo vía resultados.
+    vi.mocked(api.searchIfdb).mockResolvedValue({
+      results: [{ tuid: "abc123", title: "Mi juego", author: "Ana", devsys: "Z-machine" }],
+    });
+    fireEvent.change(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
+      target: { value: "juego" },
+    });
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Details: Mi juego" }));
+    const download = await within(dialog).findByRole("button", { name: "Download: mi.z5" });
+    fireEvent.click(download);
+    await waitFor(() => expect(api.downloadIfdbGame).toHaveBeenCalledWith("abc123", 0));
+    await waitFor(() => expect(onImported).toHaveBeenCalledTimes(1));
+    // El diálogo vuelve a la pestaña del catálogo, donde aparece el juego importado.
+    expect(
+      within(dialog)
+        .getByRole("button", { name: dict.libraryTabCatalog })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+
+  it("una descarga fallida informa sin salir de la vista IFDB", async () => {
+    vi.mocked(api.searchIfdb).mockResolvedValue({
+      results: [{ tuid: "abc123", title: "Mi juego", author: "Ana", devsys: "Z-machine" }],
+    });
+    vi.mocked(api.getIfdbGame).mockResolvedValue(ifdbGame);
+    vi.mocked(api.downloadIfdbGame).mockRejectedValue(new Error("422"));
+    const { onImported, dialog } = renderDialog();
+    openIfdbTab(dialog);
+    fireEvent.change(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
+      target: { value: "juego" },
+    });
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Details: Mi juego" }));
+    const download = await within(dialog).findByRole("button", { name: "Download: mi.z5" });
+    fireEvent.click(download);
+    expect(await within(dialog).findByRole("alert")).toBeTruthy();
+    expect(dialog.textContent).toContain(dict.ifdbDownloadError);
+    expect(onImported).not.toHaveBeenCalled();
+    // El botón vuelve a quedar activo para reintentar.
+    expect(
+      (within(dialog).getByRole("button", { name: "Download: mi.z5" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
   });
 });

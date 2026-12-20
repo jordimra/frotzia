@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { loadConfig, loadDotEnvFile, formatConfigIssues, ConfigError } from "./config.js";
 import { findRepoRoot } from "./paths.js";
 import { loadCatalog } from "./game/catalog.js";
+import { createCatalogRegistry } from "./game/catalog-registry.js";
 import { discoverStories } from "./game/discovery.js";
 import { syncCatalogToStore } from "./game/catalog-sync.js";
 import { dfrotzArgs, type InterpreterLimits } from "./game/interpreter.js";
@@ -14,6 +15,7 @@ import { createOAuthProviders } from "./auth/oauth.js";
 import { registerAuthRoutes } from "./web/auth-routes.js";
 import { registerAdminRoutes } from "./web/admin-routes.js";
 import { registerGameRoutes, type GameSlot } from "./web/game-routes.js";
+import { registerIfdbRoutes } from "./web/ifdb-routes.js";
 import { registerSettingsRoutes } from "./web/settings-routes.js";
 import { registerClient } from "./web/static.js";
 import { createProviderFor } from "./llm/create-provider.js";
@@ -129,6 +131,14 @@ async function main(): Promise<void> {
     console.warn(`migración: ${synced.migrated} juego(s) devueltos a idioma pendiente`);
   }
 
+  // Registro vivo del catálogo: la importación IFDB lo recarga en caliente (add-ifdb-download, D5).
+  const catalogRegistry = createCatalogRegistry({
+    storiesDir: config.games.storiesDir,
+    repos,
+    initial: loaded.games,
+    warn: (message) => console.warn(message),
+  });
+
   const authDeps = {
     repos,
     providers: createOAuthProviders(config),
@@ -160,7 +170,7 @@ async function main(): Promise<void> {
     client: mongo.client,
     repos,
     pool: gamePool,
-    catalog: loaded.games,
+    catalog: catalogRegistry.games,
     dfrotzPath: config.games.dfrotzPath,
     saveTmpDir: config.games.saveTmpDir,
     limits,
@@ -179,6 +189,18 @@ async function main(): Promise<void> {
     auth: authDeps,
     defaults: settingsDefaults,
     quota,
+  });
+  // Búsqueda y descarga de juegos desde IFDB (add-ifdb-download).
+  registerIfdbRoutes(app, {
+    client: { timeoutMs: config.ifdb.timeoutMs },
+    policy: {
+      downloadHosts: config.ifdb.downloadHosts,
+      maxBytes: config.ifdb.maxBytes,
+      timeoutMs: config.ifdb.timeoutMs,
+    },
+    storiesDir: config.games.storiesDir,
+    reloadCatalog: () => catalogRegistry.reload(),
+    auth: authDeps,
   });
 
   const sweeper = setInterval(() => {

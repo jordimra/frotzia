@@ -65,6 +65,11 @@ const HINTS: Readonly<Record<string, string>> = {
   LLM_REQUESTS_PER_MINUTE: "peticiones de LLM por minuto y usuario, p. ej. 20.",
   LLM_DAILY_TOKEN_BUDGET: "tokens de LLM por día y usuario, p. ej. 1000000.",
   SESSION_TTL_DAYS: "número entero de días mayor que cero, p. ej. 30.",
+  IFDB_DOWNLOAD_HOSTS:
+    "lista separada por comas de hosts permitidos para descargar juegos de IFDB, p. ej. ifarchive.org.",
+  IFDB_MAX_BYTES: "tamaño máximo en bytes de un fichero de juego descargado, p. ej. 8388608.",
+  IFDB_TIMEOUT_MS:
+    "milisegundos de espera por petición a IFDB o al host de descarga, p. ej. 15000.",
   ADMIN_IDENTITIES:
     "lista separada por comas de provider:externalId, p. ej. google:123,github:456.",
 };
@@ -135,6 +140,19 @@ const envSchema = z.object({
   LLM_REQUESTS_PER_MINUTE: positiveInt.default(20),
   LLM_DAILY_TOKEN_BUDGET: positiveInt.default(1_000_000),
 
+  IFDB_DOWNLOAD_HOSTS: z
+    .string()
+    .default("ifarchive.org")
+    .transform((v) =>
+      v
+        .split(",")
+        .map((s) => s.trim().toLowerCase())
+        .filter((s) => s.length > 0),
+    )
+    .pipe(z.array(z.string().min(1)).min(1)),
+  IFDB_MAX_BYTES: positiveInt.default(8 * 1024 * 1024),
+  IFDB_TIMEOUT_MS: positiveInt.default(15_000),
+
   GAME_LANG_MIN_TEXT_CHARS: positiveInt.default(400),
   GAME_LANG_CONFIDENCE: unitInterval.default(0.8),
   INPUT_TRANSLATION_CONFIDENCE: unitInterval.default(0.7),
@@ -201,6 +219,13 @@ export interface AppConfig {
   readonly loginMethods: readonly LoginMethod[];
   readonly session: { readonly ttlDays: number };
   readonly admins: readonly AdminIdentity[];
+  /** Descarga de juegos desde IFDB (add-ifdb-download): política segura de obtención de ficheros. */
+  readonly ifdb: {
+    /** Hostnames exactos (en minúsculas) desde los que se permite descargar. */
+    readonly downloadHosts: readonly string[];
+    readonly maxBytes: number;
+    readonly timeoutMs: number;
+  };
   /** null: sin LLM configurado. La traducción y la estilización quedan desactivadas. */
   readonly llm: LlmConfig | null;
   /** Límites de uso del LLM por usuario (defaults; el usuario puede sobrescribirlos). */
@@ -395,6 +420,11 @@ export function loadConfig(
     oauth,
     loginMethods: loginMethodsFor(oauth, devLogin),
     session: { ttlDays: e.SESSION_TTL_DAYS },
+    ifdb: {
+      downloadHosts: e.IFDB_DOWNLOAD_HOSTS,
+      maxBytes: e.IFDB_MAX_BYTES,
+      timeoutMs: e.IFDB_TIMEOUT_MS,
+    },
     admins: e.ADMIN_IDENTITIES.map((s) => {
       const [provider, externalId] = s.split(":") as [AdminIdentity["provider"], string];
       return { provider, externalId };

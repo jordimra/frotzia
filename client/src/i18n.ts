@@ -71,6 +71,18 @@ export interface Dict {
   readonly libraryVersion: string;
   readonly libraryRelease: string;
   readonly libraryDescription: string;
+  /** Biblioteca con vista IFDB (add-ifdb-download). */
+  readonly libraryTabCatalog: string;
+  readonly libraryTabIfdb: string;
+  readonly ifdbSearchPlaceholder: string;
+  readonly ifdbNoResults: string;
+  readonly ifdbSearchError: string;
+  readonly ifdbAuthor: string;
+  readonly ifdbSystem: string;
+  readonly ifdbDownload: string;
+  readonly ifdbDownloading: string;
+  readonly ifdbDownloadError: string;
+  readonly ifdbExternalLink: string;
   readonly languageFilterAll: string;
   readonly sidebarPinned: string;
   readonly sidebarGames: string;
@@ -218,6 +230,17 @@ const EN: Dict = {
   libraryVersion: "Z-machine version",
   libraryRelease: "Release",
   libraryDescription: "Description",
+  libraryTabCatalog: "Catalog",
+  libraryTabIfdb: "IFDB",
+  ifdbSearchPlaceholder: "Search on IFDB…",
+  ifdbNoResults: "No results on IFDB",
+  ifdbSearchError: "The search on IFDB could not be completed.",
+  ifdbAuthor: "Author",
+  ifdbSystem: "System",
+  ifdbDownload: "Download",
+  ifdbDownloading: "Downloading…",
+  ifdbDownloadError: "The download could not be completed.",
+  ifdbExternalLink: "External link",
   languageFilterAll: "All languages",
   sidebarPinned: "Pinned",
   sidebarGames: "Ongoing games",
@@ -367,6 +390,17 @@ const DICTS: Record<UiLanguage, Dict> = {
     libraryVersion: "Versión de máquina Z",
     libraryRelease: "Release",
     libraryDescription: "Descripción",
+    libraryTabCatalog: "Catálogo",
+    libraryTabIfdb: "IFDB",
+    ifdbSearchPlaceholder: "Buscar en IFDB…",
+    ifdbNoResults: "No hay resultados en IFDB",
+    ifdbSearchError: "La búsqueda en IFDB no se pudo completar.",
+    ifdbAuthor: "Autor",
+    ifdbSystem: "Sistema",
+    ifdbDownload: "Descargar",
+    ifdbDownloading: "Descargando…",
+    ifdbDownloadError: "La descarga no se pudo completar.",
+    ifdbExternalLink: "Enlace externo",
     languageFilterAll: "Todos los idiomas",
     sidebarPinned: "Fijados",
     sidebarGames: "Partidas en curso",
@@ -515,6 +549,17 @@ const DICTS: Record<UiLanguage, Dict> = {
     libraryVersion: "Z-Maschinen-Version",
     libraryRelease: "Release",
     libraryDescription: "Beschreibung",
+    libraryTabCatalog: "Katalog",
+    libraryTabIfdb: "IFDB",
+    ifdbSearchPlaceholder: "Bei IFDB suchen…",
+    ifdbNoResults: "Keine Ergebnisse bei IFDB",
+    ifdbSearchError: "Die Suche bei IFDB konnte nicht abgeschlossen werden.",
+    ifdbAuthor: "Autor",
+    ifdbSystem: "System",
+    ifdbDownload: "Herunterladen",
+    ifdbDownloading: "Wird heruntergeladen…",
+    ifdbDownloadError: "Der Download konnte nicht abgeschlossen werden.",
+    ifdbExternalLink: "Externer Link",
     languageFilterAll: "Alle Sprachen",
     sidebarPinned: "Angepinnt",
     sidebarGames: "Laufende Partien",
@@ -663,6 +708,17 @@ const DICTS: Record<UiLanguage, Dict> = {
     libraryVersion: "Version de la machine Z",
     libraryRelease: "Release",
     libraryDescription: "Description",
+    libraryTabCatalog: "Catalogue",
+    libraryTabIfdb: "IFDB",
+    ifdbSearchPlaceholder: "Rechercher sur IFDB…",
+    ifdbNoResults: "Aucun résultat sur IFDB",
+    ifdbSearchError: "La recherche sur IFDB n'a pas pu aboutir.",
+    ifdbAuthor: "Auteur",
+    ifdbSystem: "Système",
+    ifdbDownload: "Télécharger",
+    ifdbDownloading: "Téléchargement…",
+    ifdbDownloadError: "Le téléchargement n'a pas pu aboutir.",
+    ifdbExternalLink: "Lien externe",
     languageFilterAll: "Toutes les langues",
     sidebarPinned: "Épinglés",
     sidebarGames: "Parties en cours",
@@ -813,6 +869,17 @@ const DICTS: Record<UiLanguage, Dict> = {
     libraryVersion: "Versione della macchina Z",
     libraryRelease: "Release",
     libraryDescription: "Descrizione",
+    libraryTabCatalog: "Catalogo",
+    libraryTabIfdb: "IFDB",
+    ifdbSearchPlaceholder: "Cerca su IFDB…",
+    ifdbNoResults: "Nessun risultato su IFDB",
+    ifdbSearchError: "La ricerca su IFDB non è riuscita.",
+    ifdbAuthor: "Autore",
+    ifdbSystem: "Sistema",
+    ifdbDownload: "Scarica",
+    ifdbDownloading: "Download in corso…",
+    ifdbDownloadError: "Il download non è riuscito.",
+    ifdbExternalLink: "Collegamento esterno",
     languageFilterAll: "Tutte le lingue",
     sidebarPinned: "Fissati",
     sidebarGames: "Partite in corso",
@@ -961,6 +1028,17 @@ const DICTS: Record<UiLanguage, Dict> = {
     libraryVersion: "Versão da máquina Z",
     libraryRelease: "Release",
     libraryDescription: "Descrição",
+    libraryTabCatalog: "Catálogo",
+    libraryTabIfdb: "IFDB",
+    ifdbSearchPlaceholder: "Pesquisar no IFDB…",
+    ifdbNoResults: "Sem resultados no IFDB",
+    ifdbSearchError: "A pesquisa no IFDB não foi concluída.",
+    ifdbAuthor: "Autor",
+    ifdbSystem: "Sistema",
+    ifdbDownload: "Descarregar",
+    ifdbDownloading: "A descarregar…",
+    ifdbDownloadError: "O download não foi concluído.",
+    ifdbExternalLink: "Link externo",
     languageFilterAll: "Todos os idiomas",
     sidebarPinned: "Fixados",
     sidebarGames: "Partidas em curso",

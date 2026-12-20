@@ -250,6 +250,32 @@ export interface AdminStatus {
   readonly llmConfigured: boolean;
 }
 
+/** Resultado de búsqueda en IFDB (add-ifdb-download): juego del catálogo comunitario. */
+export interface IfdbSearchResult {
+  readonly tuid: string;
+  readonly title: string;
+  readonly author: string;
+  readonly devsys: string;
+}
+
+/** Opción de descarga de una ficha de IFDB; `downloadable` lo decide la política del servidor. */
+export interface IfdbDownloadOption {
+  readonly title: string | null;
+  readonly format: string | null;
+  /** URL del fichero: se muestra como referencia externa cuando no es descargable. */
+  readonly url: string;
+  readonly downloadable: boolean;
+}
+
+/** Ficha de un juego de IFDB con sus opciones de descarga (proxy del servidor). */
+export interface IfdbGame {
+  readonly tuid: string;
+  readonly title: string;
+  readonly author: string;
+  readonly format: string | null;
+  readonly downloads: readonly IfdbDownloadOption[];
+}
+
 export type LlmTestReason =
   "not_configured" | "unreachable" | "timeout" | "http_error" | "invalid_response";
 
@@ -319,6 +345,18 @@ export const api = {
   listGames: () => request<{ games: GameItem[] }>("GET", "/games"),
   /** Detalle de un juego del catálogo (add-game-library, D2). */
   getGame: (gameId: string) => request<GameDetail>("GET", `/games/${encodeURIComponent(gameId)}`),
+  /** Búsqueda de juegos en IFDB (add-ifdb-download): el servidor consulta la API pública. */
+  searchIfdb: (q: string) =>
+    request<{ results: IfdbSearchResult[] }>("GET", `/ifdb/search?q=${encodeURIComponent(q)}`),
+  /** Ficha de un juego de IFDB con sus opciones de descarga. */
+  getIfdbGame: (tuid: string) =>
+    request<IfdbGame>("GET", `/ifdb/games/${encodeURIComponent(tuid)}`),
+  /**
+   * Descarga un juego de IFDB: `link` es el índice de la opción dentro de la ficha. El servidor
+   * valida la política y devuelve el juego importado al catálogo.
+   */
+  downloadIfdbGame: (tuid: string, link: number) =>
+    request<{ gameId: string; title: string }>("POST", "/ifdb/download", { tuid, link }),
   listSessions: () => request<{ sessions: SessionSummary[] }>("GET", "/sessions"),
   /** Búsqueda global de partidas por título o conversación (add-global-search, D2). */
   searchSessions: (q: string) =>

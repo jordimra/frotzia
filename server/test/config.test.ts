@@ -303,3 +303,28 @@ describe("ADMIN_IDENTITIES con login de desarrollo (2.4)", () => {
     ).toThrow(/dev:<nombre>/);
   });
 });
+
+describe("ifdb: descarga de juegos desde IFDB (add-ifdb-download)", () => {
+  it("aplica valores por defecto de la descarga", () => {
+    const cfg = loadConfig({ ...base });
+    expect(cfg.ifdb.downloadHosts).toEqual(["ifarchive.org"]);
+    expect(cfg.ifdb.maxBytes).toBe(8 * 1024 * 1024);
+    expect(cfg.ifdb.timeoutMs).toBe(15_000);
+  });
+
+  it("parsea la lista de hosts en minúsculas y sin espacios", () => {
+    const cfg = loadConfig({
+      ...base,
+      IFDB_DOWNLOAD_HOSTS: " IFarchive.org, archive.org ",
+      IFDB_MAX_BYTES: "1048576",
+      IFDB_TIMEOUT_MS: "5000",
+    });
+    expect(cfg.ifdb.downloadHosts).toEqual(["ifarchive.org", "archive.org"]);
+    expect(cfg.ifdb.maxBytes).toBe(1_048_576);
+    expect(cfg.ifdb.timeoutMs).toBe(5_000);
+  });
+
+  it("rechaza una lista de hosts vacía", () => {
+    expect(() => loadConfig({ ...base, IFDB_DOWNLOAD_HOSTS: ",," })).toThrow(ConfigError);
+  });
+});

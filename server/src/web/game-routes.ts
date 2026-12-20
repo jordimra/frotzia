@@ -153,12 +153,15 @@ class SessionEndedError extends Error {
 
 export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): void {
   const auth = authenticate(deps.auth);
-  const gameById = new Map(deps.catalog.map((g) => [g.gameId, g]));
+  // Búsqueda en vivo sobre deps.catalog: la referencia del array es estable pero su contenido se
+  // sustituye en sitio al recargar el catálogo tras una importación IFDB (add-ifdb-download, D5).
+  const gameById = (gameId: string): CatalogGame | undefined =>
+    deps.catalog.find((g) => g.gameId === gameId);
   /** Streams de introducción en curso (D2): buffer de eventos + suscriptores por partida. */
   const introStreams = new IntroStreamRegistry();
   /** Juego con los datos vigentes en BD (saveVerb, administrable). Undefined si no está en el catálogo. */
   const routeGame = async (gameId: string): Promise<RouteGame | undefined> => {
-    const catalogGame = gameById.get(gameId);
+    const catalogGame = gameById(gameId);
     if (!catalogGame) return undefined;
     const doc = await deps.repos.games.findById(gameId);
     return { ...catalogGame, saveVerb: doc?.saveVerb ?? SAVE_VERB };
@@ -187,7 +190,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       if (err instanceof InterpreterError && FATAL_CODES.has(err.code)) {
         await deps.pool.remove(session._id, session.userId).catch(() => undefined);
         // Sin guardado no hay save desde el que rehidratar: la partida terminó.
-        const game = gameById.get(session.gameId);
+        const game = gameById(session.gameId);
         if (game && game.saves === false) {
           await deps.repos.playSessions.setFinished(session._id, true).catch(() => undefined);
         }
@@ -272,7 +275,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     "/games/:gameId",
     { preHandler: auth },
     async (req, reply) => {
-      const game = gameById.get(req.params.gameId);
+      const game = gameById(req.params.gameId);
       if (!game)
         return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
       const doc = await deps.repos.games.findById(game.gameId);
@@ -339,14 +342,14 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         id: s._id,
         gameId: s.gameId,
         // Título efectivo (redesign-main-layout, D4): el personalizado o el del juego del catálogo.
-        title: sessionTitle(s, gameById.get(s.gameId)?.title ?? s.gameId),
+        title: sessionTitle(s, gameById(s.gameId)?.title ?? s.gameId),
         activeTurn: s.activeTurn,
         lastActivityAt: s.lastActivityAt,
         pinned: isSessionPinned(s),
         // Estado archivado (add-session-archive, D1): el sidebar agrupa las archivadas aparte.
         archived: isSessionArchived(s),
         // Con guardado la partida siempre se puede rehidratar; sin guardado solo si no terminó.
-        continuable: gameById.get(s.gameId)?.saves !== false ? true : s.finished !== true,
+        continuable: gameById(s.gameId)?.saves !== false ? true : s.finished !== true,
       })),
     };
   });
@@ -373,7 +376,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     const session = await ownedSession(req, reply);
     if (!session) return reply;
     const turns = await deps.repos.turns.listBySession(session._id);
-    const game = gameById.get(session.gameId);
+    const game = gameById(session.gameId);
     // El idioma efectivo se expone para que el cliente muestre el idioma resuelto de `auto`
     // (show-effective-game-language-on-auto) y alimenta la supresión del aviso RAW (D2).
     const effective = effectiveGameLanguage(session, await gameLanguageOf(deps, session.gameId));

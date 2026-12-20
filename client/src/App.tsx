@@ -656,6 +656,8 @@ export function App() {
             setLibraryOpen(false);
             setNewGameOpts({ initialGameId: gameId });
           }}
+          // Importación IFDB: el listado se refresca para que el juego aparezca en el catálogo.
+          onImported={() => void loadList().catch(() => undefined)}
           onCancel={() => setLibraryOpen(false)}
         />
       )}
