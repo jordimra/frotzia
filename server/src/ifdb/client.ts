@@ -118,8 +118,25 @@ async function getJson(url: string, opts: IfdbClientOptions): Promise<IfdbJson> 
       headers: { "user-agent": ifdbUserAgent(), accept: "application/json" },
       signal: AbortSignal.timeout(opts.timeoutMs),
     });
-  } catch {
-    throw new IfdbError("upstream_unavailable", "IFDB no respondió a tiempo o la petición falló");
+  } catch (err) {
+    // La causa raíz (ENOTFOUND, ECONNREFUSED, TimeoutError...) se refleja en el mensaje y el log:
+    // DNS, TCP y timeouts son indistinguibles para el cliente y sin acceso al servidor este es
+    // el único medio de diagnóstico disponible.
+    const cause =
+      err instanceof Error ? (err.cause as { code?: unknown } | undefined)?.code : undefined;
+    const detail =
+      typeof cause === "string" || typeof cause === "number"
+        ? String(cause)
+        : err instanceof Error
+          ? err.name
+          : "";
+    console.error(`[ifdb] petición fallida (${url}):`, detail);
+    throw new IfdbError(
+      "upstream_unavailable",
+      detail
+        ? `IFDB no respondió a tiempo o la petición falló (${detail})`
+        : "IFDB no respondió a tiempo o la petición falló",
+    );
   }
   if (!res.ok) {
     throw new IfdbError(

@@ -125,6 +125,18 @@ describe("cliente IFDB", () => {
     ).rejects.toBeInstanceOf(IfdbError);
   });
 
+  it("un fallo de red refleja su causa en el mensaje (diagnóstico sin acceso al servidor)", async () => {
+    const doFetch = vi.fn(async () => {
+      throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } });
+    });
+    await expect(
+      searchIfdbGames("juego", { ...opts, fetch: doFetch as typeof fetch }),
+    ).rejects.toMatchObject({
+      code: "upstream_unavailable",
+      message: expect.stringContaining("ENOTFOUND"),
+    });
+  });
+
   it("getIfdbGame normaliza las opciones de descarga", async () => {
     const doFetch = vi.fn(async () =>
       jsonResponse(
