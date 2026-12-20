@@ -88,6 +88,10 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
     expect(grid.className).toContain("grid-cols-2");
     expect(grid.children).toHaveLength(4);
     expect(within(grid).getAllByRole("checkbox")).toHaveLength(2);
+    // Los dos select miden lo mismo: sus etiquetas comparten clase de ancho fijo.
+    expect(within(dialog).getByText(dict.playerLanguage).className).toBe(
+      within(dialog).getByText(dict.gameLanguage).className,
+    );
   });
 
   it("elegir un juego lo marca en la lista sin alterar las opciones", () => {

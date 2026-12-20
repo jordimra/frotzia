@@ -151,11 +151,12 @@ export function NewGameDialog({
         )}
         {games.length > 0 && (
           /* Rejilla 2×2 (4 columnas: etiqueta | control | etiqueta | control): los dos idiomas a
-             la izquierda con sus desplegables, estilización y streaming a la derecha con sus
-             casillas alineadas a la derecha de su celda. */
+             la izquierda con sus desplegables —etiquetas de ancho fijo para que los dos select
+             midan lo mismo— y estilización y streaming a la derecha con sus casillas alineadas a
+             la derecha de su celda. */
           <div className="grid grid-cols-2 gap-x-4 gap-y-2">
             <label className="flex min-w-0 items-center gap-2 text-sm text-zinc-700">
-              <span>{dict.playerLanguage}</span>
+              <span className="w-36 shrink-0">{dict.playerLanguage}</span>
               <select
                 className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                 value={playerLanguage}
@@ -178,7 +179,7 @@ export function NewGameDialog({
               />
             </label>
             <label className="flex min-w-0 items-center gap-2 text-sm text-zinc-700">
-              <span>{dict.gameLanguage}</span>
+              <span className="w-36 shrink-0">{dict.gameLanguage}</span>
               <select
                 className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                 value={gameLanguage}

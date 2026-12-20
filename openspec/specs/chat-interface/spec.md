@@ -677,7 +677,7 @@ Al pulsar «Nueva partida», la interfaz SHALL mostrar un diálogo modal con la 
 #### Scenario: Opciones visibles sin elegir juego
 
 - **WHEN** el usuario abre el diálogo de configuración inicial
-- **THEN** las opciones se muestran en una rejilla de dos columnas y dos filas —idioma de escritura y estilización en la primera fila, idioma del juego (`auto` por defecto) y streaming en la segunda— sin necesidad de elegir juego
+- **THEN** las opciones se muestran en una rejilla de dos columnas y dos filas —idioma de escritura y estilización en la primera fila, idioma del juego (`auto` por defecto) y streaming en la segunda— sin necesidad de elegir juego, y los dos selectores de idioma tienen el mismo ancho
 
 #### Scenario: Elegir juego marca la selección
 
