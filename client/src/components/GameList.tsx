@@ -229,15 +229,19 @@ export function GameList({
   return (
     <section className="flex flex-col gap-4">
       {games.length === 0 && <p className="text-sm text-zinc-500">{dict.noStoriesAvailable}</p>}
-      <button
-        type="button"
-        onClick={() => setDialogOpen(true)}
-        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
-      >
-        <PlusIcon />
-        {dict.newGame}
-      </button>
-      {belowNewGameAction}
+      {/* «Nueva partida» y su acción adicional (p. ej. «Biblioteca») comparten bloque con
+          separación reducida. */}
+      <div className="flex flex-col gap-1">
+        <button
+          type="button"
+          onClick={() => setDialogOpen(true)}
+          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+        >
+          <PlusIcon />
+          {dict.newGame}
+        </button>
+        {belowNewGameAction}
+      </div>
       {sessions.length === 0 ? (
         <p className="text-sm text-zinc-500">{dict.noGames}</p>
       ) : (
