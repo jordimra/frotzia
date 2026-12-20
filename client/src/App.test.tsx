@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, setCsrfToken } from "./api.js";
+import { api, ApiError, setCsrfToken, type GameItem } from "./api.js";
 import { App } from "./App.js";
 import {
   getLastNewGameOptions,
@@ -292,7 +292,7 @@ describe("App: búsqueda global del panel (add-global-search)", () => {
     turns: [{ number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null }],
   };
 
-  function mockLoggedIn(games: unknown[]): void {
+  function mockLoggedIn(games: GameItem[]): void {
     vi.mocked(api.me).mockResolvedValue(me);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
     vi.mocked(api.listGames).mockResolvedValue({ games });
