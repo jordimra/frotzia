@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { GameItem, SessionSummary } from "../api.js";
 import type { Dict } from "../i18n.js";
+import { getSessionLastSeen } from "../session-prefs.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
+import { MenuPopover } from "./MenuPopover.js";
 import { NewGameDialog, type NewGameOptions } from "./NewGameDialog.js";
 
 /** Orden de la lista: última actividad descendente (no depende del orden que llegue del servidor). */
@@ -15,26 +17,211 @@ interface Props {
   readonly games: readonly GameItem[];
   /** Partida abierta en la conversación; se marca en el panel con aria-current. */
   readonly activeId?: string | null;
+  /** Partida con turno en curso: su fila muestra un spinner (redesign-main-layout, D5). */
+  readonly busyId?: string | null;
   readonly onOpen: (id: string) => void;
   /** Crea la partida; el diálogo queda bloqueado hasta que la promesa se resuelve. */
   readonly onCreate: (gameId: string, options: NewGameOptions) => Promise<void> | void;
   readonly onDelete: (id: string) => void;
+  /** Fija o desfija la partida (redesign-main-layout, D3). */
+  readonly onTogglePin: (id: string, pinned: boolean) => void;
+  /** Renombra la partida; si la promesa se rechaza se conserva el título y se avisa. */
+  readonly onRename: (id: string, title: string) => Promise<void>;
+  /** Informa de un fallo (p. ej. al renombrar) para mostrarlo en la app. */
+  readonly onError?: (message: string) => void;
 }
 
 /**
- * Panel lateral de partidas (rediseno-interfaz-chat, D3): botón «Nueva partida» y listado.
- * Pulsar la fila abre la partida; el borrado es un icono que solo se ve al pasar el ratón o al
- * enfocarlo con teclado (el botón sigue existiendo para lectores de pantalla).
+ * Panel lateral de partidas (rediseno-interfaz-chat, D3; redesign-main-layout, D7): botón
+ * «Nueva partida», subsecciones plegables «Fijados» y «Partidas» y filas con icono de mando,
+ * título, última actividad, indicadores de actividad (spinner o punto de no leído) y acciones
+ * on hover (fijar y menú «...» con «Cambiar título» y «Eliminar»).
  *
  * Las partidas que no pueden continuarse llevan un candado y el título atenuado. «Nueva partida»
  * abre siempre el diálogo de creación (NewGameDialog), donde se elige el juego de la lista completa
  * y se configuran idioma, estilización y streaming (add-game-picker-to-new-game-dialog); el
  * diálogo permanece bloqueado con un indicador de progreso hasta que la creación termina.
  */
-export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, onDelete }: Props) {
+export function GameList({
+  dict,
+  sessions,
+  games,
+  activeId,
+  busyId,
+  onOpen,
+  onCreate,
+  onDelete,
+  onTogglePin,
+  onRename,
+  onError,
+}: Props) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  /** Estado plegado de las subsecciones (vive en el componente; no se persiste, D7). */
+  const [pinnedCollapsed, setPinnedCollapsed] = useState(false);
+  const [gamesCollapsed, setGamesCollapsed] = useState(false);
+  /** Fila cuyo menú «...» está abierto, con su elemento ancla para posicionar el portal. */
+  const [rowMenu, setRowMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
+  /** Fila en edición de título en línea (D4): null si ninguna. */
+  const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
+
+  const pinnedSessions = sortSessions(sessions.filter((s) => s.pinned));
+  const regularSessions = sortSessions(sessions.filter((s) => !s.pinned));
+
+  /** Punto de actividad no vista: otra partida con actividad posterior a la última visita (D5). */
+  function isUnread(s: SessionSummary): boolean {
+    if (s.id === activeId) return false;
+    return new Date(s.lastActivityAt).getTime() > getSessionLastSeen(s.id);
+  }
+
+  function startRename(id: string): void {
+    setRowMenu(null);
+    setRenaming({ id, text: sessions.find((s) => s.id === id)?.title ?? "" });
+  }
+
+  /** Guarda la edición en línea (Enter o blur); Escape cancela. Ante error se conserva el título. */
+  function commitRename(): void {
+    if (renaming === null) return;
+    const { id, text } = renaming;
+    const original = sessions.find((s) => s.id === id)?.title ?? "";
+    const trimmed = text.trim();
+    setRenaming(null);
+    if (!trimmed || trimmed === original) return;
+    void onRename(id, trimmed).catch(() => onError?.(dict.errorGeneric));
+  }
+
+  function renderRow(s: SessionSummary): ReactNode {
+    const active = s.id === activeId;
+    const locked = s.continuable === false;
+    const busy = busyId === s.id;
+    const unread = isUnread(s);
+    const menuOpen = rowMenu?.id === s.id;
+    return (
+      <li
+        key={s.id}
+        aria-current={active ? "true" : undefined}
+        className={`group relative flex items-center gap-1 rounded-md pr-1 text-sm ${
+          active ? "bg-zinc-100 text-zinc-900" : "text-zinc-700 hover:bg-zinc-100/60"
+        }`}
+      >
+        {locked && (
+          <span
+            role="img"
+            aria-label={dict.lockedGame}
+            title={dict.lockedGame}
+            className="ml-1 shrink-0 text-zinc-400"
+          >
+            <LockIcon />
+          </span>
+        )}
+        <span aria-hidden="true" className="gamepad shrink-0 text-zinc-400">
+          <GamepadIcon />
+        </span>
+        {renaming?.id === s.id ? (
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-2">
+            <input
+              aria-label={dict.renameTitle}
+              value={renaming.text}
+              autoFocus
+              onChange={(e) => setRenaming({ id: s.id, text: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") commitRename();
+                if (e.key === "Escape") setRenaming(null);
+              }}
+              onBlur={() => commitRename()}
+              className="w-full rounded border border-zinc-300 bg-white px-1 py-0.5 text-sm text-zinc-900 focus:outline-none"
+            />
+            <time className="text-xs text-zinc-400" dateTime={s.lastActivityAt}>
+              {dict.lastActivity}: {new Date(s.lastActivityAt).toLocaleString()}
+            </time>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onOpen(s.id)}
+            className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-2 text-left"
+          >
+            <span className={`title truncate font-medium ${locked ? "text-zinc-400" : ""}`}>
+              {s.title || dict.untitled}
+            </span>
+            <time className="text-xs text-zinc-400" dateTime={s.lastActivityAt}>
+              {dict.lastActivity}: {new Date(s.lastActivityAt).toLocaleString()}
+            </time>
+          </button>
+        )}
+        {/* Ranura derecha común (D7): el indicador se ve sin hover y las acciones lo ocupan al
+            pasar el ratón o enfocar la fila. */}
+        <span
+          aria-hidden={!busy}
+          className={`row-indicator pointer-events-none absolute inset-y-0 right-1 flex items-center group-hover:opacity-0 ${
+            busy ? "text-zinc-400" : ""
+          }`}
+        >
+          {busy ? (
+            <span role="img" aria-label={dict.busy} className="flex items-center">
+              <SpinnerIcon />
+            </span>
+          ) : unread ? (
+            <span className="unread-dot h-2 w-2 rounded-full bg-blue-500" />
+          ) : null}
+        </span>
+        <span
+          className={`row-actions absolute inset-y-0 right-1 flex items-center gap-0.5 ${
+            menuOpen ? "" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+          }`}
+        >
+          <button
+            type="button"
+            aria-pressed={s.pinned}
+            aria-label={s.pinned ? dict.unpin : dict.pin}
+            title={s.pinned ? dict.unpin : dict.pin}
+            onClick={() => onTogglePin(s.id, !s.pinned)}
+            className={`rounded p-1 hover:bg-zinc-200 ${
+              s.pinned ? "text-zinc-700" : "text-zinc-400 hover:text-zinc-700"
+            }`}
+          >
+            <PinIcon />
+          </button>
+          <button
+            type="button"
+            aria-label={dict.gameMenu}
+            title={dict.gameMenu}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={(e) => setRowMenu(menuOpen ? null : { id: s.id, anchor: e.currentTarget })}
+            className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
+          >
+            <DotsIcon />
+          </button>
+        </span>
+      </li>
+    );
+  }
+
+  function renderSection(
+    title: string,
+    collapsed: boolean,
+    onToggleCollapsed: () => void,
+    list: readonly SessionSummary[],
+  ): ReactNode {
+    return (
+      <div className="flex flex-col gap-1">
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          onClick={onToggleCollapsed}
+          className="flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-xs font-semibold uppercase tracking-wide text-zinc-500 hover:bg-zinc-100"
+        >
+          <span className={`chevron transition-transform ${collapsed ? "-rotate-90" : ""}`}>
+            <ChevronIcon />
+          </span>
+          {title}
+        </button>
+        {!collapsed && <ul className="flex flex-col gap-1">{list.map(renderRow)}</ul>}
+      </div>
+    );
+  }
 
   return (
     <section className="flex flex-col gap-4">
@@ -50,53 +237,42 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
       {sessions.length === 0 ? (
         <p className="text-sm text-zinc-500">{dict.noGames}</p>
       ) : (
-        <ul className="flex flex-col gap-1">
-          {sortSessions(sessions).map((s) => {
-            const active = s.id === activeId;
-            const locked = s.continuable === false;
-            return (
-              <li
-                key={s.id}
-                aria-current={active ? "true" : undefined}
-                className={`group flex items-center gap-1 rounded-md pr-1 text-sm ${
-                  active ? "bg-zinc-100 text-zinc-900" : "text-zinc-700 hover:bg-zinc-100/60"
-                }`}
-              >
-                {locked && (
-                  <span
-                    role="img"
-                    aria-label={dict.lockedGame}
-                    title={dict.lockedGame}
-                    className="ml-1 shrink-0 text-zinc-400"
-                  >
-                    <LockIcon />
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => onOpen(s.id)}
-                  className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-2 text-left"
-                >
-                  <span className={`title truncate font-medium ${locked ? "text-zinc-400" : ""}`}>
-                    {s.title || dict.untitled}
-                  </span>
-                  <time className="text-xs text-zinc-400" dateTime={s.lastActivityAt}>
-                    {dict.lastActivity}: {new Date(s.lastActivityAt).toLocaleString()}
-                  </time>
-                </button>
-                <button
-                  type="button"
-                  aria-label={dict.delete}
-                  title={dict.delete}
-                  onClick={() => setConfirming(s.id)}
-                  className="shrink-0 rounded p-1.5 text-zinc-400 opacity-0 hover:text-red-600 focus-visible:opacity-100 group-hover:opacity-100"
-                >
-                  <TrashIcon />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="flex flex-col gap-3">
+          {pinnedSessions.length > 0 &&
+            renderSection(
+              dict.sidebarPinned,
+              pinnedCollapsed,
+              () => setPinnedCollapsed((v) => !v),
+              pinnedSessions,
+            )}
+          {regularSessions.length > 0 &&
+            renderSection(
+              dict.sidebarGames,
+              gamesCollapsed,
+              () => setGamesCollapsed((v) => !v),
+              regularSessions,
+            )}
+        </div>
+      )}
+      {rowMenu !== null && (
+        <MenuPopover anchor={rowMenu.anchor} onClose={() => setRowMenu(null)}>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => startRename(rowMenu.id)}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+          >
+            {dict.renameTitle}
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => setConfirming(rowMenu.id)}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-red-600 hover:bg-zinc-100"
+          >
+            {dict.delete}
+          </button>
+        </MenuPopover>
       )}
       {confirming !== null && (
         <ConfirmDialog
@@ -142,24 +318,6 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
   );
 }
 
-function TrashIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
-    </svg>
-  );
-}
-
 function PlusIcon() {
   return (
     <svg
@@ -192,6 +350,102 @@ function LockIcon() {
     >
       <rect x="4" y="10" width="16" height="11" rx="2" />
       <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+    </svg>
+  );
+}
+
+/** Icono de mando (identificador de fila, redesign-main-layout D7). */
+function GamepadIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M6 12h4M8 10v4M15 11h.01M18 13h.01" />
+      <path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z" />
+    </svg>
+  );
+}
+
+/** Icono de chincheta (fijar/desfijar); rellena cuando la partida está fijada. */
+function PinIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="currentColor"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 17v5" />
+      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z" />
+    </svg>
+  );
+}
+
+/** Icono de menú «...» (tres puntos). */
+function DotsIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="currentColor"
+      stroke="none"
+    >
+      <circle cx="5" cy="12" r="1.6" />
+      <circle cx="12" cy="12" r="1.6" />
+      <circle cx="19" cy="12" r="1.6" />
+    </svg>
+  );
+}
+
+/** Chevron de subsección plegable. */
+function ChevronIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}
+
+/** Spinner de partida ocupada (mismo estilo que Conversation). */
+function SpinnerIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="animate-spin"
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+    >
+      <path d="M21 12a9 9 0 1 1-6.219-8.56" />
     </svg>
   );
 }

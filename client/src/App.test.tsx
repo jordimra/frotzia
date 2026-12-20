@@ -24,6 +24,7 @@ vi.mock("./api.js", async () => {
       listSessions: vi.fn(),
       createSession: vi.fn(),
       deleteSession: vi.fn(),
+      renameSession: vi.fn(),
       getSession: vi.fn(),
       updateSettings: vi.fn(),
       authProviders: vi.fn(),
@@ -102,8 +103,9 @@ describe("App: idioma de la interfaz (11.5)", () => {
     vi.mocked(api.updateMySettings).mockResolvedValue({ ...settingsView, uiLanguage: "fr" });
     render(<App />);
     await screen.findByText("Du hast noch keine Spiele.");
-    // El selector de idioma ya no está en la cabecera: se cambia desde el diálogo.
-    fireEvent.click(screen.getByRole("button", { name: "Einstellungen" }));
+    // Los controles de cuenta viven en el menú de la sección de usuario (redesign-main-layout, D6).
+    fireEvent.click(screen.getByRole("button", { name: "Ana" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Einstellungen" }));
     const dialog = await screen.findByRole("dialog");
     const langSelect = await within(dialog).findByLabelText("Oberflächensprache");
     fireEvent.change(langSelect, { target: { value: "fr" } });
@@ -114,51 +116,150 @@ describe("App: idioma de la interfaz (11.5)", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("los controles de cuenta están en el pie del panel y la cabecera no los lleva", async () => {
+  it("la sección de usuario muestra el nombre y los controles de cuenta viven en su menú (D6)", async () => {
     vi.mocked(api.me).mockResolvedValue(me);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
     vi.mocked(api.listGames).mockResolvedValue({ games: [] });
     vi.mocked(api.getMySettings).mockResolvedValue(settingsView);
     render(<App />);
     await screen.findByText("Du hast noch keine Spiele.");
-    // Cabecera sin selector de idioma ni logout (retirados en add-runtime-settings-dialog).
+    // La sección de usuario muestra el nombre; sin etiqueta de administrador.
+    expect(screen.getByText("Ana")).toBeTruthy();
+    expect(screen.queryByText("Administrator")).toBeNull();
+    // Ya no hay botones fijos de cuenta en el pie del panel.
+    expect(screen.queryByRole("button", { name: "Einstellungen" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Abmelden" })).toBeNull();
+    // La cabecera no lleva controles de cuenta.
     expect(screen.queryByLabelText("Oberflächensprache")).toBeNull();
-    const settingsBtn = screen.getByRole("button", { name: "Einstellungen" });
-    const logoutBtn = screen.getByRole("button", { name: "Abmelden" });
-    // Icono a la izquierda del texto en los controles del pie (restyle-sidebar-buttons).
-    expect(settingsBtn.firstElementChild?.tagName).toBe("svg");
-    expect(logoutBtn.firstElementChild?.tagName).toBe("svg");
-    // "Ajustes" aparece encima de "Cerrar sesión" en el pie del panel.
-    expect(
-      settingsBtn.compareDocumentPosition(logoutBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
 
-    // Abrir el diálogo de ajustes y cerrarlo con Cancelar.
-    fireEvent.click(settingsBtn);
+    // El menú abre con «Ajustes» y «Cerrar sesión» (sin «Administration» para no admin).
+    fireEvent.click(screen.getByRole("button", { name: "Ana" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "Einstellungen" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Abmelden" })).toBeTruthy();
+    expect(within(menu).queryByRole("menuitem", { name: "Administration" })).toBeNull();
+    // Icono a la izquierda del texto en los elementos del menú.
+    expect(
+      within(menu).getByRole("menuitem", { name: "Einstellungen" }).firstElementChild?.tagName,
+    ).toBe("svg");
+
+    // Abrir el diálogo de ajustes desde el menú y cerrarlo con Cancelar.
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Einstellungen" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.click(await within(dialog).findByRole("button", { name: "Abbrechen" }));
     expect(screen.queryByRole("dialog")).toBeNull();
 
-    // Logout desde el panel: la app vuelve a la pantalla de login.
+    // Logout desde el menú: la app vuelve a la pantalla de login.
     vi.mocked(api.logout).mockResolvedValue(undefined);
-    fireEvent.click(logoutBtn);
+    fireEvent.click(screen.getByRole("button", { name: "Ana" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Abmelden" }));
     await waitFor(() => expect(api.logout).toHaveBeenCalled());
     expect(screen.queryByRole("navigation")).toBeNull();
     expect(screen.getByRole("status")).toBeTruthy();
   });
-});
 
-describe("App: botón de administración (add-admin-panel)", () => {
-  it("no se muestra para usuarios que no son administradores", async () => {
+  it("el menú de usuario se cierra con Escape y con click fuera", async () => {
     vi.mocked(api.me).mockResolvedValue(me);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
     vi.mocked(api.listGames).mockResolvedValue({ games: [] });
     render(<App />);
     await screen.findByText("Du hast noch keine Spiele.");
-    expect(screen.queryByRole("button", { name: "Administration" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ana" }));
+    expect(await screen.findByRole("menu")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ana" }));
+    expect(await screen.findByRole("menu")).toBeTruthy();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
+  /** Detalle de sesión para montar la conversación en las pruebas de cabecera. */
+  const sessionDetail = {
+    id: "open1",
+    gameId: "advent",
+    playerLanguage: "es",
+    gameLanguage: "auto",
+    effectiveGameLanguage: null,
+    stylingEnabled: false,
+    savesSupported: true,
+    finished: false,
+    status: "ready" as const,
+    activeTurn: 0,
+    turns: [{ number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null }],
+  };
+
+  it("los botones «Buscar» y «Biblioteca» están presentes y deshabilitados", async () => {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+    const search = screen.getByRole("button", { name: "Suchen" });
+    const library = screen.getByRole("button", { name: "Bibliothek" });
+    expect(search).toHaveProperty("disabled", true);
+    expect(library).toHaveProperty("disabled", true);
+    expect(search).toHaveProperty("title", "Suchen");
+    expect(library).toHaveProperty("title", "Bibliothek");
   });
 
-  it("se muestra encima de Ajustes para administradores y abre el modal", async () => {
+  it("sin partida abierta la cabecera de la app solo aparece con el panel oculto", async () => {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+    // Panel abierto (ancho de prueba >= 768): no hay cabecera de la app.
+    expect(document.querySelector("header")).toBeNull();
+    // Al ocultar el panel aparece la cabecera con su control para reabrirlo.
+    fireEvent.click(screen.getByRole("button", { name: "Deine Spiele" }));
+    const header = document.querySelector("header");
+    expect(header).not.toBeNull();
+    expect(within(header!).getByRole("button", { name: "Deine Spiele" })).toBeTruthy();
+  });
+
+  it("con partida abierta la cabecera la renderiza la conversación (cabecera única)", async () => {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({
+      sessions: [
+        {
+          id: "open1",
+          gameId: "advent",
+          title: "Abierta",
+          activeTurn: 1,
+          lastActivityAt: "2026-01-02T10:00:00.000Z",
+          pinned: false,
+          continuable: true,
+        },
+      ],
+    });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    vi.mocked(api.getSession).mockResolvedValue({ ...sessionDetail, id: "open1" });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /Abierta/ }));
+    await waitFor(() => expect(api.getSession).toHaveBeenCalledWith("open1"));
+    // Una sola cabecera, con el título de la partida.
+    expect(document.querySelectorAll("header")).toHaveLength(1);
+    expect(document.querySelector(".app-title")?.textContent).toBe("Abierta");
+  });
+});
+
+describe("App: administración en el menú de usuario (add-admin-panel, redesign-main-layout D6)", () => {
+  it("«Administration» no aparece en el menú para usuarios que no son administradores", async () => {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+    fireEvent.click(screen.getByRole("button", { name: "Ana" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).queryByRole("menuitem", { name: "Administration" })).toBeNull();
+  });
+
+  it("la etiqueta «Administrator» y el menú con «Administration» solo aparecen para administradores", async () => {
     vi.mocked(api.me).mockResolvedValue({ ...me, isAdmin: true });
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
     vi.mocked(api.listGames).mockResolvedValue({ games: [] });
@@ -175,13 +276,25 @@ describe("App: botón de administración (add-admin-panel)", () => {
     });
     render(<App />);
     await screen.findByText("Du hast noch keine Spiele.");
-    const adminBtn = screen.getByRole("button", { name: "Administration" });
-    const settingsBtn = screen.getByRole("button", { name: "Einstellungen" });
-    // El botón de administración va encima de Ajustes en el pie del panel.
+    // Bajo el nombre, la etiqueta de administrador.
+    expect(screen.getByText("Administrator")).toBeTruthy();
+
+    // El nombre accesible del botón combina nombre y etiqueta: «Ana Administrator».
+    fireEvent.click(screen.getByRole("button", { name: /Ana/ }));
+    const menu = await screen.findByRole("menu");
+    const adminItem = within(menu).getByRole("menuitem", { name: "Administration" });
+    const settingsItem = within(menu).getByRole("menuitem", { name: "Einstellungen" });
+    const logoutItem = within(menu).getByRole("menuitem", { name: "Abmelden" });
+    // Orden del menú: Administración, Ajustes y Cerrar sesión.
     expect(
-      adminBtn.compareDocumentPosition(settingsBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+      adminItem.compareDocumentPosition(settingsItem) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    fireEvent.click(adminBtn);
+    expect(
+      settingsItem.compareDocumentPosition(logoutItem) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    // El item de administración abre el modal.
+    fireEvent.click(adminItem);
     const dialog = await screen.findByRole("dialog");
     // El modal arranca en la pestaña Usuarios con los datos cargados.
     expect(await within(dialog).findByRole("tab", { name: "Benutzer" })).toBeTruthy();
@@ -319,6 +432,7 @@ describe("App: crear partida con configuración inicial", () => {
           title: "Advent",
           activeTurn: 1,
           lastActivityAt: "2026-01-01T10:00:00.000Z",
+          pinned: false,
           continuable: true,
         },
       ],
@@ -338,7 +452,8 @@ describe("App: crear partida con configuración inicial", () => {
     vi.mocked(api.deleteSession).mockResolvedValue(undefined);
     render(<App />);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Löschen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Partimenü" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Löschen" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Bestätigen" }));
     await waitFor(() => expect(api.deleteSession).toHaveBeenCalledWith("old"));
     expect(getSessionStreaming("old")).toBe(false);
@@ -354,6 +469,7 @@ describe("App: crear partida con configuración inicial", () => {
           title: "Advent",
           activeTurn: 1,
           lastActivityAt: "2026-01-01T10:00:00.000Z",
+          pinned: false,
           continuable: true,
         },
       ],
@@ -378,8 +494,9 @@ describe("App: crear partida con configuración inicial", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Advent/ }));
     await waitFor(() => expect(api.getSession).toHaveBeenCalledWith("open1"));
 
-    // Se borra desde el panel y se confirma la advertencia.
-    fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
+    // Se borra desde el panel (menú de la fila) y se confirma la advertencia.
+    fireEvent.click(screen.getByRole("button", { name: "Partimenü" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Löschen" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Bestätigen" }));
 
     // La vista vuelve al estado vacío: la conversación borrada deja de renderizarse.
@@ -398,6 +515,7 @@ describe("App: crear partida con configuración inicial", () => {
           title: "Abierta",
           activeTurn: 1,
           lastActivityAt: "2026-01-02T10:00:00.000Z",
+          pinned: false,
           continuable: true,
         },
         {
@@ -406,6 +524,7 @@ describe("App: crear partida con configuración inicial", () => {
           title: "Otra",
           activeTurn: 0,
           lastActivityAt: "2026-01-01T10:00:00.000Z",
+          pinned: false,
           continuable: true,
         },
       ],
@@ -429,9 +548,10 @@ describe("App: crear partida con configuración inicial", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Abierta/ }));
     await waitFor(() => expect(api.getSession).toHaveBeenCalledWith("open1"));
 
-    // Se borra la otra fila: la conversación abierta no se toca.
+    // Se borra la otra fila (menú de la fila): la conversación abierta no se toca.
     const otherRow = screen.getByText("Otra").closest("li");
-    fireEvent.click(within(otherRow!).getByRole("button", { name: "Löschen" }));
+    fireEvent.click(within(otherRow!).getByRole("button", { name: "Partimenü" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Löschen" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Bestätigen" }));
 
     await waitFor(() => expect(api.deleteSession).toHaveBeenCalledWith("other"));
@@ -517,6 +637,7 @@ describe("App: sesión", () => {
           title: "Advent",
           activeTurn: 1,
           lastActivityAt: "2026-01-01T10:00:00.000Z",
+          pinned: false,
           continuable: true,
         },
       ],
@@ -534,12 +655,12 @@ describe("App: sesión", () => {
       ],
     });
     render(<App />);
-    // The Confirm dialog uses createPortal in document.body,
-    // so its buttons are not constrained by the nav's inert state
-    // Open the delete dialog to trigger the ConfirmDialog portal
+    // El menú de fila y el Confirm dialog usan createPortal en document.body, de modo que sus
+    // botones no quedan limitados por el estado inert del nav.
     // First wait for the sessions to load
-    const deleteBtn = await screen.findByRole("button", { name: /Löschen|Delete/i });
-    fireEvent.click(deleteBtn);
+    const menuBtn = await screen.findByRole("button", { name: "Partimenü" });
+    fireEvent.click(menuBtn);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Löschen" }));
     const confirmBtn = await screen.findByRole("button", { name: /Bestätigen|Confirm/i });
     // Verify the Confirm button is accessible via portal rendering in document.body
     expect(confirmBtn).toBeTruthy();

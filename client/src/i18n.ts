@@ -56,6 +56,14 @@ export interface Dict {
   readonly gameLanguage: string;
   readonly styling: string;
   readonly streaming: string;
+  readonly search: string;
+  readonly library: string;
+  readonly sidebarPinned: string;
+  readonly sidebarGames: string;
+  readonly pin: string;
+  readonly unpin: string;
+  readonly renameTitle: string;
+  readonly gameMenu: string;
   readonly elapsedSeconds: string;
   readonly logout: string;
   readonly inputPlaceholder: string;
@@ -177,6 +185,14 @@ const EN: Dict = {
   gameLanguage: "Game language",
   styling: "Styling",
   streaming: "Stream output",
+  search: "Search",
+  library: "Library",
+  sidebarPinned: "Pinned",
+  sidebarGames: "Games",
+  pin: "Pin",
+  unpin: "Unpin",
+  renameTitle: "Rename",
+  gameMenu: "Game menu",
   elapsedSeconds: "Elapsed",
   logout: "Sign out",
   inputPlaceholder: "Type a command",
@@ -301,6 +317,14 @@ const DICTS: Record<UiLanguage, Dict> = {
     gameLanguage: "Idioma del juego",
     styling: "Estilización",
     streaming: "Mostrar salida en streaming",
+    search: "Buscar",
+    library: "Biblioteca",
+    sidebarPinned: "Fijados",
+    sidebarGames: "Partidas",
+    pin: "Fijar",
+    unpin: "Desfijar",
+    renameTitle: "Cambiar título",
+    gameMenu: "Menú de la partida",
     elapsedSeconds: "Transcurrido",
     logout: "Cerrar sesión",
     inputPlaceholder: "Escribe un comando",
@@ -424,6 +448,14 @@ const DICTS: Record<UiLanguage, Dict> = {
     gameLanguage: "Spielsprache",
     styling: "Stilisierung",
     streaming: "Ausgabe streamen",
+    search: "Suchen",
+    library: "Bibliothek",
+    sidebarPinned: "Angepinnt",
+    sidebarGames: "Partien",
+    pin: "Anheften",
+    unpin: "Lösen",
+    renameTitle: "Titel ändern",
+    gameMenu: "Partimenü",
     elapsedSeconds: "Vergangen",
     logout: "Abmelden",
     inputPlaceholder: "Befehl eingeben",
@@ -547,6 +579,14 @@ const DICTS: Record<UiLanguage, Dict> = {
     gameLanguage: "Langue du jeu",
     styling: "Stylisation",
     streaming: "Afficher la sortie en flux",
+    search: "Rechercher",
+    library: "Bibliothèque",
+    sidebarPinned: "Épinglés",
+    sidebarGames: "Parties",
+    pin: "Épingler",
+    unpin: "Détacher",
+    renameTitle: "Renommer",
+    gameMenu: "Menu de la partie",
     elapsedSeconds: "Écoulé",
     logout: "Se déconnecter",
     inputPlaceholder: "Tape une commande",
@@ -672,6 +712,14 @@ const DICTS: Record<UiLanguage, Dict> = {
     gameLanguage: "Lingua di gioco",
     styling: "Stilizzazione",
     streaming: "Mostra output in streaming",
+    search: "Cerca",
+    library: "Libreria",
+    sidebarPinned: "Fissati",
+    sidebarGames: "Partite",
+    pin: "Aggiungi ai fissati",
+    unpin: "Rimuovi dai fissati",
+    renameTitle: "Rinomina",
+    gameMenu: "Menu della partita",
     elapsedSeconds: "Trascorso",
     logout: "Esci",
     inputPlaceholder: "Scrivi un comando",
@@ -795,6 +843,14 @@ const DICTS: Record<UiLanguage, Dict> = {
     gameLanguage: "Idioma do jogo",
     styling: "Estilização",
     streaming: "Mostrar saída em streaming",
+    search: "Pesquisar",
+    library: "Biblioteca",
+    sidebarPinned: "Fixados",
+    sidebarGames: "Partidas",
+    pin: "Fixar",
+    unpin: "Desafixar",
+    renameTitle: "Alterar título",
+    gameMenu: "Menu da partida",
     elapsedSeconds: "Decorrido",
     logout: "Terminar sessão",
     inputPlaceholder: "Escreve um comando",

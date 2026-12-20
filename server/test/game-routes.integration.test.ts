@@ -884,6 +884,103 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect((await patch({ gameLanguage: "xx" })).statusCode).toBe(400);
   });
 
+  it("ajustes: pinned se alterna y el listado informa el estado fijado", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id);
+    const patch = (payload: Record<string, unknown>) =>
+      app.inject({
+        method: "PATCH",
+        url: `/sessions/${id}/settings`,
+        headers: {
+          cookie: a.cookie,
+          origin: ORIGIN,
+          "x-csrf-token": a.csrf,
+          "content-type": "application/json",
+        },
+        payload,
+      });
+    expect((await patch({ pinned: true })).json()).toMatchObject({ pinned: true });
+    expect((await repos.playSessions.findById(id))?.pinned).toBe(true);
+    const list = await app.inject({
+      method: "GET",
+      url: "/sessions",
+      headers: { cookie: a.cookie },
+    });
+    const sessions = (list.json() as { sessions: Array<{ id: string; pinned: boolean }> }).sessions;
+    expect(sessions.find((s) => s.id === id)?.pinned).toBe(true);
+    expect((await patch({ pinned: false })).json()).toMatchObject({ pinned: false });
+    expect((await repos.playSessions.findById(id))?.pinned).toBe(false);
+  });
+
+  it("título: renombrar persiste el título personalizado y el listado lo refleja", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id);
+    const listTitles = async (): Promise<Array<{ id: string; title: string }>> => {
+      const res = await app.inject({
+        method: "GET",
+        url: "/sessions",
+        headers: { cookie: a.cookie },
+      });
+      return (res.json() as { sessions: Array<{ id: string; title: string }> }).sessions;
+    };
+    // Sin título personalizado el listado muestra el título del juego del catálogo.
+    expect((await listTitles()).find((s) => s.id === id)?.title).toBe("Advent");
+    const patchTitle = (title: unknown) =>
+      app.inject({
+        method: "PATCH",
+        url: `/sessions/${id}/title`,
+        headers: {
+          cookie: a.cookie,
+          origin: ORIGIN,
+          "x-csrf-token": a.csrf,
+          "content-type": "application/json",
+        },
+        payload: { title },
+      });
+    const ok = await patchTitle("  Mi aventura  ");
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ title: "Mi aventura" });
+    expect((await repos.playSessions.findById(id))?.customTitle).toBe("Mi aventura");
+    expect((await listTitles()).find((s) => s.id === id)?.title).toBe("Mi aventura");
+  });
+
+  it("título: vacío o largo excesivo responden 400; la partida ajena responde 404", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const b = await userWithSession("b");
+    const id = await seedSession(a.id);
+    const idB = await seedSession(b.id);
+    const patchTitle = (url: string, title: unknown, cookie: string, csrf: string) =>
+      app.inject({
+        method: "PATCH",
+        url,
+        headers: {
+          cookie,
+          origin: ORIGIN,
+          "x-csrf-token": csrf,
+          "content-type": "application/json",
+        },
+        payload: { title },
+      });
+    expect((await patchTitle(`/sessions/${id}/title`, "   ", a.cookie, a.csrf)).statusCode).toBe(
+      400,
+    );
+    expect(
+      (await patchTitle(`/sessions/${id}/title`, "x".repeat(81), a.cookie, a.csrf)).statusCode,
+    ).toBe(400);
+    // El límite superior (80 caracteres) sí es válido.
+    expect(
+      (await patchTitle(`/sessions/${id}/title`, "x".repeat(80), a.cookie, a.csrf)).statusCode,
+    ).toBe(200);
+    // La partida de otro usuario no es accesible.
+    expect((await patchTitle(`/sessions/${idB}/title`, "ajena", a.cookie, a.csrf)).statusCode).toBe(
+      404,
+    );
+    expect((await repos.playSessions.findById(idB))?.customTitle).toBeUndefined();
+  });
+
   it("meta-comandos: desconocido 400; reinicio sin confirmar 409 sin tocar la partida", async () => {
     const app = buildApp();
     const a = await userWithSession("a");

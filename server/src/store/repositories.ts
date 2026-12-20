@@ -64,6 +64,17 @@ export interface PlaySessionDoc {
   status?: PlaySessionStatus;
   /** Código identificable del error de una preparación fallida (estado `failed`). */
   statusError?: string;
+  /**
+   * Estado fijado de la partida (redesign-main-layout, D3): las partidas fijadas se agrupan en la
+   * subsección «Fijados» del panel lateral. Los documentos heredados sin el campo se leen como
+   * `false`.
+   */
+  pinned?: boolean;
+  /**
+   * Título personalizado de la partida (redesign-main-layout, D4). Si está ausente, el título
+   * efectivo es el del juego del catálogo.
+   */
+  customTitle?: string;
 }
 
 /** Estado de preparación de un documento; los heredados sin el campo son `ready`. */
@@ -74,6 +85,19 @@ export function sessionStatus(doc: Pick<PlaySessionDoc, "status">): PlaySessionS
 /** Idioma del juego de la partida; los heredados sin el campo son `auto` (add-session-game-language, D1). */
 export function sessionGameLanguage(doc: Pick<PlaySessionDoc, "gameLanguage">): string {
   return doc.gameLanguage ?? "auto";
+}
+
+/** Estado fijado de una partida; los documentos heredados sin el campo son `false` (redesign-main-layout, D3). */
+export function isSessionPinned(doc: Pick<PlaySessionDoc, "pinned">): boolean {
+  return doc.pinned === true;
+}
+
+/**
+ * Título efectivo de una partida (redesign-main-layout, D4): el título personalizado si existe y,
+ * si no, el `fallback` indicado (el título del juego del catálogo).
+ */
+export function sessionTitle(doc: Pick<PlaySessionDoc, "customTitle">, fallback: string): string {
+  return doc.customTitle ?? fallback;
 }
 
 export interface GlossaryDoc {
@@ -321,6 +345,14 @@ export function createRepositories(db: Db) {
       /** Activa o desactiva la estilización de la partida (9.4). */
       async setStyling(id: string, stylingEnabled: boolean, session?: ClientSession) {
         await playSessions.updateOne({ _id: id }, { $set: { stylingEnabled } }, sess(session));
+      },
+      /** Fija o desfija la partida (redesign-main-layout, D3). */
+      async setPinned(id: string, pinned: boolean, session?: ClientSession) {
+        await playSessions.updateOne({ _id: id }, { $set: { pinned } }, sess(session));
+      },
+      /** Cambia el título personalizado de la partida (redesign-main-layout, D4). */
+      async setCustomTitle(id: string, customTitle: string, session?: ClientSession) {
+        await playSessions.updateOne({ _id: id }, { $set: { customTitle } }, sess(session));
       },
       async create(doc: PlaySessionDoc, session?: ClientSession) {
         await playSessions.insertOne(doc, sess(session));

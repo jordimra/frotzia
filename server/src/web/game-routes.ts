@@ -47,8 +47,10 @@ import { sanitizeCommand } from "../lang/input.js";
 import type { LlmProvider } from "../llm/provider.js";
 import type { EffectiveSettings } from "../settings/index.js";
 import {
+  isSessionPinned,
   sessionGameLanguage,
   sessionStatus,
+  sessionTitle,
   type PlaySessionDoc,
   type Repositories,
 } from "../store/repositories.js";
@@ -112,7 +114,10 @@ const settingsBody = z.object({
   playerLanguage: languageOrAuto.optional(),
   gameLanguage: languageOrAuto.optional(),
   stylingEnabled: z.boolean().optional(),
+  /** Estado fijado de la partida (redesign-main-layout, D3). */
+  pinned: z.boolean().optional(),
 });
+const titleBody = z.object({ title: z.string() });
 const turnBody = z.object({
   input: z.string().min(1),
   stream: z.boolean().optional(),
@@ -306,9 +311,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       sessions: list.map((s) => ({
         id: s._id,
         gameId: s.gameId,
-        title: gameById.get(s.gameId)?.title ?? s.gameId,
+        // Título efectivo (redesign-main-layout, D4): el personalizado o el del juego del catálogo.
+        title: sessionTitle(s, gameById.get(s.gameId)?.title ?? s.gameId),
         activeTurn: s.activeTurn,
         lastActivityAt: s.lastActivityAt,
+        pinned: isSessionPinned(s),
         // Con guardado la partida siempre se puede rehidratar; sin guardado solo si no terminó.
         continuable: gameById.get(s.gameId)?.saves !== false ? true : s.finished !== true,
       })),
@@ -425,12 +432,28 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     if (body.data.stylingEnabled !== undefined) {
       await deps.repos.playSessions.setStyling(session._id, body.data.stylingEnabled);
     }
+    if (body.data.pinned !== undefined) {
+      await deps.repos.playSessions.setPinned(session._id, body.data.pinned);
+    }
     const updated = await deps.repos.playSessions.findById(session._id);
     return reply.send({
       playerLanguage: updated?.playerLanguage,
       gameLanguage: updated ? sessionGameLanguage(updated) : undefined,
       stylingEnabled: updated?.stylingEnabled,
+      pinned: updated ? isSessionPinned(updated) : undefined,
     });
+  });
+
+  /** Cambia el título personalizado de la partida (redesign-main-layout, D4). */
+  app.patch("/sessions/:id/title", { preHandler: auth }, async (req, reply) => {
+    const session = await ownedSession(req, reply);
+    if (!session) return reply;
+    const body = titleBody.safeParse(req.body);
+    const title = body.success ? body.data.title.trim() : "";
+    if (title.length < 1 || title.length > 80)
+      return reply.code(400).send({ error: "invalid_request", message: "título no válido" });
+    await deps.repos.playSessions.setCustomTitle(session._id, title);
+    return reply.send({ title });
   });
 
   app.post("/sessions/:id/turns", { preHandler: auth }, async (req, reply) => {

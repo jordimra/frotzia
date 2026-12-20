@@ -189,7 +189,10 @@ partida pasa a `failed` con `statusError` identificable (`intro_not_reached`, `s
 
 ### GET /sessions · sesión
 
-Partidas del usuario, la más reciente primero: `{ "sessions": [ { id, gameId, title, activeTurn, lastActivityAt, continuable } ] }`.
+Partidas del usuario, la más reciente primero: `{ "sessions": [ { id, gameId, title, activeTurn, lastActivityAt, pinned, continuable } ] }`.
+`title` es el título efectivo de la partida: el personalizado si existe (ver
+`PATCH /sessions/:id/title`) y si no el del juego del catálogo. `pinned` es el estado fijado de la
+partida (subsección «Fijados» del panel lateral).
 `continuable` es `false` solo en las partidas sin guardado que ya no pueden continuarse (proceso
 perdido o juego terminado). Las partidas con guardado siempre son `true`: se rehidratan desde su
 save.
@@ -227,8 +230,17 @@ confirmarlo antes.
 
 ### PATCH /sessions/:id/settings · sesión
 
-Cuerpo parcial `{ "playerLanguage": "en", "stylingEnabled": false }`. `stylingEnabled: true` responde
-409 `styling_unavailable` si el servidor no tiene proveedor de estilización configurado.
+Cuerpo parcial `{ "playerLanguage": "en", "stylingEnabled": false, "pinned": true }`.
+`stylingEnabled: true` responde 409 `styling_unavailable` si el servidor no tiene proveedor de
+estilización configurado. `pinned` fija o desfija la partida. La respuesta refleja los ajustes
+vigentes de la partida, incluido `pinned`.
+
+### PATCH /sessions/:id/title · sesión
+
+Cuerpo `{ "title": "Mi aventura" }`. Guarda el título personalizado de la partida: tras `trim` debe
+medir entre 1 y 80 caracteres, si no 400 `invalid_request`. 404 si la partida no existe o no
+pertenece al usuario. Respuesta `{ "title": "<título guardado>" }`. El listado de partidas muestra
+después el título efectivo (el personalizado o, si no, el del juego).
 
 ## Turnos
 

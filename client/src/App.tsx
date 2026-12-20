@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   ApiError,
@@ -13,10 +13,12 @@ import { AdminDialog } from "./components/AdminDialog.js";
 import { GameList } from "./components/GameList.js";
 import { Login } from "./components/Login.js";
 import type { NewGameOptions } from "./components/NewGameDialog.js";
+import { MenuPopover } from "./components/MenuPopover.js";
 import { SettingsDialog } from "./components/SettingsDialog.js";
 import {
   removeSessionStreaming,
   setLastNewGameOptions,
+  setSessionLastSeen,
   setSessionStreaming,
 } from "./session-prefs.js";
 import { dictFor, type Dict } from "./i18n.js";
@@ -128,6 +130,71 @@ function LogoutIcon() {
   );
 }
 
+/** Icono de búsqueda (lupa; acceso rápido deshabilitado, redesign-main-layout D7). */
+function SearchIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="11" cy="11" r="8" />
+      <path d="M21 21l-4.35-4.35" />
+    </svg>
+  );
+}
+
+/** Icono de biblioteca (libro; acceso rápido deshabilitado, redesign-main-layout D7). */
+function LibraryIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+    </svg>
+  );
+}
+
+/** Icono de usuario (avatar de la sección de usuario, redesign-main-layout D6). */
+function UserIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="24"
+      height="24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+      <circle cx="12" cy="7" r="4" />
+    </svg>
+  );
+}
+
+/** Nombre mostrado en la sección de usuario (patrón userLabel del panel admin, D6). */
+function userLabel(me: Me): string {
+  return me.name || me.email || me.provider;
+}
+
 export function App() {
   // undefined: cargando; null: sin sesión.
   const [me, setMe] = useState<Me | null | undefined>(undefined);
@@ -150,6 +217,11 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** Diálogo de administración abierto (add-admin-panel); solo accesible para administradores. */
   const [adminOpen, setAdminOpen] = useState(false);
+  /** Partida con turno en curso: su fila del panel muestra spinner (redesign-main-layout, D5). */
+  const [busyId, setBusyId] = useState<string | null>(null);
+  /** Menú de la sección de usuario abierto (D6). */
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const userBtnRef = useRef<HTMLButtonElement>(null);
 
   const dict = dictFor(me?.uiLanguage ?? "en");
 
@@ -188,6 +260,17 @@ export function App() {
 
   useEffect(() => {
     if (me) loadList().catch(() => setError(dictFor(me.uiLanguage).errorGeneric));
+  }, [me, loadList]);
+
+  // Al recuperar el foco de la ventana se refresca el listado: la puntualidad del punto de
+  // actividad no vista depende de estos refrescos (redesign-main-layout, D5).
+  useEffect(() => {
+    if (!me) return;
+    const onFocus = (): void => {
+      void loadList().catch(() => undefined);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
   }, [me, loadList]);
 
   if (me === undefined) {
@@ -240,6 +323,8 @@ export function App() {
     }
     setSessionStreaming(createdId, options.streaming);
     setLastNewGameOptions(options);
+    // La partida creada se marca como visitada: su punto de no leído no aparece al abrirla (D5).
+    setSessionLastSeen(createdId, Date.now());
     setActiveTitle(games.find((g) => g.id === gameId)?.title ?? gameId);
     setView({ kind: "conversation", id: createdId });
     void (async () => {
@@ -280,6 +365,29 @@ export function App() {
     setSettingsOpen(false);
   }
 
+  /** Fija o desfija la partida y refresca el listado (redesign-main-layout, D3). */
+  async function togglePin(id: string, pinned: boolean): Promise<void> {
+    try {
+      await api.updateSettings(id, { pinned });
+      await loadList();
+    } catch {
+      setError(dict.errorGeneric);
+    }
+  }
+
+  /** Renombra la partida: si falla, la promesa se rechaza para que la fila conserve el título. */
+  async function renameSession(id: string, title: string): Promise<void> {
+    await api.renameSession(id, title);
+    await loadList();
+  }
+
+  /** Estado ocupado de la conversación: marca la fila con spinner y refresca al terminar (D5). */
+  function handleBusyChange(busy: boolean): void {
+    const id = view.kind === "conversation" ? view.id : null;
+    setBusyId(busy && id !== null ? id : null);
+    if (!busy && id !== null) void loadList().catch(() => undefined);
+  }
+
   async function logout(): Promise<void> {
     await api.logout();
     setMe(null);
@@ -296,17 +404,39 @@ export function App() {
       >
         <div className="flex h-full w-72 flex-col gap-4 p-3">
           <div className="flex items-center justify-between gap-2">
-            <h1 className="text-base font-semibold tracking-tight">frotzia</h1>
-            <button
-              type="button"
-              aria-label={dict.games}
-              aria-expanded={navOpen}
-              title={dict.games}
-              onClick={() => setNavOpen(false)}
-              className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
-            >
-              <PanelIcon />
-            </button>
+            <h1 className="text-lg font-semibold tracking-tight">frotzia</h1>
+            {/* Acceso rápido (placeholder deshabilitado, redesign-main-layout D7) junto al
+                control del panel. */}
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled
+                aria-label={dict.search}
+                title={dict.search}
+                className="rounded-md p-1.5 text-zinc-400"
+              >
+                <SearchIcon />
+              </button>
+              <button
+                type="button"
+                disabled
+                aria-label={dict.library}
+                title={dict.library}
+                className="rounded-md p-1.5 text-zinc-400"
+              >
+                <LibraryIcon />
+              </button>
+              <button
+                type="button"
+                aria-label={dict.games}
+                aria-expanded={navOpen}
+                title={dict.games}
+                onClick={() => setNavOpen(false)}
+                className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
+              >
+                <PanelIcon />
+              </button>
+            </div>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
             <GameList
@@ -314,45 +444,88 @@ export function App() {
               sessions={sessions}
               games={games}
               activeId={view.kind === "conversation" ? view.id : null}
+              busyId={busyId}
               onOpen={(id) => {
                 setView({ kind: "conversation", id });
                 setActiveTitle(sessions.find((s) => s.id === id)?.title ?? null);
+                // Al visitar la partida se marca como vista: su punto de no leído desaparece (D5).
+                setSessionLastSeen(id, Date.now());
+                void loadList().catch(() => undefined);
                 // En pantallas estrechas la superposición se cierra al elegir partida.
                 if (window.innerWidth < 768) setNavOpen(false);
               }}
               onCreate={createGame}
               onDelete={(id) => void deleteGame(id)}
+              onTogglePin={(id, pinned) => void togglePin(id, pinned)}
+              onRename={(id, title) => renameSession(id, title)}
+              onError={setError}
             />
           </div>
-          {/* Pie fijo del panel: Administración (solo admins), Ajustes y Cerrar sesión
-              (add-runtime-settings-dialog D8, add-admin-panel). */}
-          <div className="flex shrink-0 flex-col gap-2 border-t border-zinc-200 pt-3">
-            {me.isAdmin && (
-              <button
-                type="button"
-                onClick={() => setAdminOpen(true)}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+          {/* Sección de usuario (redesign-main-layout, D6): avatar, nombre y etiqueta de
+              administrador; el menú con las acciones se abre sobre ella. */}
+          <div className="relative shrink-0 border-t border-zinc-200 pt-2">
+            <button
+              ref={userBtnRef}
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={userMenuOpen}
+              onClick={() => setUserMenuOpen((v) => !v)}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-zinc-100"
+            >
+              <UserIcon />
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate text-sm text-zinc-800">{userLabel(me)}</span>
+                {me.isAdmin && (
+                  <span className="truncate text-xs text-zinc-500">{dict.adminRoleAdmin}</span>
+                )}
+              </span>
+            </button>
+            {userMenuOpen && userBtnRef.current !== null && (
+              <MenuPopover
+                anchor={userBtnRef.current}
+                placement="top"
+                onClose={() => setUserMenuOpen(false)}
               >
-                <AdminIcon />
-                {dict.admin}
-              </button>
+                {me.isAdmin && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setAdminOpen(true);
+                      setUserMenuOpen(false);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+                  >
+                    <AdminIcon />
+                    {dict.admin}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setSettingsOpen(true);
+                    setUserMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+                >
+                  <GearIcon />
+                  {dict.settings}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setUserMenuOpen(false);
+                    void logout();
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+                >
+                  <LogoutIcon />
+                  {dict.logout}
+                </button>
+              </MenuPopover>
             )}
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
-            >
-              <GearIcon />
-              {dict.settings}
-            </button>
-            <button
-              type="button"
-              onClick={() => void logout()}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
-            >
-              <LogoutIcon />
-              {dict.logout}
-            </button>
           </div>
         </div>
       </nav>
@@ -365,8 +538,10 @@ export function App() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-4 py-2">
-          {!navOpen && (
+        {/* Cabecera de la app solo en vista de lista y con el panel oculto: con partida abierta
+            la cabecera la renderiza la propia conversación (redesign-main-layout, D1). */}
+        {view.kind === "list" && !navOpen && (
+          <header className="flex items-center gap-3 border-b border-zinc-200 px-4 py-2">
             <button
               type="button"
               aria-label={dict.games}
@@ -377,13 +552,8 @@ export function App() {
             >
               <PanelIcon />
             </button>
-          )}
-          {view.kind === "conversation" && activeTitle !== null && (
-            <span className="app-title truncate text-sm font-medium text-zinc-800">
-              {activeTitle}
-            </span>
-          )}
-        </header>
+          </header>
+        )}
         {error !== null && (
           <p role="alert" className="m-0 bg-red-50 px-4 py-2 text-sm text-red-700">
             {error}
@@ -393,7 +563,15 @@ export function App() {
           {view.kind === "list" ? (
             <p className="m-auto text-sm text-zinc-500">{dict.chooseGame}</p>
           ) : (
-            <Conversation key={view.id} dict={dict} sessionId={view.id} />
+            <Conversation
+              key={view.id}
+              dict={dict}
+              sessionId={view.id}
+              title={activeTitle}
+              showNavToggle={!navOpen}
+              onShowNav={() => setNavOpen(true)}
+              onBusyChange={handleBusyChange}
+            />
           )}
         </main>
       </div>

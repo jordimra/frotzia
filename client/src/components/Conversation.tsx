@@ -21,6 +21,13 @@ const RESTART = "/reiniciar";
 interface Props {
   readonly dict: Dict;
   readonly sessionId: string;
+  /** Título efectivo de la partida para la cabecera fusionada (redesign-main-layout, D1). */
+  readonly title?: string | null;
+  /** Muestra el control del panel lateral cuando el panel está oculto (D1). */
+  readonly showNavToggle?: boolean;
+  readonly onShowNav?: () => void;
+  /** Notifica si hay turno en curso para el spinner de la fila del panel (D5). */
+  readonly onBusyChange?: (busy: boolean) => void;
 }
 
 /** Mensaje de error al usuario. El texto escrito nunca se borra en un error. */
@@ -58,7 +65,14 @@ function noticeClass(severity: string): string {
   }
 }
 
-export function Conversation({ dict, sessionId }: Props) {
+export function Conversation({
+  dict,
+  sessionId,
+  title,
+  showNavToggle,
+  onShowNav,
+  onBusyChange,
+}: Props) {
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [input, setInput] = useState("");
@@ -78,6 +92,31 @@ export function Conversation({ dict, sessionId }: Props) {
   /** Segundos transcurridos esperando la estilización; se reinicia en cada turno enviado. */
   const [elapsed, setElapsed] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  /** Ref de onBusyChange: el efecto solo depende de `busy`, no de la identidad del callback. */
+  const busyChangeRef = useRef(onBusyChange);
+  /** Último estado de ocupación notificado al panel (evita repetir el del montaje). */
+  const notifiedBusyRef = useRef(false);
+
+  useEffect(() => {
+    busyChangeRef.current = onBusyChange;
+  });
+
+  // La conversación informa de sus transiciones de ocupación al panel lateral
+  // (redesign-main-layout, D5): se notifica en cada cambio de `busy` (no en el montaje, que ya
+  // Arranca libre) y al desmontar si quedó ocupada (p. ej. al cambiar de partida con un turno
+  // en curso) para que el spinner de la fila se libere.
+  useEffect(() => {
+    if (notifiedBusyRef.current === busy) return;
+    notifiedBusyRef.current = busy;
+    busyChangeRef.current?.(busy);
+  }, [busy]);
+
+  useEffect(
+    () => () => {
+      if (notifiedBusyRef.current) busyChangeRef.current?.(false);
+    },
+    [],
+  );
 
   // Al enviar y al llegar turnos, provisional, avisos o errores, la conversación baja al final.
   useEffect(() => {
@@ -301,9 +340,10 @@ export function Conversation({ dict, sessionId }: Props) {
     );
   }
 
-  // Ajustes de la partida: en la cabecera de la conversación, siempre visibles (fuera del scroll).
+  // Ajustes de la partida: en la cabecera fusionada, siempre visibles (fuera del scroll).
+  // Estilización y streaming son botones-icono con su texto como tooltip (redesign-main-layout, D2).
   const settings = (
-    <div className="settings flex flex-wrap items-center gap-4 text-sm text-zinc-500">
+    <div className="settings flex flex-wrap items-center gap-2 text-sm text-zinc-500">
       <label className="flex items-center gap-2">
         {dict.playerLanguage}
         <select
@@ -338,26 +378,34 @@ export function Conversation({ dict, sessionId }: Props) {
           ))}
         </select>
       </label>
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={detail.stylingEnabled}
-          disabled={busy}
-          onChange={(e) => void changeSetting({ stylingEnabled: e.target.checked })}
-        />
-        {dict.styling}
-      </label>
-      <label className="flex items-center gap-2">
-        <input
-          type="checkbox"
-          checked={streaming}
-          onChange={(e) => {
-            setStreaming(e.target.checked);
-            setSessionStreaming(sessionId, e.target.checked);
-          }}
-        />
-        {dict.streaming}
-      </label>
+      <button
+        type="button"
+        aria-pressed={detail.stylingEnabled}
+        aria-label={dict.styling}
+        title={dict.styling}
+        disabled={busy}
+        onClick={() => void changeSetting({ stylingEnabled: !detail.stylingEnabled })}
+        className={`rounded-md p-1.5 hover:bg-zinc-100 ${
+          detail.stylingEnabled ? "bg-zinc-200 text-zinc-900" : "text-zinc-400"
+        }`}
+      >
+        <StylingIcon />
+      </button>
+      <button
+        type="button"
+        aria-pressed={streaming}
+        aria-label={dict.streaming}
+        title={dict.streaming}
+        onClick={() => {
+          setStreaming(!streaming);
+          setSessionStreaming(sessionId, !streaming);
+        }}
+        className={`rounded-md p-1.5 hover:bg-zinc-100 ${
+          streaming ? "bg-zinc-200 text-zinc-900" : "text-zinc-400"
+        }`}
+      >
+        <StreamingIcon />
+      </button>
     </div>
   );
 
@@ -375,7 +423,26 @@ export function Conversation({ dict, sessionId }: Props) {
 
   return (
     <section className="flex min-h-0 flex-1 flex-col" aria-label={detail.gameId}>
-      <header className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-4 py-2">
+      {/* Cabecera única (redesign-main-layout, D1): título a la izquierda tras el control del
+          panel cuando está oculto, y los ajustes de la partida a la derecha. */}
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 px-4 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          {showNavToggle === true && onShowNav !== undefined && (
+            <button
+              type="button"
+              aria-label={dict.games}
+              aria-expanded={false}
+              title={dict.games}
+              onClick={onShowNav}
+              className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
+            >
+              <PanelIcon />
+            </button>
+          )}
+          {title !== null && title !== undefined && (
+            <span className="app-title truncate text-sm font-medium text-zinc-800">{title}</span>
+          )}
+        </div>
         {settings}
       </header>
 
@@ -647,6 +714,65 @@ function SpinnerIcon() {
       strokeLinecap="round"
     >
       <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+    </svg>
+  );
+}
+
+/** Icono de panel lateral (mostrar), igual al de App.tsx (redesign-main-layout, D1). */
+function PanelIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16" />
+    </svg>
+  );
+}
+
+/** Icono de estilización (varita mágica; redesign-main-layout, D2). */
+function StylingIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M5 3v4M3 5h4M6 17v4M4 19h4" />
+      <path d="M13 3l2.5 6.5L22 12l-6.5 2.5L13 21l-2.5-6.5L4 12l6.5-2.5L13 3z" />
+    </svg>
+  );
+}
+
+/** Icono de streaming (línea de actividad; redesign-main-layout, D2). */
+function StreamingIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
     </svg>
   );
 }

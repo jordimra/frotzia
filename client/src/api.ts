@@ -27,9 +27,12 @@ export interface GameItem {
 export interface SessionSummary {
   readonly id: string;
   readonly gameId: string;
+  /** Título efectivo (redesign-main-layout, D4): el personalizado si existe, si no el del juego. */
   readonly title: string;
   readonly activeTurn: number;
   readonly lastActivityAt: string;
+  /** true si la partida está fijada (subsección «Fijados» del panel lateral). */
+  readonly pinned: boolean;
   /** false si la partida terminó y no puede continuarse. */
   readonly continuable: boolean;
 }
@@ -296,8 +299,16 @@ export const api = {
   deleteSession: (id: string) => request<void>("DELETE", `/sessions/${encodeURIComponent(id)}`),
   updateSettings: (
     id: string,
-    settings: { playerLanguage?: string; gameLanguage?: string; stylingEnabled?: boolean },
+    settings: {
+      playerLanguage?: string;
+      gameLanguage?: string;
+      stylingEnabled?: boolean;
+      pinned?: boolean;
+    },
   ) => request<unknown>("PATCH", `/sessions/${encodeURIComponent(id)}/settings`, settings),
+  /** Cambia el título personalizado de la partida (redesign-main-layout, D4). */
+  renameSession: (id: string, title: string) =>
+    request<{ title: string }>("PATCH", `/sessions/${encodeURIComponent(id)}/title`, { title }),
   /** `resolved`: la entrada ya es un comando en el idioma del juego (elección de alternativa). */
   postTurn: (id: string, input: string, confirmed = false, resolved = false) =>
     request<InputResult>("POST", `/sessions/${encodeURIComponent(id)}/turns`, {

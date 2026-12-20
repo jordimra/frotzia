@@ -4,7 +4,9 @@ import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
 import {
   createRepositories,
+  isSessionPinned,
   sessionStatus,
+  sessionTitle,
   VersionConflictError,
   type Repositories,
 } from "../src/store/repositories.js";
@@ -216,6 +218,47 @@ describe("repositorios y transacciones (integración)", () => {
       expect(stuck?.statusError).toBe("creation_lost");
       expect(sessionStatus(await repos.playSessions.findById("ps-st-5"))).toBe("ready");
       expect(sessionStatus(await repos.playSessions.findById("ps-st-6"))).toBe("ready");
+    });
+  });
+
+  describe("partidas fijadas y título personalizado (redesign-main-layout)", () => {
+    const now = new Date();
+    const newSession = (id: string) => ({
+      _id: id,
+      userId: "u1",
+      gameId: "advent",
+      playerLanguage: "es",
+      stylingEnabled: true,
+      activeTurn: 0,
+      version: 0,
+      createdAt: now,
+      lastActivityAt: now,
+    });
+
+    it("setPinned persiste el estado fijado y lo alterna", async () => {
+      await repos.playSessions.create(newSession("ps-pin-1"));
+      expect(isSessionPinned((await repos.playSessions.findById("ps-pin-1")) ?? {})).toBe(false);
+      await repos.playSessions.setPinned("ps-pin-1", true);
+      expect(isSessionPinned((await repos.playSessions.findById("ps-pin-1")) ?? {})).toBe(true);
+      await repos.playSessions.setPinned("ps-pin-1", false);
+      expect(isSessionPinned((await repos.playSessions.findById("ps-pin-1")) ?? {})).toBe(false);
+    });
+
+    it("un documento heredado sin el campo pinned se lee como no fijado", async () => {
+      await repos.playSessions.create(newSession("ps-pin-2"));
+      const doc = await repos.playSessions.findById("ps-pin-2");
+      expect(doc?.pinned).toBeUndefined();
+      expect(isSessionPinned(doc ?? {})).toBe(false);
+    });
+
+    it("setCustomTitle guarda el título y sessionTitle aplica el fallback", async () => {
+      await repos.playSessions.create(newSession("ps-pin-3"));
+      const doc = await repos.playSessions.findById("ps-pin-3");
+      expect(sessionTitle(doc ?? {}, "Advent")).toBe("Advent");
+      await repos.playSessions.setCustomTitle("ps-pin-3", "Mi aventura");
+      const renamed = await repos.playSessions.findById("ps-pin-3");
+      expect(renamed?.customTitle).toBe("Mi aventura");
+      expect(sessionTitle(renamed ?? {}, "Advent")).toBe("Mi aventura");
     });
   });
 

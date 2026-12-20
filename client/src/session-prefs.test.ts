@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getLastNewGameOptions,
+  getSessionLastSeen,
   getSessionStreaming,
   removeSessionStreaming,
   setLastNewGameOptions,
+  setSessionLastSeen,
   setSessionStreaming,
 } from "./session-prefs.js";
 
@@ -58,6 +60,42 @@ describe("session-prefs: preferencia de streaming por partida", () => {
     expect(getSessionStreaming("s1")).toBe(false);
     expect(() => setSessionStreaming("s1", true)).not.toThrow();
     expect(() => removeSessionStreaming("s1")).not.toThrow();
+  });
+});
+
+describe("session-prefs: última visita por partida (redesign-main-layout)", () => {
+  it("una partida sin registro devuelve 0", () => {
+    expect(getSessionLastSeen("s1")).toBe(0);
+  });
+
+  it("guarda y recupera la última visita", () => {
+    setSessionLastSeen("s1", 1_700_000_000_000);
+    expect(getSessionLastSeen("s1")).toBe(1_700_000_000_000);
+  });
+
+  it("aisla los registros entre partidas distintas", () => {
+    setSessionLastSeen("a", 100);
+    setSessionLastSeen("b", 200);
+    expect(getSessionLastSeen("a")).toBe(100);
+    expect(getSessionLastSeen("b")).toBe(200);
+  });
+
+  it("un valor corrupto se lee como 0", () => {
+    window.localStorage.setItem("frotzia:session:s1:lastSeen", "no-es-un-número");
+    expect(getSessionLastSeen("s1")).toBe(0);
+  });
+
+  it("si el almacenamiento falla devuelve 0 y no lanza", () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new Error("storage blocked");
+      },
+      setItem: () => {
+        throw new Error("storage blocked");
+      },
+    });
+    expect(getSessionLastSeen("s1")).toBe(0);
+    expect(() => setSessionLastSeen("s1", 1)).not.toThrow();
   });
 });
 

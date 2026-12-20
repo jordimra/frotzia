@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GameList, sortSessions } from "./GameList.js";
 import { dictFor } from "../i18n.js";
-import { setLastNewGameOptions } from "../session-prefs.js";
+import { setLastNewGameOptions, setSessionLastSeen } from "../session-prefs.js";
 
 const dict = dictFor("en");
 
@@ -18,6 +18,7 @@ const sessions = [
     title: "Advent",
     activeTurn: 1,
     lastActivityAt: "2026-01-01T10:00:00.000Z",
+    pinned: false,
     continuable: true,
   },
   {
@@ -26,6 +27,7 @@ const sessions = [
     title: "Advent 2",
     activeTurn: 4,
     lastActivityAt: "2026-03-01T10:00:00.000Z",
+    pinned: false,
     continuable: true,
   },
 ];
@@ -51,6 +53,8 @@ describe("GameList (11.1)", () => {
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
     const items = screen.getAllByRole("listitem");
@@ -69,6 +73,8 @@ describe("GameList (11.1)", () => {
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
     const titles = screen
@@ -88,6 +94,8 @@ describe("GameList (11.1)", () => {
         onOpen={vi.fn()}
         onCreate={onCreate}
         onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
@@ -117,6 +125,8 @@ describe("GameList (11.1)", () => {
         onOpen={vi.fn()}
         onCreate={onCreate}
         onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
@@ -147,6 +157,8 @@ describe("GameList (11.1)", () => {
         onOpen={vi.fn()}
         onCreate={onCreate}
         onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
@@ -165,15 +177,19 @@ describe("GameList (11.1)", () => {
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         onDelete={onDelete}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
-    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: dict.gameMenu })[0]!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(dict.deleteWarning)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(onDelete).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: dict.gameMenu })[0]!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
     expect(onDelete).toHaveBeenCalledWith("new");
   });
@@ -188,9 +204,12 @@ describe("GameList (11.1)", () => {
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         onDelete={onDelete}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
-    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: dict.gameMenu })[0]!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     // Cancelar: no debe quedar dialog ni fondo en document.body
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -198,7 +217,8 @@ describe("GameList (11.1)", () => {
     expect(bg).toBeNull();
 
     // Confirmar: no debe quedar dialog ni fondo en document.body
-    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: dict.gameMenu })[0]!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     const bg2 = document.querySelector("[class*='fixed'][class*='z-40'][class*='bg-black']");
@@ -215,9 +235,12 @@ describe("GameList (11.1)", () => {
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         onDelete={onDelete}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
-    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: dict.gameMenu })[0]!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     const dialog = screen.getByRole("dialog");
     // After the portal fix, the dialog renders in document.body,
     // not as a descendant of GameList or any ancestor with transform/overflow.
@@ -244,6 +267,8 @@ describe("GameList: progreso y memoria del diálogo de nueva partida", () => {
         onOpen={vi.fn()}
         onCreate={onCreate}
         onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
@@ -279,6 +304,8 @@ describe("GameList: progreso y memoria del diálogo de nueva partida", () => {
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
@@ -303,6 +330,8 @@ describe("GameList: catálogo vacío (5.4)", () => {
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
     expect(screen.getByText("There are no stories available on the server.")).toBeTruthy();
@@ -330,6 +359,7 @@ describe("GameList: partidas finalizadas (4b.10)", () => {
             title: "Aisle",
             activeTurn: 1,
             lastActivityAt: "2026-03-01T10:00:00.000Z",
+            pinned: false,
             continuable: false,
           },
         ]}
@@ -337,6 +367,8 @@ describe("GameList: partidas finalizadas (4b.10)", () => {
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
     const lock = screen.getByRole("img", { name: dict.lockedGame });
@@ -354,6 +386,8 @@ describe("GameList: partidas finalizadas (4b.10)", () => {
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
     expect(screen.queryByRole("img", { name: dict.lockedGame })).toBeNull();
@@ -382,6 +416,8 @@ describe("GameList: juegos sin guardado (4b.8)", () => {
         onOpen={vi.fn()}
         onCreate={onCreate}
         onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
@@ -409,6 +445,8 @@ describe("GameList: juegos sin guardado (4b.8)", () => {
         onOpen={vi.fn()}
         onCreate={onCreate}
         onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
@@ -425,6 +463,8 @@ describe("GameList: juegos sin guardado (4b.8)", () => {
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
@@ -444,6 +484,8 @@ describe("GameList: estilo de los botones de acción (restyle-sidebar-buttons, 1
         onOpen={vi.fn()}
         onCreate={vi.fn()}
         onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
     // El nombre accesible «New game» se conserva a pesar del icono.
@@ -453,5 +495,297 @@ describe("GameList: estilo de los botones de acción (restyle-sidebar-buttons, 1
     expect(button.className).toContain("text-zinc-800");
     // El icono va a la izquierda del texto: primer elemento del botón.
     expect(button.firstElementChild?.tagName).toBe("svg");
+  });
+});
+
+describe("GameList: subsecciones plegables (redesign-main-layout, D7)", () => {
+  const pinnedSession = {
+    id: "pin1",
+    gameId: "advent",
+    title: "Fijada",
+    activeTurn: 2,
+    lastActivityAt: "2026-02-01T10:00:00.000Z",
+    pinned: true,
+    continuable: true,
+  };
+
+  function renderList(sessionsArg: readonly (typeof sessions)[number][], activeId?: string) {
+    return render(
+      <GameList
+        dict={dict}
+        sessions={sessionsArg}
+        games={games}
+        activeId={activeId}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+  }
+
+  it("«Fijados» solo aparece con partidas fijadas y «Partidas» solo con partidas", () => {
+    renderList(sessions);
+    expect(screen.getByRole("button", { name: dict.sidebarGames })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: dict.sidebarPinned })).toBeNull();
+
+    cleanup();
+    renderList([pinnedSession, ...sessions]);
+    expect(screen.getByRole("button", { name: dict.sidebarPinned })).toBeTruthy();
+    expect(screen.getByRole("button", { name: dict.sidebarGames })).toBeTruthy();
+
+    cleanup();
+    renderList([]);
+    expect(screen.queryByRole("button", { name: dict.sidebarPinned })).toBeNull();
+    expect(screen.queryByRole("button", { name: dict.sidebarGames })).toBeNull();
+    expect(screen.getByText(dict.noGames)).toBeTruthy();
+  });
+
+  it("cada subsección ordena por última actividad descendente", () => {
+    renderList([sessions[0]!, pinnedSession, sessions[1]!]);
+    // «Fijados» con la única fijada; «Partidas» con Advent 2 (más reciente) antes que Advent.
+    const lists = screen.getAllByRole("list");
+    expect(lists).toHaveLength(2);
+    const pinnedTitles = within(lists[0]!)
+      .getAllByRole("listitem")
+      .map((li) => li.querySelector(".title")?.textContent);
+    const gameTitles = within(lists[1]!)
+      .getAllByRole("listitem")
+      .map((li) => li.querySelector(".title")?.textContent);
+    expect(pinnedTitles).toEqual(["Fijada"]);
+    expect(gameTitles).toEqual(["Advent 2", "Advent"]);
+  });
+
+  it("plegar y desplegar una subsección refleja su estado en aria-expanded", () => {
+    renderList([pinnedSession, ...sessions]);
+    const header = screen.getByRole("button", { name: dict.sidebarGames });
+    expect(header.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+
+    fireEvent.click(header);
+    expect(header.getAttribute("aria-expanded")).toBe("false");
+    // Solo quedan las filas de la subsección «Fijados».
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+
+    fireEvent.click(header);
+    expect(header.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  });
+});
+
+describe("GameList: fila de partida (redesign-main-layout, D7)", () => {
+  it("cada fila lleva icono de mando y conserva título y última actividad", () => {
+    render(
+      <GameList
+        dict={dict}
+        sessions={sessions}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    expect(document.querySelectorAll(".gamepad")).toHaveLength(sessions.length);
+    expect(screen.getByText("Advent 2")).toBeTruthy();
+    expect(screen.getAllByText(new RegExp(dict.lastActivity)).length).toBe(sessions.length);
+  });
+
+  it("fijar llama a onTogglePin con el estado contrario y aria-pressed refleja el estado", () => {
+    const onTogglePin = vi.fn();
+    render(
+      <GameList
+        dict={dict}
+        sessions={[{ ...sessions[0]!, id: "pinned1", pinned: true }, sessions[1]!]}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={onTogglePin}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    const pin1 = screen.getByRole("button", { name: dict.unpin });
+    expect(pin1.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(pin1);
+    expect(onTogglePin).toHaveBeenCalledWith("pinned1", false);
+
+    const pin2 = screen.getByRole("button", { name: dict.pin });
+    expect(pin2.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(pin2);
+    expect(onTogglePin).toHaveBeenCalledWith("new", true);
+  });
+
+  it("las acciones (fijar y menú) comparten la ranura del indicador y se muestran on hover", () => {
+    render(
+      <GameList
+        dict={dict}
+        sessions={sessions}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    const indicator = document.querySelector(".row-indicator");
+    const actions = document.querySelector(".row-actions");
+    expect(indicator).not.toBeNull();
+    expect(actions).not.toBeNull();
+    // Las acciones aparecen al pasar el ratón o enfocar la fila; el indicador cede su ranura.
+    expect(indicator?.className).toContain("group-hover:opacity-0");
+    expect(actions?.className).toContain("opacity-0");
+    expect(actions?.className).toContain("group-hover:opacity-100");
+    expect(actions?.className).toContain("group-focus-within:opacity-100");
+  });
+});
+
+describe("GameList: renombrar en línea (redesign-main-layout, D4)", () => {
+  function openRowMenu(): void {
+    // El menú «...» de la primera fila (Advent 2, la más reciente).
+    fireEvent.click(screen.getAllByRole("button", { name: dict.gameMenu })[0]!);
+  }
+
+  it("Enter guarda el título editado", async () => {
+    const onRename = vi.fn().mockResolvedValue(undefined);
+    render(
+      <GameList
+        dict={dict}
+        sessions={sessions}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={onRename}
+      />,
+    );
+    openRowMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: dict.renameTitle }));
+    const input = screen.getByRole("textbox", { name: dict.renameTitle });
+    fireEvent.change(input, { target: { value: "  Mi aventura  " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(onRename).toHaveBeenCalledWith("new", "Mi aventura"));
+    // La edición en línea se cierra tras guardar.
+    expect(screen.queryByRole("textbox", { name: dict.renameTitle })).toBeNull();
+  });
+
+  it("Escape cancela la edición sin guardar", () => {
+    const onRename = vi.fn().mockResolvedValue(undefined);
+    render(
+      <GameList
+        dict={dict}
+        sessions={sessions}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={onRename}
+      />,
+    );
+    openRowMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: dict.renameTitle }));
+    const input = screen.getByRole("textbox", { name: dict.renameTitle });
+    fireEvent.change(input, { target: { value: "Otro título" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: dict.renameTitle })).toBeNull();
+    expect(onRename).not.toHaveBeenCalled();
+    // El título original vuelve a mostrarse.
+    expect(screen.getByText("Advent 2")).toBeTruthy();
+  });
+
+  it("un error al renombrar conserva el título y avisa", async () => {
+    const onRename = vi.fn().mockRejectedValue(new Error("boom"));
+    const onError = vi.fn();
+    render(
+      <GameList
+        dict={dict}
+        sessions={sessions}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={onRename}
+        onError={onError}
+      />,
+    );
+    openRowMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: dict.renameTitle }));
+    fireEvent.change(screen.getByRole("textbox", { name: dict.renameTitle }), {
+      target: { value: "Nuevo" },
+    });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: dict.renameTitle }), { key: "Enter" });
+    await waitFor(() => expect(onError).toHaveBeenCalledWith(dict.errorGeneric));
+    expect(screen.getByText("Advent 2")).toBeTruthy();
+  });
+});
+
+describe("GameList: indicadores de actividad (redesign-main-layout, D5)", () => {
+  function renderIndicators(extra?: {
+    readonly busyId?: string | null;
+    readonly activeId?: string | null;
+  }) {
+    return render(
+      <GameList
+        dict={dict}
+        sessions={sessions}
+        games={games}
+        activeId={extra?.activeId}
+        busyId={extra?.busyId}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+  }
+
+  it("la partida ocupada muestra spinner en su fila", () => {
+    renderIndicators({ busyId: "new" });
+    const spinner = screen.getByRole("img", { name: dict.busy });
+    expect(spinner.closest("li")?.querySelector(".title")?.textContent).toBe("Advent 2");
+  });
+
+  it("el punto de no leído aparece con actividad posterior a la última visita", () => {
+    renderIndicators({ activeId: "new" });
+    // «old» no está abierta y su actividad (2026-01-01) es posterior a la última visita (0).
+    expect(document.querySelectorAll(".unread-dot")).toHaveLength(1);
+    // La partida abierta no muestra punto aunque tenga actividad.
+    const activeRow = screen.getByText("Advent 2").closest("li");
+    expect(activeRow?.querySelector(".unread-dot")).toBeNull();
+  });
+
+  it("visitar la partida marca la última visita y el punto desaparece", () => {
+    const { rerender } = renderIndicators();
+    expect(document.querySelectorAll(".unread-dot")).toHaveLength(2);
+    setSessionLastSeen("new", Date.now());
+    setSessionLastSeen("old", Date.now());
+    rerender(
+      <GameList
+        dict={dict}
+        sessions={sessions}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    expect(document.querySelectorAll(".unread-dot")).toHaveLength(0);
+  });
+
+  it("sin actividad posterior no hay indicador", () => {
+    setSessionLastSeen("new", new Date("2026-06-01T10:00:00.000Z").getTime());
+    setSessionLastSeen("old", new Date("2026-06-01T10:00:00.000Z").getTime());
+    renderIndicators();
+    expect(document.querySelectorAll(".unread-dot")).toHaveLength(0);
+    expect(screen.queryByRole("img", { name: dict.busy })).toBeNull();
   });
 });

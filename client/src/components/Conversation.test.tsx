@@ -167,7 +167,7 @@ describe("Conversation: streaming (11.3)", () => {
         ]),
       );
     await open();
-    fireEvent.click(screen.getByRole("checkbox", { name: dict.streaming }));
+    fireEvent.click(screen.getByRole("button", { name: dict.streaming }));
     typeAndSend("look");
     expect(await screen.findByText("Hola")).toBeTruthy();
     expect(screen.queryByText("Hel")).toBeNull();
@@ -202,7 +202,7 @@ describe("Conversation: streaming (11.3)", () => {
         ]),
       );
     await open();
-    fireEvent.click(screen.getByRole("checkbox", { name: dict.streaming }));
+    fireEvent.click(screen.getByRole("button", { name: dict.streaming }));
     typeAndSend("look");
     await waitFor(() => expect(screen.getAllByText(dict.rawNotice).length).toBeGreaterThan(0));
     expect(screen.getByText("Hello")).toBeTruthy();
@@ -216,13 +216,13 @@ describe("Conversation: streaming (11.3)", () => {
       await new Promise(() => {}); // el turno nunca termina
     });
     await open();
-    fireEvent.click(screen.getByRole("checkbox", { name: dict.streaming }));
+    fireEvent.click(screen.getByRole("button", { name: dict.streaming }));
     typeAndSend("look");
     await waitFor(() => expect(screen.getByText("Parcial")).toBeTruthy());
     // El checkbox de streaming no depende de `busy`: alternarlo re-ejecuta los efectos de la
     // conversación, pero solo el terminal del stream de intro debe tocar el provisional
     // (fix-intro-stream-duplication, design.md D1).
-    fireEvent.click(screen.getByRole("checkbox", { name: dict.streaming }));
+    fireEvent.click(screen.getByRole("button", { name: dict.streaming }));
     expect(screen.getByText("Parcial")).toBeTruthy();
     expect(document.querySelector(".provisional")).not.toBeNull();
   });
@@ -241,7 +241,7 @@ describe("Conversation: indicador de progreso de estilización", () => {
   }
 
   function enableStreaming(): void {
-    fireEvent.click(screen.getByRole("checkbox", { name: dict.streaming }));
+    fireEvent.click(screen.getByRole("button", { name: dict.streaming }));
   }
 
   it("aparece con contador en 0 al enviar con streaming y estilización activos", async () => {
@@ -389,25 +389,96 @@ describe("Conversation: indicador de progreso de estilización", () => {
     expect(indicator()).toBeNull();
   });
 
-  it("la casilla de streaming se conserva por partida en localStorage", async () => {
+  it("el toggle de streaming se conserva por partida en localStorage", async () => {
     vi.mocked(api.getSession).mockResolvedValue(detailWith(base));
     render(<Conversation dict={dict} sessionId="s1" />);
     await screen.findByRole("textbox", { name: dict.inputPlaceholder });
-    fireEvent.click(screen.getByRole("checkbox", { name: dict.streaming }));
+    fireEvent.click(screen.getByRole("button", { name: dict.streaming }));
     expect(getSessionStreaming("s1")).toBe(true);
     cleanup();
 
     render(<Conversation dict={dict} sessionId="s2" />);
     await screen.findByRole("textbox", { name: dict.inputPlaceholder });
-    expect(screen.getByRole("checkbox", { name: dict.streaming })).not.toHaveProperty(
-      "checked",
-      true,
+    expect(screen.getByRole("button", { name: dict.streaming }).getAttribute("aria-pressed")).toBe(
+      "false",
     );
     cleanup();
 
     render(<Conversation dict={dict} sessionId="s1" />);
     await screen.findByRole("textbox", { name: dict.inputPlaceholder });
-    expect(screen.getByRole("checkbox", { name: dict.streaming })).toHaveProperty("checked", true);
+    expect(screen.getByRole("button", { name: dict.streaming }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+  });
+});
+
+describe("Conversation: cabecera fusionada y toggles icono (redesign-main-layout, D1/D2)", () => {
+  it("muestra el título en la cabecera única junto a los ajustes", async () => {
+    render(<Conversation dict={dict} sessionId="s1" title="Mi aventura" />);
+    await screen.findByRole("textbox", { name: dict.inputPlaceholder });
+    const title = document.querySelector(".app-title");
+    expect(title?.textContent).toBe("Mi aventura");
+    // La cabecera contiene título y ajustes: una sola cabecera en la conversación.
+    const header = title?.closest("header");
+    expect(header).not.toBeNull();
+    expect(within(header!).getByRole("button", { name: dict.styling })).toBeTruthy();
+    // Cabecera única: la conversación solo renderiza un <header>.
+    expect(document.querySelectorAll("header")).toHaveLength(1);
+  });
+
+  it("sin título la cabecera no muestra .app-title", async () => {
+    render(<Conversation dict={dict} sessionId="s1" />);
+    await screen.findByRole("textbox", { name: dict.inputPlaceholder });
+    expect(document.querySelector(".app-title")).toBeNull();
+  });
+
+  it("muestra el control del panel solo cuando se indica", async () => {
+    const onShowNav = vi.fn();
+    render(<Conversation dict={dict} sessionId="s1" showNavToggle onShowNav={onShowNav} />);
+    await screen.findByRole("textbox", { name: dict.inputPlaceholder });
+    fireEvent.click(screen.getByRole("button", { name: dict.games }));
+    expect(onShowNav).toHaveBeenCalled();
+
+    cleanup();
+    render(<Conversation dict={dict} sessionId="s1" />);
+    await screen.findByRole("textbox", { name: dict.inputPlaceholder });
+    expect(screen.queryByRole("button", { name: dict.games })).toBeNull();
+  });
+
+  it("los toggles de estilización y streaming son botones-icono con tooltip y aria-pressed", async () => {
+    vi.mocked(api.updateSettings).mockResolvedValue({});
+    // Tras cambiar la estilización, la recarga devuelve la partida con el ajuste aplicado.
+    vi.mocked(api.getSession)
+      .mockResolvedValueOnce(detailWith(base))
+      .mockResolvedValue({ ...detailWith(base), stylingEnabled: true });
+    render(<Conversation dict={dict} sessionId="s1" />);
+    await screen.findByRole("textbox", { name: dict.inputPlaceholder });
+
+    const styling = screen.getByRole("button", { name: dict.styling });
+    expect(styling).toHaveProperty("title", dict.styling);
+    expect(styling.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(styling);
+    await waitFor(() =>
+      expect(api.updateSettings).toHaveBeenCalledWith("s1", { stylingEnabled: true }),
+    );
+    expect(styling.getAttribute("aria-pressed")).toBe("true");
+
+    const streaming = screen.getByRole("button", { name: dict.streaming });
+    expect(streaming).toHaveProperty("title", dict.streaming);
+    expect(streaming.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(streaming);
+    expect(streaming.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("informa del estado ocupado con onBusyChange", async () => {
+    const onBusyChange = vi.fn();
+    vi.mocked(api.postTurn).mockReturnValue(new Promise(() => {})); // el turno nunca termina
+    render(<Conversation dict={dict} sessionId="s1" onBusyChange={onBusyChange} />);
+    await screen.findByRole("textbox", { name: dict.inputPlaceholder });
+    // En el montaje no se notifica (ya se arranca libre).
+    expect(onBusyChange).not.toHaveBeenCalled();
+    typeAndSend("look");
+    await waitFor(() => expect(onBusyChange).toHaveBeenCalledWith(true));
   });
 });
 

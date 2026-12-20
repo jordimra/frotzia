@@ -51,6 +51,34 @@ export function removeSessionStreaming(sessionId: string): void {
   }
 }
 
+function lastSeenKey(sessionId: string): string {
+  return `${KEY_PREFIX}${sessionId}:lastSeen`;
+}
+
+/**
+ * Epoch ms de la última visita del usuario a la partida (redesign-main-layout, D5); `0` si no hay
+ * registro o el almacenamiento falla. Al comparar con `lastActivityAt` del listado produce el
+ * punto de actividad no vista.
+ */
+export function getSessionLastSeen(sessionId: string): number {
+  try {
+    const raw = window.localStorage.getItem(lastSeenKey(sessionId));
+    const parsed = raw === null ? Number.NaN : Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Guarda la última visita a la partida; si no se puede, lo ignora de forma segura. */
+export function setSessionLastSeen(sessionId: string, atMs: number): void {
+  try {
+    window.localStorage.setItem(lastSeenKey(sessionId), String(Math.floor(atMs)));
+  } catch {
+    // Almacenamiento no disponible: la visita simplemente no se registra.
+  }
+}
+
 /**
  * Ajustes usados al crear la última partida; `null` si no hay preferencia guardada, los datos
  * son inválidos o el almacenamiento falla.
