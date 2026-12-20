@@ -44,6 +44,20 @@ El sistema SHALL permitir a usuarios autenticados consultar la ficha de IFDB de 
 - **WHEN** la ficha incluye una descarga jugable en Z-code pero su host no está en la allowlist
 - **THEN** esa opción se muestra solo como referencia externa
 
+### Requirement: Descripción bibliográfica en la ficha de IFDB
+
+La ficha de juego de IFDB SHALL exponer, además de sus datos bibliográficos existentes, la descripción del juego cuando IFDB la declare. Si la ficha de IFDB no incluye descripción, la respuesta MUST NOT incluir la clave. Los errores de consulta de la ficha MUST ser los mismos errores explícitos ya definidos para ella.
+
+#### Scenario: Ficha con descripción
+
+- **WHEN** se consulta la ficha de un juego de IFDB cuya ficha declara descripción
+- **THEN** la respuesta incluye esa descripción junto a sus demás datos bibliográficos
+
+#### Scenario: Ficha sin descripción
+
+- **WHEN** se consulta la ficha de un juego de IFDB que no declara descripción
+- **THEN** la respuesta no incluye la clave de descripción
+
 ### Requirement: Descarga segura de juegos
 
 La descarga que inicie el servidor MUST usar https, su host MUST pertenecer a la allowlist con coincidencia exacta, MUST NOT seguir redirecciones hacia hosts fuera de ella y el tamaño recibido MUST NOT exceder un tope configurable. Antes de escribir el fichero en el directorio de historias, el sistema MUST validar que tiene una cabecera Z-machine válida. Una descarga fallida MUST NOT dejar ficheros parciales en el directorio y MUST responder un error explícito.
