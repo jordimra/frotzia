@@ -25,6 +25,7 @@ import {
   setSessionStreaming,
 } from "./session-prefs.js";
 import { dictFor, type Dict } from "./i18n.js";
+import { APP_VERSION, BUILD_ID } from "./build-info.js";
 
 type View = { readonly kind: "list" } | { readonly kind: "conversation"; readonly id: string };
 
@@ -596,7 +597,15 @@ export function App() {
       >
         <div className="flex h-full w-[340px] flex-col gap-4 p-3">
           <div className="flex items-center justify-between gap-2">
-            <h1 className="text-lg font-semibold tracking-tight">frotzia</h1>
+            <div className="flex items-baseline gap-1.5">
+              <h1 className="text-lg font-semibold tracking-tight">frotzia</h1>
+              {/* Versión y build en tenue y letra pequeña: el build es la marca temporal UTC del
+                  bundle inyectada en tiempo de compilación (client/vite.config.ts). */}
+              <span className="text-xs font-normal text-zinc-400">
+                v{APP_VERSION}
+                {BUILD_ID !== null ? ` · build ${BUILD_ID}` : ""}
+              </span>
+            </div>
             {/* Acceso rápido (move-search-to-modal: «Buscar» abre el modal de búsqueda) junto al
                 control del panel; «Biblioteca» se renderiza debajo de «Nueva partida». */}
             <div className="flex items-center gap-1">

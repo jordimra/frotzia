@@ -1220,3 +1220,16 @@ describe("App: carga progresiva del listado (add-session-infinite-scroll)", () =
     expect(api.deleteSession).toHaveBeenCalledWith("s52");
   });
 });
+
+describe("App: versión y build junto al título", () => {
+  it("el panel muestra la versión y el build en letra pequeña junto a «frotzia»", async () => {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    render(<App />);
+    // Versión canónica (server/src/version.ts) y build UTC del bundle, ambos inyectados en
+    // tiempo de compilación por client/vite.config.ts.
+    expect(await screen.findByText(/^v\d+\.\d+\.\d+ · build \d{8}\.\d{4}$/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "frotzia" })).toBeTruthy();
+  });
+});
