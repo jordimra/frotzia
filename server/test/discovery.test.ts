@@ -2,7 +2,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { deriveGameId, discoverStories } from "../src/game/discovery.js";
+import { deriveGameId, discoverStories, MAX_INTRO_INPUTS } from "../src/game/discovery.js";
 import { loadCatalog } from "../src/game/catalog.js";
 
 const FIXTURES = resolve(import.meta.dirname, "../../fixtures/stories");
@@ -166,11 +166,25 @@ describe("discoverStories: introInputs y saves", () => {
     copyFileSync(join(FIXTURES, "Advent.z5"), join(dir, "Advent.z5"));
     writeFileSync(
       join(dir, "catalog.json"),
-      JSON.stringify({ stories: [{ file: "Advent.z5", introInputs: Array(11).fill("a") }] }),
+      JSON.stringify({
+        stories: [{ file: "Advent.z5", introInputs: Array(MAX_INTRO_INPUTS + 1).fill("a") }],
+      }),
     );
     const found = await discoverStories(dir);
     expect(found.entries).toEqual([]);
     expect(found.warnings.some((w) => w.includes("Advent.z5"))).toBe(true);
+  });
+
+  it("el tope de entradas de introducción es aceptado tal cual", async () => {
+    copyFileSync(join(FIXTURES, "Advent.z5"), join(dir, "Advent.z5"));
+    const inputs = Array(MAX_INTRO_INPUTS).fill(" ");
+    writeFileSync(
+      join(dir, "catalog.json"),
+      JSON.stringify({ stories: [{ file: "Advent.z5", introInputs: inputs }] }),
+    );
+    const found = await discoverStories(dir);
+    expect(found.entries[0]?.introInputs).toEqual(inputs);
+    expect(found.warnings).toEqual([]);
   });
 
   it("un saves que no es booleano deja el juego fuera del catálogo", async () => {

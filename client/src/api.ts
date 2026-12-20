@@ -22,6 +22,11 @@ export interface GameItem {
   readonly release: number;
   /** Descripción del manifiesto (add-game-library, D6); ausente si no se declara. */
   readonly description?: string;
+  /**
+   * Entradas de introducción curadas en el manifiesto (admin-game-intro-inputs); ausentes si no
+   * se declaran. Cada entrada es una línea enviada al juego tras la introducción ("" = Enter).
+   */
+  readonly introInputs?: readonly string[];
   /** Idioma del juego fijado en BD; null si todavía no se conoce (add-admin-panel: sección Partidas). */
   readonly gameLanguage: string | null;
   /** Estado de la detección/fijación del idioma del juego. */
@@ -477,6 +482,17 @@ export const api = {
       "PATCH",
       `/admin/games/${encodeURIComponent(gameId)}/description`,
       { description },
+    ),
+  /**
+   * Fija las entradas de introducción de un juego en el manifiesto (admin-game-intro-inputs);
+   * `null` en la respuesta significa que se quitaron las declaraciones. Las entradas se envían
+   * tal cual (sin recortar): cada una es una pulsación y la cadena vacía es Enter.
+   */
+  updateGameIntroInputs: (gameId: string, introInputs: readonly string[]) =>
+    request<{ gameId: string; introInputs: readonly string[] | null }>(
+      "PATCH",
+      `/admin/games/${encodeURIComponent(gameId)}/intro-inputs`,
+      { introInputs },
     ),
 };
 

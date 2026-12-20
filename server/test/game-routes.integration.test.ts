@@ -23,6 +23,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
 import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import { MAX_INTRO_INPUTS } from "../src/game/discovery.js";
 import { parseZHeader, type ZHeader } from "../src/game/zheader.js";
 import { ProcessPool } from "../src/game/process-pool.js";
 import { Interpreter } from "../src/game/interpreter.js";
@@ -2002,6 +2003,255 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
         });
         const games = list.json().games as Array<{ id: string; description?: string }>;
         expect(games.find((g) => g.id === "advent")?.description).toBe("Descripción recargada.");
+      } finally {
+        // El catálogo es compartido entre tests del describe: se restaura su contenido.
+        catalog.length = 0;
+        catalog.push(original);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // Curaduría de entradas de introducción (admin-game-intro-inputs): mismo patrón de manifiesto
+  // que la descripción, pero las entradas NO se recortan (cada una es una pulsación enviada
+  // tal cual al juego: los espacios son significativos y la cadena vacía es Enter).
+  function patchIntroInputs(
+    app: FastifyInstance,
+    a: { cookie: string; csrf: string },
+    gameId: string,
+    introInputs: readonly string[],
+  ) {
+    return app.inject({
+      method: "PATCH",
+      url: `/admin/games/${gameId}/intro-inputs`,
+      headers: {
+        cookie: a.cookie,
+        origin: ORIGIN,
+        "x-csrf-token": a.csrf,
+        "content-type": "application/json",
+      },
+      payload: { introInputs },
+    });
+  }
+
+  it("fijar las entradas de introducción fusiona la entrada y recarga el catálogo", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-intro-"));
+    try {
+      writeFileSync(
+        join(dir, "catalog.json"),
+        JSON.stringify({
+          stories: [
+            { file: "aisle.z5", gameId: "aisle", title: "Aisle" },
+            { file: "Advent.z5", gameId: "advent", title: "Advent", description: "curada" },
+          ],
+        }),
+      );
+      const reload = vi.fn(async () => undefined);
+      const app = buildApp({ storiesDir: dir, reloadCatalog: reload });
+      const a = await adminWithSession("intro-fijar");
+      const res = await patchIntroInputs(app, a, "advent", [" ", "", "j"]);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ gameId: "advent", introInputs: [" ", "", "j"] });
+      const manifest = JSON.parse(readFileSync(join(dir, "catalog.json"), "utf8")) as {
+        stories: Array<Record<string, unknown>>;
+      };
+      expect(manifest.stories).toEqual([
+        { file: "aisle.z5", gameId: "aisle", title: "Aisle" },
+        {
+          file: "Advent.z5",
+          gameId: "advent",
+          title: "Advent",
+          description: "curada",
+          introInputs: [" ", "", "j"],
+        },
+      ]);
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("fijar las entradas de un juego sin entrada en el manifiesto crea la entrada", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-intro-"));
+    try {
+      const app = buildApp({ storiesDir: dir });
+      const a = await adminWithSession("intro-sin-entrada");
+      const res = await patchIntroInputs(app, a, "advent", ["j"]);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ gameId: "advent", introInputs: ["j"] });
+      const manifest = JSON.parse(readFileSync(join(dir, "catalog.json"), "utf8")) as {
+        stories: Array<Record<string, unknown>>;
+      };
+      expect(manifest.stories).toEqual([{ file: "Advent.z5", introInputs: ["j"] }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("vaciar las entradas de introducción borra la declaración y conserva el resto", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-intro-"));
+    try {
+      writeFileSync(
+        join(dir, "catalog.json"),
+        JSON.stringify({
+          stories: [
+            {
+              file: "Advent.z5",
+              gameId: "advent",
+              title: "Advent",
+              introInputs: ["j"],
+              description: "d",
+            },
+          ],
+        }),
+      );
+      const app = buildApp({ storiesDir: dir });
+      const a = await adminWithSession("intro-vaciar");
+      const res = await patchIntroInputs(app, a, "advent", []);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ gameId: "advent", introInputs: null });
+      const manifest = JSON.parse(readFileSync(join(dir, "catalog.json"), "utf8")) as {
+        stories: Array<Record<string, unknown>>;
+      };
+      expect(manifest.stories).toEqual([
+        { file: "Advent.z5", gameId: "advent", title: "Advent", description: "d" },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("las entradas de introducción se persisten tal cual, sin recorte", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-intro-"));
+    try {
+      const app = buildApp({ storiesDir: dir });
+      const a = await adminWithSession("intro-sin-recorte");
+      const res = await patchIntroInputs(app, a, "advent", ["  x  ", "", " "]);
+      expect(res.statusCode).toBe(200);
+      expect(res.json().introInputs).toEqual(["  x  ", "", " "]);
+      const manifest = JSON.parse(readFileSync(join(dir, "catalog.json"), "utf8")) as {
+        stories: Array<Record<string, unknown>>;
+      };
+      expect(manifest.stories[0]?.introInputs).toEqual(["  x  ", "", " "]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("una lista que excede el máximo responde 400 sin tocar el manifiesto", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-intro-"));
+    try {
+      const app = buildApp({ storiesDir: dir });
+      const a = await adminWithSession("intro-demasiadas");
+      const res = await patchIntroInputs(app, a, "advent", Array(MAX_INTRO_INPUTS + 1).fill("a"));
+      expect(res.statusCode).toBe(400);
+      expect(existsSync(join(dir, "catalog.json"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("una entrada demasiado larga responde 400 sin tocar el manifiesto", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-intro-"));
+    try {
+      const app = buildApp({ storiesDir: dir });
+      const a = await adminWithSession("intro-larga");
+      const res = await patchIntroInputs(app, a, "advent", ["x".repeat(201)]);
+      expect(res.statusCode).toBe(400);
+      expect(existsSync(join(dir, "catalog.json"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("una entrada con salto de línea responde 400 sin tocar el manifiesto", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-intro-"));
+    try {
+      const app = buildApp({ storiesDir: dir });
+      const a = await adminWithSession("intro-salto");
+      const res = await patchIntroInputs(app, a, "advent", ["a\nb"]);
+      expect(res.statusCode).toBe(400);
+      expect(existsSync(join(dir, "catalog.json"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("un gameId fuera del catálogo responde 404 sin tocar el manifiesto (introInputs)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-intro-"));
+    try {
+      const original = JSON.stringify({ stories: [] });
+      writeFileSync(join(dir, "catalog.json"), original);
+      const app = buildApp({ storiesDir: dir });
+      const a = await adminWithSession("intro-404");
+      const res = await patchIntroInputs(app, a, "nadie", ["j"]);
+      expect(res.statusCode).toBe(404);
+      expect(readFileSync(join(dir, "catalog.json"), "utf8")).toBe(original);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("un usuario que no es administrador recibe 403 (introInputs)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-intro-"));
+    try {
+      const app = buildApp({ storiesDir: dir });
+      const a = await userWithSession("intro-no-admin");
+      const res = await patchIntroInputs(app, a, "advent", ["j"]);
+      expect(res.statusCode).toBe(403);
+      expect(existsSync(join(dir, "catalog.json"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("un manifiesto ilegible responde 500 sin escribir nada (introInputs)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-intro-"));
+    try {
+      // catalog.json como directorio: la lectura falla en cualquier plataforma.
+      mkdirSync(join(dir, "catalog.json"));
+      const app = buildApp({ storiesDir: dir });
+      const a = await adminWithSession("intro-ilegible");
+      const res = await patchIntroInputs(app, a, "advent", ["j"]);
+      expect(res.statusCode).toBe(500);
+      expect(res.json().error).toBe("manifest_error");
+      expect(statSync(join(dir, "catalog.json")).isDirectory()).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("el listado expone las entradas de introducción solo cuando se declaran y sin reinicio", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-intro-"));
+    try {
+      const original = catalog.find((g) => g.gameId === "advent");
+      if (!original) throw new Error("advent fuera del catálogo de prueba");
+      const reload = vi.fn(async () => {
+        catalog.length = 0;
+        catalog.push({ ...original, introInputs: [" ", "j"] });
+      });
+      const app = buildApp({ storiesDir: dir, reloadCatalog: reload });
+      const a = await adminWithSession("intro-listado");
+      try {
+        // Sin declarar: el juego no incluye la clave en el listado.
+        const before = await app.inject({
+          method: "GET",
+          url: "/games",
+          headers: { cookie: a.cookie },
+        });
+        const gamesBefore = before.json().games as Array<{ id: string; introInputs?: string[] }>;
+        expect(gamesBefore.find((g) => g.id === "advent")?.introInputs).toBeUndefined();
+        // Al fijar con recarga del catálogo vivo, el listado las expone de inmediato.
+        const res = await patchIntroInputs(app, a, "advent", [" ", "j"]);
+        expect(res.statusCode).toBe(200);
+        const after = await app.inject({
+          method: "GET",
+          url: "/games",
+          headers: { cookie: a.cookie },
+        });
+        const gamesAfter = after.json().games as Array<{ id: string; introInputs?: string[] }>;
+        expect(gamesAfter.find((g) => g.id === "advent")?.introInputs).toEqual([" ", "j"]);
       } finally {
         // El catálogo es compartido entre tests del describe: se restaura su contenido.
         catalog.length = 0;

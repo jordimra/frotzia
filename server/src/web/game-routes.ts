@@ -13,7 +13,7 @@ import type { MongoClient } from "mongodb";
 import type { AuthDeps } from "../auth/login.js";
 import { isSupportedLanguage } from "../auth/languages.js";
 import type { CatalogGame } from "../game/catalog.js";
-import { MAX_DESCRIPTION_CHARS } from "../game/discovery.js";
+import { introInputSchema, MAX_DESCRIPTION_CHARS, MAX_INTRO_INPUTS } from "../game/discovery.js";
 import {
   ManifestError,
   createSerialQueue,
@@ -332,6 +332,69 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     },
   );
 
+  // Administración: curaduría de las entradas de introducción de un juego
+  // (admin-game-intro-inputs). A diferencia de la descripción, las entradas NO se recortan:
+  // cada una es una pulsación enviada tal cual al juego (los espacios son significativos y la
+  // cadena vacía es una pulsación de Enter). La lista vacía borra la declaración del manifiesto.
+  const introInputsBody = z.object({
+    introInputs: z
+      .array(introInputSchema)
+      .max(MAX_INTRO_INPUTS, "demasiadas entradas de introducción"),
+  });
+  app.patch<{ Params: { gameId: string } }>(
+    "/admin/games/:gameId/intro-inputs",
+    { preHandler: [auth, requireAdmin] },
+    async (req, reply) => {
+      const body = introInputsBody.safeParse(req.body);
+      if (!body.success)
+        return reply
+          .code(400)
+          .send({ error: "invalid_request", message: "entradas de introducción no válidas" });
+      const game = gameById(req.params.gameId);
+      if (!game)
+        return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      const introInputs = body.data.introInputs;
+      const fileName = basename(game.absolutePath);
+      try {
+        await manifestQueue.run(async () => {
+          const stories = await readManifestStories(deps.storiesDir);
+          const index = findManifestEntryIndex(stories, fileName, game.gameId);
+          if (index === -1) {
+            // Sin entrada previa sólo hace falta escribirla si hay entradas que declarar.
+            if (introInputs.length > 0)
+              await writeManifestStories(deps.storiesDir, [
+                ...stories,
+                { file: fileName, introInputs },
+              ]);
+          } else {
+            const entry = stories[index];
+            const next: Record<string, unknown> =
+              typeof entry === "object" && entry !== null
+                ? { ...(entry as Record<string, unknown>), file: fileName }
+                : { file: fileName };
+            if (introInputs.length === 0) delete next.introInputs;
+            else next.introInputs = introInputs;
+            await writeManifestStories(
+              deps.storiesDir,
+              stories.map((s, i) => (i === index ? next : s)),
+            );
+          }
+          await deps.reloadCatalog();
+        });
+      } catch (err) {
+        // Sin logger de Fastify, este log es la única constancia de un fallo de manifiesto.
+        console.error(`[catálogo] curaduría de introInputs fallida (${game.gameId}):`, err);
+        if (err instanceof ManifestError)
+          return reply.code(500).send({ error: "manifest_error", message: err.message });
+        throw err;
+      }
+      return reply.send({
+        gameId: game.gameId,
+        introInputs: introInputs.length === 0 ? null : introInputs,
+      });
+    },
+  );
+
   app.get("/games", { preHandler: auth }, async () => {
     // gameLanguage y estado de confirmación viven en el documento del juego (no en el catálogo
     // del filesystem): se leen del repositorio para cumplir «Listado del catálogo» (game-catalog).
@@ -348,6 +411,8 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
           version: g.header.version,
           release: g.header.release,
           ...(g.description !== undefined ? { description: g.description } : {}),
+          // Las entradas de introducción viajan solo cuando se declaran (admin-game-intro-inputs).
+          ...(g.introInputs.length > 0 ? { introInputs: g.introInputs } : {}),
           gameLanguage: doc?.gameLanguage.code ?? null,
           languageStatus: doc?.status ?? "pending",
           saveVerb: doc?.saveVerb ?? SAVE_VERB,

@@ -8,7 +8,7 @@ const STORY_FILE = /\.z[1-8]$/i;
 /** Manifiesto opcional en el directorio de historias: títulos e ids asignados a mano. */
 export const MANIFEST_NAME = "catalog.json";
 /** Tope de entradas de introducción por historia y de longitud de cada entrada. */
-export const MAX_INTRO_INPUTS = 10;
+export const MAX_INTRO_INPUTS = 16;
 export const MAX_INTRO_INPUT_CHARS = 200;
 /** Tope de longitud de la descripción de una historia en el manifiesto (add-game-library, D6). */
 export const MAX_DESCRIPTION_CHARS = 2000;
@@ -16,8 +16,9 @@ export const MAX_DESCRIPTION_CHARS = 2000;
 /**
  * Una entrada de introducción es una línea que el servidor envía al juego tras la introducción.
  * La cadena vacía es una pulsación (Enter sin teclas). No puede llevar saltos de línea.
+ * Compartida con la ruta de curaduría de administración (admin-game-intro-inputs).
  */
-const introInputSchema = z
+export const introInputSchema = z
   .string()
   .max(MAX_INTRO_INPUT_CHARS, "la entrada de introducción es demasiado larga")
   .refine((s) => !/[\r\n]/.test(s), "la entrada de introducción no puede llevar saltos de línea");

@@ -168,6 +168,12 @@ export interface Dict {
   readonly adminGameEdit: string;
   readonly adminGameFetch: string;
   readonly adminGameFetchNone: string;
+  /** Curaduría de entradas de introducción (admin-game-intro-inputs). */
+  readonly adminGameIntroInputs: string;
+  readonly adminGameIntroInputsHint: string;
+  readonly adminGameIntroInputAdd: string;
+  readonly adminGameIntroInputRemove: string;
+  readonly adminGameIntroInputEnter: string;
   readonly adminStatusUsers: string;
   readonly adminStatusGames: string;
   readonly adminStatusPlaySessions: string;
@@ -338,6 +344,12 @@ const EN: Dict = {
   adminGameEdit: "Edit game",
   adminGameFetch: "Get description from IFDB",
   adminGameFetchNone: "No matches in IFDB.",
+  adminGameIntroInputs: "Intro inputs",
+  adminGameIntroInputsHint:
+    "Lines sent to the game after the intro, before saving. An empty input presses Enter.",
+  adminGameIntroInputAdd: "Add input",
+  adminGameIntroInputRemove: "Remove input",
+  adminGameIntroInputEnter: "⏎ Enter",
   adminStatusUsers: "Users",
   adminStatusGames: "Games",
   adminStatusPlaySessions: "Game sessions",
@@ -510,6 +522,12 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminGameEdit: "Editar juego",
     adminGameFetch: "Obtener descripción de IFDB",
     adminGameFetchNone: "Sin coincidencias en IFDB.",
+    adminGameIntroInputs: "Entradas de introducción",
+    adminGameIntroInputsHint:
+      "Líneas que se envían al juego tras la introducción, antes de guardar. Una entrada vacía es pulsar Intro.",
+    adminGameIntroInputAdd: "Añadir entrada",
+    adminGameIntroInputRemove: "Quitar entrada",
+    adminGameIntroInputEnter: "⏎ Intro",
     adminStatusUsers: "Usuarios",
     adminStatusGames: "Juegos",
     adminStatusPlaySessions: "Partidas",
@@ -683,6 +701,12 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminGameEdit: "Spiel bearbeiten",
     adminGameFetch: "Beschreibung von IFDB holen",
     adminGameFetchNone: "Keine Treffer in IFDB.",
+    adminGameIntroInputs: "Intro-Eingaben",
+    adminGameIntroInputsHint:
+      "Zeilen, die dem Spiel nach der Intro vor dem Speichern gesendet werden. Eine leere Eingabe drückt Enter.",
+    adminGameIntroInputAdd: "Eingabe hinzufügen",
+    adminGameIntroInputRemove: "Eingabe entfernen",
+    adminGameIntroInputEnter: "⏎ Enter",
     adminStatusUsers: "Benutzer",
     adminStatusGames: "Spiele",
     adminStatusPlaySessions: "Partien",
@@ -854,6 +878,12 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminGameEdit: "Modifier le jeu",
     adminGameFetch: "Récupérer la description depuis IFDB",
     adminGameFetchNone: "Aucune correspondance dans IFDB.",
+    adminGameIntroInputs: "Saisies d'introduction",
+    adminGameIntroInputsHint:
+      "Lignes envoyées au jeu après l'introduction, avant la sauvegarde. Une saisie vide appuie sur Entrée.",
+    adminGameIntroInputAdd: "Ajouter une saisie",
+    adminGameIntroInputRemove: "Supprimer la saisie",
+    adminGameIntroInputEnter: "⏎ Entrée",
     adminStatusUsers: "Utilisateurs",
     adminStatusGames: "Jeux",
     adminStatusPlaySessions: "Parties",
@@ -1026,6 +1056,12 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminGameEdit: "Modifica il gioco",
     adminGameFetch: "Ottieni la descrizione da IFDB",
     adminGameFetchNone: "Nessuna corrispondenza in IFDB.",
+    adminGameIntroInputs: "Input di introduzione",
+    adminGameIntroInputsHint:
+      "Righe inviate al gioco dopo l'introduzione, prima del salvataggio. Un input vuoto preme Invio.",
+    adminGameIntroInputAdd: "Aggiungi input",
+    adminGameIntroInputRemove: "Rimuovi input",
+    adminGameIntroInputEnter: "⏎ Invio",
     adminStatusUsers: "Utenti",
     adminStatusGames: "Giochi",
     adminStatusPlaySessions: "Partite",
@@ -1197,6 +1233,12 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminGameEdit: "Editar jogo",
     adminGameFetch: "Obter descrição do IFDB",
     adminGameFetchNone: "Sem correspondências no IFDB.",
+    adminGameIntroInputs: "Entradas de introdução",
+    adminGameIntroInputsHint:
+      "Linhas enviadas ao jogo após a introdução, antes de gravar. Uma entrada vazia prime Enter.",
+    adminGameIntroInputAdd: "Adicionar entrada",
+    adminGameIntroInputRemove: "Remover entrada",
+    adminGameIntroInputEnter: "⏎ Enter",
     adminStatusUsers: "Utilizadores",
     adminStatusGames: "Jogos",
     adminStatusPlaySessions: "Partidas",

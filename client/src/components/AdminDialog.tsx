@@ -3,8 +3,11 @@
  * Estado. Se inicializa con los datos vigentes de los endpoints admin y cada sección opera de
  * forma independiente; los errores del servidor (salvo las salvaguardas de degradación, con texto
  * propio) se muestran sin cerrarse. El listado de juegos comparte la geometría de la biblioteca y
- * de nueva partida (mismo módulo game-row-grid), con sus columnas propias de idioma, verbo y
- * acciones con edición en línea.
+ * de nueva partida (mismo módulo game-row-grid), con sus columnas propias de idioma y verbo. La
+ * edición (admin-game-intro-inputs, D4) no vive en las filas: éstas son de solo visualización y
+ * pulsar una fila (o su lápiz) abre un panel de detalle fijo abajo del modal (patrón de la
+ * biblioteca) con descripción, idioma, verbo de guardar y editor de entradas de introducción, y
+ * las acciones cancelar, guardar y obtener.
  */
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -37,17 +40,27 @@ type RevokeConfirm =
   | { readonly kind: "one"; readonly sessionId: string }
   | { readonly kind: "all"; readonly userId: string };
 
-/** Formulario de una fila de la sección Juegos. */
+/** Borrador de edición de un juego (panel de detalle inferior). */
 interface GameForm {
   /** "" = sin fijar (solo válido si el juego aún no tiene idioma). */
   readonly language: string;
   readonly saveVerb: string;
   /** Descripción curada en el manifiesto; "" = sin descripción declarada. */
   readonly description: string;
+  /** Entradas de introducción borrador: cada una se envía al juego tal cual. */
+  readonly introInputs: readonly string[];
 }
 
 /** Tope de la descripción del manifiesto (esquema del servidor, MAX_DESCRIPTION_CHARS). */
 const MAX_DESCRIPTION_CHARS = 2000;
+/** Topes del catálogo replicados en cliente (esquema de discovery.ts, admin-game-intro-inputs D5). */
+const MAX_INTRO_INPUTS = 16;
+const MAX_INTRO_INPUT_CHARS = 200;
+
+/** Si dos listas de entradas de introducción coinciden en contenido (el orden importa). */
+function sameIntroInputs(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((v, i) => b[i] === v);
+}
 
 /** Texto de un error admin: las salvaguardas de degradación llevan mensaje propio (D3). */
 function adminErrorText(dict: Dict, err: unknown): string {
@@ -88,17 +101,6 @@ const ICON_PROPS = {
   strokeLinejoin: "round",
 } as const;
 
-/** Icono de guardar (disquete). */
-function SaveIcon() {
-  return (
-    <svg {...ICON_PROPS}>
-      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
-      <polyline points="17 21 17 13 7 13 7 21" />
-      <polyline points="7 3 7 8 15 8" />
-    </svg>
-  );
-}
-
 /** Icono de editar juego (lápiz). */
 function EditIcon() {
   return (
@@ -109,23 +111,12 @@ function EditIcon() {
   );
 }
 
-/** Icono de cancelar edición (aspa simple). */
+/** Icono de quitar una entrada (aspa simple). */
 function CancelIcon() {
   return (
     <svg {...ICON_PROPS}>
       <line x1="18" y1="6" x2="6" y2="18" />
       <line x1="6" y1="6" x2="18" y2="18" />
-    </svg>
-  );
-}
-
-/** Icono de obtener metadatos de IFDB (nube con flecha de descarga). */
-function FetchIcon() {
-  return (
-    <svg {...ICON_PROPS}>
-      <path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2" />
-      <path d="M12 12v9" />
-      <path d="m8 17 4 4 4-4" />
     </svg>
   );
 }
@@ -186,8 +177,8 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
 
   const [games, setGames] = useState<readonly GameItem[] | null>(null);
   const [gameForms, setGameForms] = useState<Record<string, GameForm>>({});
-  /** Fila de juegos en edición: los controles solo se montan en esta fila. */
-  const [editingGame, setEditingGame] = useState<string | null>(null);
+  /** Fila de juegos seleccionada: abre el panel de detalle inferior (null: nada visible). */
+  const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
   const [gamesBusy, setGamesBusy] = useState<string | null>(null);
   const [gamesError, setGamesError] = useState<string | null>(null);
   const [gamesSaved, setGamesSaved] = useState<string | null>(null);
@@ -212,7 +203,7 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
     };
   }, [dict]);
 
-  // Los formularios de juegos se inicializan una vez con los valores vigentes del catálogo.
+  // Los borradores de juegos se inicializan una vez con los valores vigentes del catálogo.
   useEffect(() => {
     if (games === null) return;
     setGameForms(
@@ -223,6 +214,7 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
             language: g.gameLanguage ?? "",
             saveVerb: g.saveVerb,
             description: g.description ?? "",
+            introInputs: g.introInputs ?? [],
           },
         ]),
       ),
@@ -240,6 +232,11 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
     }
     return [...byUser.entries()];
   }, [sessions]);
+
+  /** Juego seleccionado para el panel de detalle: sus datos vienen del listado. */
+  const selectedGame = games?.find((g) => g.id === selectedGameId);
+  const selectedForm: GameForm | undefined =
+    selectedGameId !== null ? gameForms[selectedGameId] : undefined;
 
   async function toggleAdmin(user: AdminUser): Promise<void> {
     setUsersBusy(user.id);
@@ -304,8 +301,21 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
       setGamesError(dict.errorGeneric);
       return;
     }
+    // Las entradas de introducción se curan en su propio endpoint (admin-game-intro-inputs):
+    // se validan con las reglas del catálogo pero NO se recortan (cada entrada es una pulsación;
+    // los espacios son significativos y la cadena vacía es Enter).
+    const introInputs = form.introInputs;
+    const introChanged = !sameIntroInputs(introInputs, game.introInputs ?? []);
+    if (
+      introChanged &&
+      (introInputs.length > MAX_INTRO_INPUTS ||
+        introInputs.some((s) => s.length > MAX_INTRO_INPUT_CHARS))
+    ) {
+      setGamesError(dict.errorGeneric);
+      return;
+    }
     const hasPatch = Object.keys(patch).length > 0;
-    if (!hasPatch && !descriptionChanged) return;
+    if (!hasPatch && !descriptionChanged && !introChanged) return;
     setGamesBusy(game.id);
     setGamesError(null);
     setGamesSaved(null);
@@ -313,6 +323,7 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
       let savedLanguage: string | null = game.gameLanguage;
       let savedSaveVerb = game.saveVerb;
       let savedDescription: string | null = game.description ?? null;
+      let savedIntroInputs: readonly string[] = game.introInputs ?? [];
       if (hasPatch) {
         const res = await api.updateGameAdmin(game.id, patch);
         savedLanguage = res.gameLanguage.code;
@@ -338,28 +349,40 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
             : list,
         );
       }
-      // Sincroniza el formulario con lo guardado: si se vuelve a entrar en edición se ven los
-      // valores reales del manifiesto (recortados), no el borrador previo.
+      if (introChanged) {
+        const res = await api.updateGameIntroInputs(game.id, introInputs);
+        savedIntroInputs = res.introInputs ?? [];
+        setGames((list) =>
+          list
+            ? list.map((g) =>
+                g.id === game.id ? { ...g, introInputs: res.introInputs ?? undefined } : g,
+              )
+            : list,
+        );
+      }
+      // Sincroniza el borrador con lo guardado: si se vuelve a abrir el panel se ven los valores
+      // reales persistidos (descripción recortada, entradas tal cual), no el borrador previo.
       setGameForms((forms) => ({
         ...forms,
         [game.id]: {
           language: savedLanguage ?? "",
           saveVerb: savedSaveVerb,
           description: savedDescription ?? "",
+          introInputs: savedIntroInputs,
         },
       }));
       setGamesSaved(game.id);
-      // Al confirmar, la fila sale del modo edición y vuelve a visualización con los
-      // valores recién guardados.
-      setEditingGame(null);
+      // Al confirmar, el panel de detalle se cierra y el listado muestra lo recién guardado.
+      setSelectedGameId(null);
     } catch (err) {
+      // El error se muestra en el pie sin cerrar el panel: el borrador se conserva para reintentar.
       setGamesError(adminErrorText(dict, err));
     } finally {
       setGamesBusy(null);
     }
   }
 
-  /** Cancelar la edición: la fila vuelve a los valores vigentes del listado. */
+  /** Cancelar la edición: el borrador vuelve a los valores vigentes del listado y se cierra. */
   function cancelGameEdit(game: GameItem): void {
     setGameForms((forms) => ({
       ...forms,
@@ -367,9 +390,10 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
         language: game.gameLanguage ?? "",
         saveVerb: game.saveVerb,
         description: game.description ?? "",
+        introInputs: game.introInputs ?? [],
       },
     }));
-    setEditingGame(null);
+    setSelectedGameId(null);
   }
 
   /**
@@ -396,14 +420,57 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
     }
   }
 
-  function setGameField(gameId: string, field: keyof GameForm, value: string): void {
+  function setGameField(
+    gameId: string,
+    field: Exclude<keyof GameForm, "introInputs">,
+    value: string,
+  ): void {
     setGameForms((forms) => ({
       ...forms,
       [gameId]: {
-        ...(forms[gameId] ?? { language: "", saveVerb: "", description: "" }),
+        ...(forms[gameId] ?? { language: "", saveVerb: "", description: "", introInputs: [] }),
         [field]: value,
       },
     }));
+  }
+
+  /** Edita la entrada de introducción en la posición i: lo escrito se envía tal cual. */
+  function setIntroInput(gameId: string, index: number, value: string): void {
+    setGameForms((forms) => {
+      const form = forms[gameId];
+      if (form === undefined) return forms;
+      return {
+        ...forms,
+        [gameId]: {
+          ...form,
+          introInputs: form.introInputs.map((v, i) => (i === index ? value : v)),
+        },
+      };
+    });
+  }
+
+  /** Añade una entrada vacía al final (una pulsación de Enter); al tope, el botón se deshabilita. */
+  function addIntroInput(gameId: string): void {
+    setGameForms((forms) => {
+      const form = forms[gameId];
+      if (form === undefined || form.introInputs.length >= MAX_INTRO_INPUTS) return forms;
+      return { ...forms, [gameId]: { ...form, introInputs: [...form.introInputs, ""] } };
+    });
+  }
+
+  /** Quita la entrada de la posición i (para reordenar se quita y se vuelve a añadir). */
+  function removeIntroInput(gameId: string, index: number): void {
+    setGameForms((forms) => {
+      const form = forms[gameId];
+      if (form === undefined) return forms;
+      return {
+        ...forms,
+        [gameId]: {
+          ...form,
+          introInputs: form.introInputs.filter((_, i) => i !== index),
+        },
+      };
+    });
   }
 
   const tabs: readonly { readonly id: Tab; readonly label: string }[] = [
@@ -608,9 +675,9 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
             {tab === "games" && games !== null && (
               <div className="flex flex-col">
                 {/* Geometría compartida con la biblioteca y nueva partida (mismas columnas
-                      base —juego | versión | descripción— más las de administración: idioma,
-                      verbo y acciones). Los controles de edición solo se montan en la fila
-                      pulsada (editingGame); el resto muestra los valores vigentes como texto. */}
+                      base —juego | versión | descripción— más las de administración: idioma y
+                      verbo). Las filas son de solo visualización: pulsar una fila (o su lápiz)
+                      abre el panel de detalle inferior (admin-game-intro-inputs, D4). */}
                 <div className={`${GAME_LIST_HEADER_CLASS} ${GAME_ROW_COLS_ADMIN_CLASS}`}>
                   <span>{dict.gameListColGame}</span>
                   <span>{dict.gameListColVersion}</span>
@@ -621,22 +688,20 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                 </div>
                 <ul className="m-0 flex list-none flex-col gap-1 p-0">
                   {games.map((g) => {
-                    const form = gameForms[g.id];
-                    if (form === undefined) return null;
-                    const editing = editingGame === g.id;
+                    const selected = selectedGameId === g.id;
                     return (
                       <li
                         key={g.id}
                         tabIndex={0}
-                        onClick={() => setEditingGame(editing ? null : g.id)}
+                        onClick={() => setSelectedGameId(selected ? null : g.id)}
                         onKeyDown={(e) => {
-                          if (!editing && (e.key === "Enter" || e.key === " ")) {
+                          if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
-                            setEditingGame(g.id);
+                            setSelectedGameId(selected ? null : g.id);
                           }
                         }}
-                        className={`group ${GAME_ROW_BASE_CLASS} ${GAME_ROW_COLS_ADMIN_CLASS} ${
-                          editing ? "bg-zinc-100" : "cursor-pointer hover:bg-zinc-50"
+                        className={`group ${GAME_ROW_BASE_CLASS} ${GAME_ROW_COLS_ADMIN_CLASS} cursor-pointer ${
+                          selected ? "bg-zinc-100" : "hover:bg-zinc-50"
                         }`}
                       >
                         <span className="min-w-0 truncate text-sm font-medium text-zinc-900">
@@ -645,112 +710,26 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                         <span className="text-xs text-zinc-500">
                           v{g.version} · {dict.libraryRelease} {g.release}
                         </span>
-                        {/* Descripción curada en el manifiesto (admin-game-curation): en
-                                visualización se trunca; en edición, campo de texto. */}
-                        {editing ? (
-                          <input
-                            aria-label={dict.libraryDescription}
-                            className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
-                            type="text"
-                            value={form.description}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={(e) => setGameField(g.id, "description", e.target.value)}
-                          />
-                        ) : (
-                          <span className="min-w-0 truncate text-zinc-700">
-                            {g.description ?? dict.adminGameNotSet}
-                          </span>
-                        )}
-                        {editing ? (
-                          <select
-                            aria-label={dict.gameLanguage}
-                            className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
-                            value={form.language}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={(e) => setGameField(g.id, "language", e.target.value)}
-                          >
-                            {g.gameLanguage === null && (
-                              <option value="">{dict.adminGameNotSet}</option>
-                            )}
-                            {UI_LANGUAGES.map((l) => (
-                              <option key={l} value={l}>
-                                {l}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <span className="min-w-0 truncate text-zinc-700">
-                            {g.gameLanguage ?? dict.adminGameNotSet}
-                          </span>
-                        )}
-                        {editing ? (
-                          <input
-                            aria-label={dict.adminSaveVerb}
-                            className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
-                            type="text"
-                            value={form.saveVerb}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={(e) => setGameField(g.id, "saveVerb", e.target.value)}
-                          />
-                        ) : (
-                          <span className="min-w-0 truncate text-zinc-700">{g.saveVerb}</span>
-                        )}
-                        {/* Fuera de edición, el icono de lápiz activa la fila (se ve al
-                                hover/foco); en edición, cancelar, guardar y obtener. */}
+                        <span className="min-w-0 truncate text-zinc-700">
+                          {g.description ?? dict.adminGameNotSet}
+                        </span>
+                        <span className="min-w-0 truncate text-zinc-700">
+                          {g.gameLanguage ?? dict.adminGameNotSet}
+                        </span>
+                        <span className="min-w-0 truncate text-zinc-700">{g.saveVerb}</span>
+                        {/* El lápiz selecciona la fila (igual que pulsarla): se ve al hover/foco. */}
                         <span className="flex items-center justify-end gap-0.5">
-                          {editing ? (
-                            <>
-                              <button
-                                type="button"
-                                aria-label={dict.cancel}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  cancelGameEdit(g);
-                                }}
-                                className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
-                              >
-                                <CancelIcon />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={gamesBusy === g.id}
-                                aria-busy={gamesBusy === g.id}
-                                aria-label={dict.settingsSave}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void saveGame(g);
-                                }}
-                                className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50"
-                              >
-                                <SaveIcon />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={gamesBusy === g.id}
-                                aria-busy={gamesBusy === g.id}
-                                aria-label={dict.adminGameFetch}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void fetchDescriptionFromIfdb(g);
-                                }}
-                                className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50"
-                              >
-                                <FetchIcon />
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              aria-label={dict.adminGameEdit}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setEditingGame(g.id);
-                              }}
-                              className={`rounded-md p-1.5 text-zinc-600 ${HOVER_ACTION_CLASSES}`}
-                            >
-                              <EditIcon />
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            aria-label={dict.adminGameEdit}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedGameId(selected ? null : g.id);
+                            }}
+                            className={`rounded-md p-1.5 text-zinc-600 ${HOVER_ACTION_CLASSES}`}
+                          >
+                            <EditIcon />
+                          </button>
                         </span>
                       </li>
                     );
@@ -780,6 +759,128 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
               </dl>
             )}
           </div>
+          {/* Panel de detalle del juego seleccionado (admin-game-intro-inputs, D4): fijo abajo
+                del modal (patrón de la biblioteca). Aquí se editan descripción, idioma, verbo de
+                guardar y entradas de introducción —no en las filas—; cancelar restaura el
+                borrador, guardar encadena los endpoints que cambiaron y obtener vuelca la
+                descripción de IFDB al campo editable. */}
+          {tab === "games" && selectedGame !== undefined && selectedForm !== undefined && (
+            <div className="relative shrink-0 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2">
+              <p className="m-0 text-sm font-medium text-zinc-900">{selectedGame.title}</p>
+              <div className="mt-1 flex flex-wrap items-end gap-2">
+                <label className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="text-xs text-zinc-500">{dict.libraryDescription}</span>
+                  <input
+                    aria-label={dict.libraryDescription}
+                    className="h-7 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
+                    type="text"
+                    maxLength={MAX_DESCRIPTION_CHARS}
+                    value={selectedForm.description}
+                    onChange={(e) => setGameField(selectedGame.id, "description", e.target.value)}
+                  />
+                </label>
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-xs text-zinc-500">{dict.gameLanguage}</span>
+                  <select
+                    aria-label={dict.gameLanguage}
+                    className="h-7 rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
+                    value={selectedForm.language}
+                    onChange={(e) => setGameField(selectedGame.id, "language", e.target.value)}
+                  >
+                    {selectedGame.gameLanguage === null && (
+                      <option value="">{dict.adminGameNotSet}</option>
+                    )}
+                    {UI_LANGUAGES.map((l) => (
+                      <option key={l} value={l}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-xs text-zinc-500">{dict.adminSaveVerb}</span>
+                  <input
+                    aria-label={dict.adminSaveVerb}
+                    className="h-7 rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
+                    type="text"
+                    value={selectedForm.saveVerb}
+                    onChange={(e) => setGameField(selectedGame.id, "saveVerb", e.target.value)}
+                  />
+                </label>
+              </div>
+              {/* Editor de entradas de introducción (D5): una fila por entrada; las vacías se
+                    distinguen con el placeholder de Enter. Sin reordenación: para reordenar se
+                    quita y se vuelve a añadir (non-goal del cambio). */}
+              <div className="mt-2 flex flex-col gap-1">
+                <span className="text-xs font-medium text-zinc-700">
+                  {dict.adminGameIntroInputs}
+                </span>
+                <p className="m-0 text-xs text-zinc-500">{dict.adminGameIntroInputsHint}</p>
+                {selectedForm.introInputs.length > 0 && (
+                  <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                    {selectedForm.introInputs.map((entry, i) => (
+                      <li key={i} className="flex items-center gap-1">
+                        <input
+                          aria-label={`${dict.adminGameIntroInputs} ${i + 1}`}
+                          className="h-7 min-w-0 flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
+                          type="text"
+                          maxLength={MAX_INTRO_INPUT_CHARS}
+                          placeholder={dict.adminGameIntroInputEnter}
+                          value={entry}
+                          onChange={(e) => setIntroInput(selectedGame.id, i, e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          aria-label={dict.adminGameIntroInputRemove}
+                          onClick={() => removeIntroInput(selectedGame.id, i)}
+                          className="shrink-0 rounded-md p-1 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-800"
+                        >
+                          <CancelIcon />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <button
+                  type="button"
+                  disabled={selectedForm.introInputs.length >= MAX_INTRO_INPUTS}
+                  onClick={() => addIntroInput(selectedGame.id)}
+                  className="self-start rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+                >
+                  {dict.adminGameIntroInputAdd}
+                </button>
+              </div>
+              <div className="mt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={gamesBusy === selectedGame.id}
+                  aria-busy={gamesBusy === selectedGame.id}
+                  onClick={() => cancelGameEdit(selectedGame)}
+                  className="rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+                >
+                  {dict.cancel}
+                </button>
+                <button
+                  type="button"
+                  disabled={gamesBusy === selectedGame.id}
+                  aria-busy={gamesBusy === selectedGame.id}
+                  onClick={() => void fetchDescriptionFromIfdb(selectedGame)}
+                  className="rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+                >
+                  {dict.adminGameFetch}
+                </button>
+                <button
+                  type="button"
+                  disabled={gamesBusy === selectedGame.id}
+                  aria-busy={gamesBusy === selectedGame.id}
+                  onClick={() => void saveGame(selectedGame)}
+                  className="rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
+                >
+                  {dict.settingsSave}
+                </button>
+              </div>
+            </div>
+          )}
         </>
       )}
       {/* Pie del diálogo: la confirmación y los errores de la pestaña de juegos se muestran abajo

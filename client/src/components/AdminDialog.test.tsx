@@ -1,7 +1,8 @@
 /**
  * Diálogo de administración (add-admin-panel, 4.1–4.3): estado del sistema, gestión de usuarios
- * con salvaguardas, revocación de sesiones con confirmación y curaduría de juegos (idioma, verbo
- * de guardar y descripción, con obtener de IFDB; admin-game-curation).
+ * con salvaguardas, revocación de sesiones con confirmación y curaduría de juegos (panel de
+ * detalle inferior con idioma, verbo de guardar, descripción y entradas de introducción;
+ * admin-game-curation y admin-game-intro-inputs).
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -31,6 +32,7 @@ vi.mock("../api.js", async (importOriginal) => {
       adminStatus: vi.fn(),
       updateGameAdmin: vi.fn(),
       updateGameDescription: vi.fn(),
+      updateGameIntroInputs: vi.fn(),
       searchIfdb: vi.fn(),
       getIfdbGame: vi.fn(),
     },
@@ -100,6 +102,37 @@ const GAMES_WITH_DESC: GameItem[] = [
     version: 5,
     release: 1,
     description: "Descripción original.",
+    gameLanguage: null,
+    languageStatus: "pending",
+    saveVerb: "save",
+  },
+];
+
+/** Juego con entradas de introducción declaradas: editor del panel de detalle. */
+const GAMES_WITH_INTRO: GameItem[] = [
+  {
+    id: "intro",
+    title: "Intro",
+    savesSupported: true,
+    version: 5,
+    release: 1,
+    introInputs: [" ", "j"],
+    gameLanguage: null,
+    languageStatus: "pending",
+    saveVerb: "save",
+  },
+];
+
+/** Juego con descripción y entradas a la vez: prueba del encadenado de endpoints. */
+const GAMES_MIXED: GameItem[] = [
+  {
+    id: "mixto",
+    title: "Mixto",
+    savesSupported: true,
+    version: 5,
+    release: 1,
+    description: "Descripción original.",
+    introInputs: [" "],
     gameLanguage: null,
     languageStatus: "pending",
     saveVerb: "save",
@@ -236,12 +269,20 @@ describe("AdminDialog: sesiones", () => {
 });
 
 describe("AdminDialog: juegos", () => {
-  /** Pulsa la fila de un juego para entrar (o salir) de su modo de edición. */
+  /** Pulsa la fila de un juego: abre (o cierra) el panel de detalle inferior. */
   function clickRow(dialog: HTMLElement, title: string): void {
-    fireEvent.click(within(dialog).getByText(title));
+    // El título también encabeza el panel de detalle; la fila va primero en el DOM.
+    const [row] = within(dialog).getAllByText(title);
+    if (row === undefined) throw new Error(`fila no encontrada: ${title}`);
+    fireEvent.click(row);
   }
 
-  it("muestra el listado con la geometría compartida y monta los controles solo al activar la fila", async () => {
+  /** Entrada de introducción n (1-based) del panel de detalle. */
+  function introInput(dialog: HTMLElement, n: number): HTMLInputElement {
+    return within(dialog).getByLabelText(`${dict.adminGameIntroInputs} ${n}`) as HTMLInputElement;
+  }
+
+  it("las filas son de solo visualización y pulsar una abre el panel de detalle", async () => {
     const dialog = await openDialog();
     clickTab(dialog, dict.adminTabGames);
     // Cabeceras compartidas (juego, versión, descripción) más las de administración
@@ -261,18 +302,29 @@ describe("AdminDialog: juegos", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]!.className).toContain(GAME_ROW_BASE_CLASS);
     expect(rows[0]!.className).toContain(GAME_ROW_COLS_ADMIN_CLASS);
-    // Sin activar: los valores vigentes se muestran como texto y no hay controles montados.
+    // Sin seleccionar: los valores vigentes se muestran como texto y no hay controles.
     expect(within(dialog).getByText("save")).toBeTruthy();
     expect(within(dialog).queryByRole("combobox")).toBeNull();
     expect(within(dialog).queryByRole("textbox")).toBeNull();
-    // El icono de editar activa la fila y monta sus controles (idioma, verbo y descripción).
-    fireEvent.click(within(dialog).getByRole("button", { name: dict.adminGameEdit }));
+    // Pulsar la fila abre el panel de detalle con los campos y las acciones.
+    clickRow(dialog, "Advent");
     expect(within(dialog).getByRole("combobox")).toBeTruthy();
-    expect(within(dialog).getAllByRole("textbox")).toHaveLength(2);
-    // Volver a pulsar la fila cierra la edición y desmonta los controles.
+    expect(within(dialog).getAllByRole("textbox")).toHaveLength(2); // descripción + verbo
+    expect(within(dialog).getByRole("button", { name: dict.cancel })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: dict.settingsSave })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: dict.adminGameFetch })).toBeTruthy();
+    // Volver a pulsar la fila seleccionada deselecciona y cierra el panel.
     clickRow(dialog, "Advent");
     expect(within(dialog).queryByRole("combobox")).toBeNull();
     expect(within(dialog).queryByRole("textbox")).toBeNull();
+  });
+
+  it("el icono de editar también abre el panel de detalle", async () => {
+    const dialog = await openDialog();
+    clickTab(dialog, dict.adminTabGames);
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.adminGameEdit }));
+    expect(within(dialog).getByRole("combobox")).toBeTruthy();
+    expect(within(dialog).getAllByRole("textbox")).toHaveLength(2);
   });
 
   it("la pestaña de juegos se titula con el equivalente de «Juegos» en cada idioma", async () => {
@@ -284,12 +336,13 @@ describe("AdminDialog: juegos", () => {
     expect(await within(dialog).findByRole("tab", { name: "Juegos" })).toBeTruthy();
   });
 
-  it("cancelar la edición restaura los valores vigentes", async () => {
+  it("cancelar restaura los valores vigentes y cierra el panel", async () => {
     const dialog = await openDialog(GAMES_WITH_DESC);
     clickTab(dialog, dict.adminTabGames);
     clickRow(dialog, "Curado");
-    const desc = within(dialog).getByLabelText(dict.libraryDescription);
-    fireEvent.change(desc, { target: { value: "Borrador descartado." } });
+    fireEvent.change(within(dialog).getByLabelText(dict.libraryDescription), {
+      target: { value: "Borrador descartado." },
+    });
     fireEvent.click(within(dialog).getByRole("button", { name: dict.cancel }));
     expect(within(dialog).queryByRole("combobox")).toBeNull();
     expect(within(dialog).getByText("Descripción original.")).toBeTruthy();
@@ -308,7 +361,7 @@ describe("AdminDialog: juegos", () => {
       target: { value: " Nueva descripción. " },
     });
     fireEvent.click(within(dialog).getByRole("button", { name: dict.settingsSave }));
-    // El servidor recibe la descripción recortada y la fila confirma el cambio.
+    // El servidor recibe la descripción recortada y el pie confirma el cambio.
     await waitFor(() =>
       expect(api.updateGameDescription).toHaveBeenCalledWith("curado", "Nueva descripción."),
     );
@@ -317,7 +370,7 @@ describe("AdminDialog: juegos", () => {
     const saved = within(dialog).getByText(dict.adminGameSaved);
     const close = within(dialog).getByRole("button", { name: dict.adminClose });
     expect(saved.parentElement).toBe(close.parentElement);
-    // Al guardar, la fila sale del modo edición y muestra en visualización lo guardado.
+    // Al guardar, el panel se cierra y el listado muestra lo guardado en visualización.
     expect(within(dialog).queryByRole("textbox")).toBeNull();
     expect(within(dialog).queryByRole("combobox")).toBeNull();
     expect(within(dialog).getByText("Nueva descripción.")).toBeTruthy();
@@ -337,7 +390,7 @@ describe("AdminDialog: juegos", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: dict.settingsSave }));
     await waitFor(() => expect(api.updateGameDescription).toHaveBeenCalledWith("curado", ""));
     expect(await within(dialog).findByText(dict.adminGameSaved)).toBeTruthy();
-    // Al guardar, la fila sale del modo edición: la descripción anterior ya no se muestra.
+    // Al guardar, el panel se cierra: la descripción anterior ya no se muestra.
     expect(within(dialog).queryByRole("textbox")).toBeNull();
     expect(within(dialog).queryByText("Descripción original.")).toBeNull();
   });
@@ -390,6 +443,121 @@ describe("AdminDialog: juegos", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: dict.settingsSave }));
     expect(api.updateGameAdmin).not.toHaveBeenCalled();
     expect(await within(dialog).findByRole("alert")).toBeTruthy();
+  });
+
+  it("el editor añade, edita y quita entradas de introducción", async () => {
+    const dialog = await openDialog(GAMES_WITH_INTRO);
+    clickTab(dialog, dict.adminTabGames);
+    clickRow(dialog, "Intro");
+    // La lista vigente tiene dos entradas: espacio y «j».
+    expect(introInput(dialog, 1).value).toBe(" ");
+    expect(introInput(dialog, 2).value).toBe("j");
+    // Añadir agrega una entrada vacía al final, visible como pulsación de Enter.
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.adminGameIntroInputAdd }));
+    expect(introInput(dialog, 3).value).toBe("");
+    expect(introInput(dialog, 3).placeholder).toBe(dict.adminGameIntroInputEnter);
+    // Editar conserva lo escrito (el cliente no recorta).
+    fireEvent.change(introInput(dialog, 3), { target: { value: "  x  " } });
+    expect(introInput(dialog, 3).value).toBe("  x  ");
+    // Quitar elimina esa entrada y conserva las demás en orden.
+    const removeButtons = within(dialog).getAllByRole("button", {
+      name: dict.adminGameIntroInputRemove,
+    });
+    expect(removeButtons).toHaveLength(3);
+    fireEvent.click(removeButtons[2]!);
+    expect(within(dialog).queryByLabelText(`${dict.adminGameIntroInputs} 3`)).toBeNull();
+    expect(introInput(dialog, 2).value).toBe("j");
+  });
+
+  it("el botón de añadir se deshabilita al llegar al tope de entradas", async () => {
+    // Tope replicado en cliente (MAX_INTRO_INPUTS del esquema del servidor).
+    const tope: GameItem[] = [
+      {
+        id: "tope",
+        title: "Tope",
+        savesSupported: true,
+        version: 5,
+        release: 1,
+        introInputs: Array.from({ length: 16 }, () => " "),
+        gameLanguage: null,
+        languageStatus: "pending",
+        saveVerb: "save",
+      },
+    ];
+    const dialog = await openDialog(tope);
+    clickTab(dialog, dict.adminTabGames);
+    clickRow(dialog, "Tope");
+    const add = within(dialog).getByRole("button", {
+      name: dict.adminGameIntroInputAdd,
+    }) as HTMLButtonElement;
+    expect(add.disabled).toBe(true);
+  });
+
+  it("guarda las entradas de introducción sin recorte y sincroniza el borrador", async () => {
+    const dialog = await openDialog(GAMES_WITH_INTRO);
+    clickTab(dialog, dict.adminTabGames);
+    vi.mocked(api.updateGameIntroInputs).mockResolvedValue({
+      gameId: "intro",
+      introInputs: ["  y  ", "j", ""],
+    });
+    clickRow(dialog, "Intro");
+    fireEvent.change(introInput(dialog, 1), { target: { value: "  y  " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.adminGameIntroInputAdd }));
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.settingsSave }));
+    // La lista se envía tal cual: espacios y entrada vacía (Enter) se conservan.
+    await waitFor(() =>
+      expect(api.updateGameIntroInputs).toHaveBeenCalledWith("intro", ["  y  ", "j", ""]),
+    );
+    expect(await within(dialog).findByText(dict.adminGameSaved)).toBeTruthy();
+    // Al guardar el panel se cierra; al reabrir, el borrador muestra lo persistido.
+    expect(within(dialog).queryByRole("combobox")).toBeNull();
+    clickRow(dialog, "Intro");
+    expect(introInput(dialog, 1).value).toBe("  y  ");
+    expect(introInput(dialog, 3).value).toBe("");
+  });
+
+  it("guardar solo envía los endpoints con cambios", async () => {
+    const dialog = await openDialog(GAMES_WITH_INTRO);
+    clickTab(dialog, dict.adminTabGames);
+    vi.mocked(api.updateGameIntroInputs).mockResolvedValue({
+      gameId: "intro",
+      introInputs: [" ", "x"],
+    });
+    clickRow(dialog, "Intro");
+    fireEvent.change(introInput(dialog, 2), { target: { value: "x" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.settingsSave }));
+    await waitFor(() =>
+      expect(api.updateGameIntroInputs).toHaveBeenCalledWith("intro", [" ", "x"]),
+    );
+    expect(api.updateGameAdmin).not.toHaveBeenCalled();
+    expect(api.updateGameDescription).not.toHaveBeenCalled();
+  });
+
+  it("guardar sin cambios no llama a ningún endpoint", async () => {
+    const dialog = await openDialog(GAMES_WITH_INTRO);
+    clickTab(dialog, dict.adminTabGames);
+    clickRow(dialog, "Intro");
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.settingsSave }));
+    expect(api.updateGameAdmin).not.toHaveBeenCalled();
+    expect(api.updateGameDescription).not.toHaveBeenCalled();
+    expect(api.updateGameIntroInputs).not.toHaveBeenCalled();
+  });
+
+  it("un error de un endpoint intermedio se muestra sin cerrar el panel", async () => {
+    const dialog = await openDialog(GAMES_MIXED);
+    clickTab(dialog, dict.adminTabGames);
+    vi.mocked(api.updateGameDescription).mockRejectedValue(new ApiError(500, "manifest_error"));
+    clickRow(dialog, "Mixto");
+    fireEvent.change(within(dialog).getByLabelText(dict.libraryDescription), {
+      target: { value: "Nueva." },
+    });
+    fireEvent.change(introInput(dialog, 1), { target: { value: "j" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.settingsSave }));
+    // El error se informa en el pie; el panel queda abierto y la cadena se detiene ahí.
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toBe(dict.errorGeneric);
+    expect(api.updateGameIntroInputs).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole("combobox")).toBeTruthy();
   });
 
   it("obtener vuelca la descripción de la primera coincidencia de IFDB", async () => {
