@@ -1268,3 +1268,38 @@ describe("GameList: navegación con flechas (add-keyboard-shortcuts, D3)", () =>
     expect(onOpen).toHaveBeenCalledWith("new");
   });
 });
+
+describe("GameList: iconos de fila equiparados (ajuste UI de sidebar)", () => {
+  function renderRows(sessionList: readonly (typeof sessions)[number][], onOpen = vi.fn()) {
+    render(
+      <GameList
+        dict={dict}
+        sessions={sessionList}
+        games={games}
+        onOpen={onOpen}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+  }
+
+  it("el mando usa el mismo color (zinc-800) y arranque (ml-2) que los iconos de la sidebar", () => {
+    renderRows(sessions);
+    const gamepad = document.querySelector(".gamepad");
+    expect(gamepad?.className).toContain("text-zinc-800");
+    expect(gamepad?.className).toContain("ml-2");
+  });
+
+  it("el candado de una fila sin guardado no desplaza el mando", () => {
+    renderRows([{ ...sessions[0]!, continuable: false }]);
+    const li = screen.getByText("Advent").closest("li") as HTMLElement;
+    const gamepad = li.querySelector(".gamepad") as HTMLElement;
+    const lock = screen.getByRole("img", { name: dict.lockedGame });
+    // El mando ancla la fila a la izquierda; el candado va después.
+    expect(gamepad.compareDocumentPosition(lock)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+});

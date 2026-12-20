@@ -219,19 +219,23 @@ export function GameList({
           active ? "bg-zinc-100 text-zinc-900" : "text-zinc-700 hover:bg-zinc-100/60"
         }`}
       >
+        {/* Icono de fila: ancla a la izquierda con el mismo tono (zinc-800) y arranque (ml-2,
+            alineado con los iconos de «Nueva partida» y «Biblioteca», cuyos botones llevan
+            px-2) que el resto de la sidebar; el candado va después para no desplazar el mando
+            en las filas con y sin guardado. */}
+        <span aria-hidden="true" className="gamepad ml-2 mt-2.5 shrink-0 text-zinc-800">
+          <GamepadIcon />
+        </span>
         {locked && (
           <span
             role="img"
             aria-label={dict.lockedGame}
             title={dict.lockedGame}
-            className="ml-1 mt-2.5 shrink-0 text-zinc-400"
+            className="mt-2.5 shrink-0 text-zinc-400"
           >
             <LockIcon />
           </span>
         )}
-        <span aria-hidden="true" className="gamepad mt-2.5 shrink-0 text-zinc-400">
-          <GamepadIcon />
-        </span>
         {renaming?.id === s.id ? (
           <div className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-2">
             <input
