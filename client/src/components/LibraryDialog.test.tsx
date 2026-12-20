@@ -329,6 +329,13 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
     fireEvent.click(within(dialog).getByRole("button", { name: dict.libraryTabIfdb }));
   }
 
+  /** Pulsa la fila de resultado con ese título: abre su ficha abajo (redesign-ifdb-view). */
+  async function clickResultRow(dialog: HTMLElement, title: string): Promise<HTMLElement> {
+    const row = (await within(dialog).findByText(title)).closest("li") as HTMLElement;
+    fireEvent.click(row);
+    return row;
+  }
+
   it("las pestañas conmutan entre el catálogo y el campo de búsqueda de IFDB", () => {
     const { dialog } = renderDialog();
     // Por defecto el catálogo: el filtro local está visible y la búsqueda de IFDB no.
@@ -389,9 +396,10 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
     fireEvent.change(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
       target: { value: "juego" },
     });
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Details: Mi juego" }));
+    await clickResultRow(dialog, "Mi juego");
     await waitFor(() => expect(api.getIfdbGame).toHaveBeenCalledWith("abc123"));
-    expect(within(dialog).getByRole("heading", { level: 3, name: "Mi juego" })).toBeTruthy();
+    // La ficha vive en el panel fijo abajo: su «x» la identifica de forma única.
+    expect(within(dialog).getByRole("button", { name: `${dict.close}: Mi juego` })).toBeTruthy();
     expect(within(dialog).getByText(dict.ifdbAuthor)).toBeTruthy();
     expect(within(dialog).getByText("Ana")).toBeTruthy();
     expect(within(dialog).getByText(dict.ifdbSystem)).toBeTruthy();
@@ -414,7 +422,7 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
     fireEvent.change(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
       target: { value: "juego" },
     });
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Details: Mi juego" }));
+    await clickResultRow(dialog, "Mi juego");
     const download = await within(dialog).findByRole("button", { name: "Download: mi.z5" });
     fireEvent.click(download);
     await waitFor(() => expect(api.downloadIfdbGame).toHaveBeenCalledWith("abc123", 0));
@@ -438,7 +446,7 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
     fireEvent.change(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
       target: { value: "juego" },
     });
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Details: Mi juego" }));
+    await clickResultRow(dialog, "Mi juego");
     const download = await within(dialog).findByRole("button", { name: "Download: mi.z5" });
     fireEvent.click(download);
     expect(await within(dialog).findByRole("alert")).toBeTruthy();
@@ -449,6 +457,53 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
       (within(dialog).getByRole("button", { name: "Download: mi.z5" }) as HTMLButtonElement)
         .disabled,
     ).toBe(false);
+  });
+
+  it("el enlace a la página del juego en IFDB abre en pestaña nueva sin seleccionar la fila", async () => {
+    vi.mocked(api.searchIfdb).mockResolvedValue({
+      results: [{ tuid: "abc123", title: "Mi juego", author: "Ana", devsys: "Z-machine" }],
+    });
+    const { dialog } = renderDialog();
+    openIfdbTab(dialog);
+    fireEvent.change(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
+      target: { value: "juego" },
+    });
+    const link = await within(dialog).findByRole("link", {
+      name: `${dict.ifdbViewOnIfdb}: Mi juego`,
+    });
+    expect(link.getAttribute("href")).toBe("https://ifdb.org/viewgame?id=abc123");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    // Pulsar el enlace no selecciona la fila: la ficha nunca llega a consultarse.
+    fireEvent.click(link);
+    expect(api.getIfdbGame).not.toHaveBeenCalled();
+  });
+
+  it("la «x» de la ficha y volver a pulsar la fila la deseleccionan", async () => {
+    vi.mocked(api.searchIfdb).mockResolvedValue({
+      results: [{ tuid: "abc123", title: "Mi juego", author: "Ana", devsys: "Z-machine" }],
+    });
+    vi.mocked(api.getIfdbGame).mockResolvedValue(ifdbGame);
+    const { dialog } = renderDialog();
+    openIfdbTab(dialog);
+    fireEvent.change(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
+      target: { value: "juego" },
+    });
+    // La fila marcada abre la ficha en el panel fijo abajo.
+    const row = await clickResultRow(dialog, "Mi juego");
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: `${dict.close}: Mi juego` })).toBeTruthy(),
+    );
+    // Su «x» cierra la ficha; la fila queda sin marcar.
+    fireEvent.click(within(dialog).getByRole("button", { name: `${dict.close}: Mi juego` }));
+    expect(within(dialog).queryByText(dict.ifdbAuthor)).toBeNull();
+    // Volver a pulsar la fila reabre la ficha y un tercer pulso la cierra de nuevo.
+    fireEvent.click(row);
+    expect(
+      await within(dialog).findByRole("button", { name: `${dict.close}: Mi juego` }),
+    ).toBeTruthy();
+    fireEvent.click(row);
+    expect(within(dialog).queryByRole("button", { name: `${dict.close}: Mi juego` })).toBeNull();
   });
 });
 

@@ -87,6 +87,7 @@ export interface Dict {
   readonly ifdbDownloading: string;
   readonly ifdbDownloadError: string;
   readonly ifdbExternalLink: string;
+  readonly ifdbViewOnIfdb: string;
   readonly languageFilterAll: string;
   readonly sidebarPinned: string;
   readonly sidebarGames: string;
@@ -264,6 +265,7 @@ const EN: Dict = {
   ifdbDownloading: "Downloading…",
   ifdbDownloadError: "The download could not be completed.",
   ifdbExternalLink: "External link",
+  ifdbViewOnIfdb: "View on IFDB",
   languageFilterAll: "All languages",
   sidebarPinned: "Pinned",
   sidebarGames: "Ongoing games",
@@ -442,6 +444,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     ifdbDownloading: "Descargando…",
     ifdbDownloadError: "La descarga no se pudo completar.",
     ifdbExternalLink: "Enlace externo",
+    ifdbViewOnIfdb: "Ver en IFDB",
     languageFilterAll: "Todos los idiomas",
     sidebarPinned: "Fijados",
     sidebarGames: "Partidas en curso",
@@ -619,6 +622,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     ifdbDownloading: "Wird heruntergeladen…",
     ifdbDownloadError: "Der Download konnte nicht abgeschlossen werden.",
     ifdbExternalLink: "Externer Link",
+    ifdbViewOnIfdb: "Auf IFDB ansehen",
     languageFilterAll: "Alle Sprachen",
     sidebarPinned: "Angepinnt",
     sidebarGames: "Laufende Partien",
@@ -796,6 +800,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     ifdbDownloading: "Téléchargement…",
     ifdbDownloadError: "Le téléchargement n'a pas pu aboutir.",
     ifdbExternalLink: "Lien externe",
+    ifdbViewOnIfdb: "Voir sur IFDB",
     languageFilterAll: "Toutes les langues",
     sidebarPinned: "Épinglés",
     sidebarGames: "Parties en cours",
@@ -975,6 +980,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     ifdbDownloading: "Download in corso…",
     ifdbDownloadError: "Il download non è riuscito.",
     ifdbExternalLink: "Collegamento esterno",
+    ifdbViewOnIfdb: "Vedi su IFDB",
     languageFilterAll: "Tutte le lingue",
     sidebarPinned: "Fissati",
     sidebarGames: "Partite in corso",
@@ -1152,6 +1158,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     ifdbDownloading: "A descarregar…",
     ifdbDownloadError: "O download não foi concluído.",
     ifdbExternalLink: "Link externo",
+    ifdbViewOnIfdb: "Ver no IFDB",
     languageFilterAll: "Todos os idiomas",
     sidebarPinned: "Fixados",
     sidebarGames: "Partidas em curso",

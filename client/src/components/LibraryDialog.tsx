@@ -124,96 +124,98 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
           </button>
         </div>
       )}
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-        {tab === "ifdb" ? (
-          <IfdbPanel
-            dict={dict}
-            onImported={() => {
-              // Éxito: la app refresca el listado y se vuelve al catálogo donde aparece el juego.
-              onImported?.();
-              setTab("catalog");
-            }}
-          />
-        ) : games.length === 0 ? (
-          <p className="m-0 text-sm text-zinc-500">{dict.noStoriesAvailable}</p>
-        ) : (
-          <div className="flex flex-col">
-            {/* Cabecera de columnas (misma geometría compartida que las filas), fijada arriba
+      {tab === "ifdb" ? (
+        <IfdbPanel
+          dict={dict}
+          onImported={() => {
+            // Éxito: la app refresca el listado y se vuelve al catálogo donde aparece el juego.
+            onImported?.();
+            setTab("catalog");
+          }}
+        />
+      ) : (
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+          {games.length === 0 ? (
+            <p className="m-0 text-sm text-zinc-500">{dict.noStoriesAvailable}</p>
+          ) : (
+            <div className="flex flex-col">
+              {/* Cabecera de columnas (misma geometría compartida que las filas), fijada arriba
                   del scroll de la lista. */}
-            <div className={`${GAME_LIST_HEADER_CLASS} ${GAME_ROW_COLS_CLASS}`}>
-              <span>{dict.gameListColGame}</span>
-              <span className="hidden md:block">{dict.gameListColVersion}</span>
-              <span className="hidden md:block">{dict.libraryDescription}</span>
-              <span aria-hidden="true" />
-            </div>
-            <ul className="m-0 flex list-none flex-col gap-1 p-0">
-              {visible.map((g) => {
-                const selected = selectedGameId === g.id;
-                return (
-                  <li
-                    key={g.id}
-                    tabIndex={0}
-                    onClick={() => setSelectedGameId(selected ? null : g.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setSelectedGameId(selected ? null : g.id);
-                      }
-                    }}
-                    className={`group ${GAME_ROW_BASE_CLASS} ${GAME_ROW_COLS_CLASS} cursor-pointer ${
-                      selected ? "bg-zinc-100" : "hover:bg-zinc-100/60"
-                    }`}
-                  >
-                    {/* Misma rejilla de campos que el diálogo de nueva partida (alineación entre
+              <div className={`${GAME_LIST_HEADER_CLASS} ${GAME_ROW_COLS_CLASS}`}>
+                <span>{dict.gameListColGame}</span>
+                <span className="hidden md:block">{dict.gameListColVersion}</span>
+                <span className="hidden md:block">{dict.libraryDescription}</span>
+                <span aria-hidden="true" />
+              </div>
+              <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                {visible.map((g) => {
+                  const selected = selectedGameId === g.id;
+                  return (
+                    <li
+                      key={g.id}
+                      tabIndex={0}
+                      onClick={() => setSelectedGameId(selected ? null : g.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelectedGameId(selected ? null : g.id);
+                        }
+                      }}
+                      className={`group ${GAME_ROW_BASE_CLASS} ${GAME_ROW_COLS_CLASS} cursor-pointer ${
+                        selected ? "bg-zinc-100" : "hover:bg-zinc-100/60"
+                      }`}
+                    >
+                      {/* Misma rejilla de campos que el diálogo de nueva partida (alineación entre
                         filas): título con sus badges en la primera columna, versión/release y
                         descripción del manifiesto en columnas propias. */}
-                    <span className="flex min-w-0 items-center gap-1.5 text-sm text-zinc-800">
-                      <span className="truncate">{g.title}</span>
-                      {g.gameLanguage !== null && (
-                        <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600">
-                          {g.gameLanguage}
-                        </span>
-                      )}
-                      {!g.savesSupported && (
-                        <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800">
-                          {dict.noSaveBadge}
-                        </span>
-                      )}
-                    </span>
-                    <span className="hidden text-xs text-zinc-500 md:block">
-                      v{g.version} · {dict.libraryRelease} {g.release}
-                    </span>
-                    <span className="hidden min-w-0 truncate text-xs text-zinc-500 md:block">
-                      {g.description ?? ""}
-                    </span>
-                    {/* Acción de fila: icono SVG oculto por opacidad (sigue en el flow, sin
+                      <span className="flex min-w-0 items-center gap-1.5 text-sm text-zinc-800">
+                        <span className="truncate">{g.title}</span>
+                        {g.gameLanguage !== null && (
+                          <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600">
+                            {g.gameLanguage}
+                          </span>
+                        )}
+                        {!g.savesSupported && (
+                          <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800">
+                            {dict.noSaveBadge}
+                          </span>
+                        )}
+                      </span>
+                      <span className="hidden text-xs text-zinc-500 md:block">
+                        v{g.version} · {dict.libraryRelease} {g.release}
+                      </span>
+                      <span className="hidden min-w-0 truncate text-xs text-zinc-500 md:block">
+                        {g.description ?? ""}
+                      </span>
+                      {/* Acción de fila: icono SVG oculto por opacidad (sigue en el flow, sin
                         desplazar el listado) y revelado al pasar el ratón o enfocar la acción;
                         mismo patrón que las filas del sidebar. Jugar no selecciona la fila: el
                         clic se detiene. */}
-                    <span className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 no-hover:opacity-100">
-                      <button
-                        type="button"
-                        aria-label={`${dict.playGame}: ${g.title}`}
-                        title={dict.playGame}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onPlay(g.id);
-                        }}
-                        className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
-                      >
-                        <PlayIcon />
-                      </button>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            {visible.length === 0 && (
-              <p className="m-0 mt-2 text-sm text-zinc-500">{dict.libraryNoResults}</p>
-            )}
-          </div>
-        )}
-      </div>
+                      <span className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 no-hover:opacity-100">
+                        <button
+                          type="button"
+                          aria-label={`${dict.playGame}: ${g.title}`}
+                          title={dict.playGame}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onPlay(g.id);
+                          }}
+                          className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
+                        >
+                          <PlayIcon />
+                        </button>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+              {visible.length === 0 && (
+                <p className="m-0 mt-2 text-sm text-zinc-500">{dict.libraryNoResults}</p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {/* Ficha del juego seleccionado: panel fijo abajo del modal (sustituye a la antigua vista
             de detalle con «Volver»): versión y release de la cabecera Z, descripción del
             manifiesto cuando existe, idioma y soporte de guardado. Los datos vienen del
@@ -274,9 +276,10 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
 }
 
 /**
- * Vista de búsqueda en IFDB (add-ifdb-download): búsqueda con debounce de 300 ms (mismo patrón
- * que SearchDialog), resultados (título, autor, sistema), ficha conmutable con sus opciones de
- * descarga y descarga segura a través del servidor. Las opciones no descargables se muestran solo
+ * Vista de búsqueda en IFDB (add-ifdb-download, redesign-ifdb-view): búsqueda con debounce de
+ * 300 ms (mismo patrón que SearchDialog), resultados (título, autor, sistema) pulsables como en
+ * el catálogo local y ficha del elegido en panel fijo abajo, con sus opciones de descarga y un
+ * enlace externo a la página del juego en IFDB. Las opciones no descargables se muestran solo
  * como referencia externa.
  */
 function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImported: () => void }) {
@@ -284,16 +287,20 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
   const [results, setResults] = useState<readonly IfdbSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(false);
-  /** tuid de la ficha abierta; null muestra los resultados. */
-  const [openTuid, setOpenTuid] = useState<string | null>(null);
+  /** tuid de la fila seleccionada (ficha abierta abajo); null sin selección. */
+  const [selectedTuid, setSelectedTuid] = useState<string | null>(null);
   const [game, setGame] = useState<IfdbGame | null>(null);
   /** Índice de la opción en descarga; null si no hay ninguna en curso. */
   const [downloading, setDownloading] = useState<number | null>(null);
   const [downloadError, setDownloadError] = useState(false);
 
-  // Búsqueda con debounce y control de secuencia: las respuestas obsoletas se descartan.
+  // Búsqueda con debounce y control de secuencia: las respuestas obsoletas se descartan. Una
+  // consulta nueva deselecciona la fila (la ficha abierta quedaría huérfana de resultados).
   const seq = useRef(0);
   useEffect(() => {
+    setSelectedTuid(null);
+    setGame(null);
+    setDownloadError(false);
     const q = query.trim();
     if (q === "") {
       seq.current += 1;
@@ -323,32 +330,40 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
     return () => clearTimeout(timer);
   }, [query]);
 
-  // La ficha se consulta a demanda; si falla se vuelve a los resultados.
+  // La ficha se consulta a demanda de la selección; si falla se deselecciona la fila.
   useEffect(() => {
-    if (openTuid === null) return;
+    if (selectedTuid === null) return;
     let cancelled = false;
     api
-      .getIfdbGame(openTuid)
+      .getIfdbGame(selectedTuid)
       .then((g) => {
         if (!cancelled) setGame(g);
       })
       .catch(() => {
         if (!cancelled) {
-          setOpenTuid(null);
+          setSelectedTuid(null);
           setGame(null);
+          setDownloadError(false);
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [openTuid]);
+  }, [selectedTuid]);
+
+  /** Selecciona una fila de resultado; volver a pulsarla la deselecciona. */
+  function toggleSelect(tuid: string): void {
+    setSelectedTuid((cur) => (cur === tuid ? null : tuid));
+    setGame(null);
+    setDownloadError(false);
+  }
 
   async function download(link: number): Promise<void> {
-    if (openTuid === null) return;
+    if (selectedTuid === null) return;
     setDownloading(link);
     setDownloadError(false);
     try {
-      await api.downloadIfdbGame(openTuid, link);
+      await api.downloadIfdbGame(selectedTuid, link);
       onImported();
     } catch {
       setDownloadError(true);
@@ -357,79 +372,8 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
     }
   }
 
-  if (openTuid !== null && game !== null) {
-    return (
-      <div className="flex flex-col gap-3">
-        <h3 className="m-0 text-sm font-semibold text-zinc-900">{game.title}</h3>
-        <dl className="m-0 flex flex-col gap-1 text-sm">
-          {game.author !== "" && (
-            <div className="flex gap-2">
-              <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbAuthor}</dt>
-              <dd className="m-0 text-zinc-900">{game.author}</dd>
-            </div>
-          )}
-          {game.format !== null && (
-            <div className="flex gap-2">
-              <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbSystem}</dt>
-              <dd className="m-0 text-zinc-900">{game.format}</dd>
-            </div>
-          )}
-        </dl>
-        {game.downloads.length > 0 && (
-          <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            {game.downloads.map((d, i) => (
-              <li key={`${d.url}-${String(i)}`} className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-sm text-zinc-800">
-                  {d.title ?? d.url}
-                </span>
-                {d.downloadable ? (
-                  <button
-                    type="button"
-                    disabled={downloading !== null}
-                    aria-label={`${dict.ifdbDownload}: ${d.title ?? d.url}`}
-                    onClick={() => void download(i)}
-                    className="shrink-0 rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
-                  >
-                    {downloading === i ? dict.ifdbDownloading : dict.ifdbDownload}
-                  </button>
-                ) : (
-                  <a
-                    href={d.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="shrink-0 rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
-                  >
-                    {dict.ifdbExternalLink}
-                  </a>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {downloadError && (
-          <p role="alert" className="m-0 text-sm text-red-700">
-            {dict.ifdbDownloadError}
-          </p>
-        )}
-        <div>
-          <button
-            type="button"
-            onClick={() => {
-              setOpenTuid(null);
-              setGame(null);
-              setDownloadError(false);
-            }}
-            className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
-          >
-            {dict.back}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       <label>
         <span className="sr-only">{dict.ifdbSearchPlaceholder}</span>
         <input
@@ -453,30 +397,117 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
       {!searching && !searchError && query.trim() !== "" && results.length === 0 && (
         <p className="m-0 text-sm text-zinc-500">{dict.ifdbNoResults}</p>
       )}
-      <ul className="m-0 flex list-none flex-col gap-1 p-0">
-        {results.map((r) => (
-          <li key={r.tuid} className="flex items-center gap-1">
-            <span className="flex min-w-0 flex-1 flex-col px-2 py-1.5">
-              <span className="truncate text-sm text-zinc-800">{r.title}</span>
-              <span className="truncate text-xs text-zinc-500">
-                {[r.author, r.devsys].filter((s) => s !== "").join(" · ")}
-              </span>
-            </span>
-            <button
-              type="button"
-              aria-label={`${dict.gameDetails}: ${r.title}`}
-              onClick={() => {
-                setOpenTuid(r.tuid);
-                setGame(null);
-                setDownloadError(false);
+      {/* Resultados: la única zona con scroll del panel; la ficha va fija abajo (redesign-ifdb-view). */}
+      <ul className="m-0 flex min-h-0 flex-1 list-none flex-col gap-1 overflow-y-auto p-0">
+        {results.map((r) => {
+          const selected = selectedTuid === r.tuid;
+          return (
+            <li
+              key={r.tuid}
+              tabIndex={0}
+              onClick={() => toggleSelect(r.tuid)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  toggleSelect(r.tuid);
+                }
               }}
-              className="shrink-0 rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+              className={`group flex cursor-pointer items-center gap-1 rounded-md ${
+                selected ? "bg-zinc-100" : "hover:bg-zinc-100/60"
+              }`}
             >
-              {dict.gameDetails}
-            </button>
-          </li>
-        ))}
+              <span className="flex min-w-0 flex-1 flex-col px-2 py-1.5">
+                <span className="truncate text-sm text-zinc-800">{r.title}</span>
+                <span className="truncate text-xs text-zinc-500">
+                  {[r.author, r.devsys].filter((s) => s !== "").join(" · ")}
+                </span>
+              </span>
+              {/* Enlace a la página del juego en IFDB (pestaña nueva); no selecciona la fila. */}
+              <a
+                href={`https://ifdb.org/viewgame?id=${encodeURIComponent(r.tuid)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={`${dict.ifdbViewOnIfdb}: ${r.title}`}
+                title={dict.ifdbViewOnIfdb}
+                onClick={(e) => e.stopPropagation()}
+                className="flex shrink-0 items-center rounded p-1 text-zinc-400 opacity-0 hover:bg-zinc-200 hover:text-zinc-700 group-hover:opacity-100 group-focus-within:opacity-100 no-hover:opacity-100"
+              >
+                <ExternalLinkIcon />
+              </a>
+            </li>
+          );
+        })}
       </ul>
+      {/* Ficha del juego seleccionado: panel fijo abajo del modal, misma geometría que la ficha
+            del catálogo local; su «x» cierra la ficha y deselecciona la fila. */}
+      {selectedTuid !== null && game !== null && (
+        <div className="relative shrink-0 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2">
+          <button
+            type="button"
+            aria-label={`${dict.close}: ${game.title}`}
+            title={dict.close}
+            onClick={() => {
+              setSelectedTuid(null);
+              setGame(null);
+              setDownloadError(false);
+            }}
+            className="absolute right-1.5 top-1.5 rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
+          >
+            <CloseIcon />
+          </button>
+          <p className="m-0 pr-7 text-sm font-medium text-zinc-900">{game.title}</p>
+          <dl className="m-0 mt-1 flex flex-col gap-1 text-sm">
+            {game.author !== "" && (
+              <div className="flex gap-2">
+                <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbAuthor}</dt>
+                <dd className="m-0 text-zinc-900">{game.author}</dd>
+              </div>
+            )}
+            {game.format !== null && (
+              <div className="flex gap-2">
+                <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbSystem}</dt>
+                <dd className="m-0 text-zinc-900">{game.format}</dd>
+              </div>
+            )}
+          </dl>
+          {game.downloads.length > 0 && (
+            <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
+              {game.downloads.map((d, i) => (
+                <li key={`${d.url}-${String(i)}`} className="flex items-center gap-2">
+                  <span className="min-w-0 flex-1 truncate text-sm text-zinc-800">
+                    {d.title ?? d.url}
+                  </span>
+                  {d.downloadable ? (
+                    <button
+                      type="button"
+                      disabled={downloading !== null}
+                      aria-label={`${dict.ifdbDownload}: ${d.title ?? d.url}`}
+                      onClick={() => void download(i)}
+                      className="shrink-0 rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
+                    >
+                      {downloading === i ? dict.ifdbDownloading : dict.ifdbDownload}
+                    </button>
+                  ) : (
+                    <a
+                      href={d.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+                    >
+                      {dict.ifdbExternalLink}
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {downloadError && (
+            <p role="alert" className="m-0 text-sm text-red-700">
+              {dict.ifdbDownloadError}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -516,6 +547,27 @@ function PlayIcon() {
       strokeLinejoin="round"
     >
       <path d="M6 4.5v15l13-7.5-13-7.5Z" />
+    </svg>
+  );
+}
+
+/** Icono de enlace externo (cuadro con flecha): abre el juego en IFDB en una pestaña nueva. */
+function ExternalLinkIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M15 3h6v6" />
+      <path d="M10 14 21 3" />
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
     </svg>
   );
 }
