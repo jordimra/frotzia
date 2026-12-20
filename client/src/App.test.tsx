@@ -109,6 +109,9 @@ describe("App: idioma de la interfaz (11.5)", () => {
     expect(screen.queryByLabelText("Oberflächensprache")).toBeNull();
     const settingsBtn = screen.getByRole("button", { name: "Einstellungen" });
     const logoutBtn = screen.getByRole("button", { name: "Abmelden" });
+    // Icono a la izquierda del texto en los controles del pie (restyle-sidebar-buttons).
+    expect(settingsBtn.firstElementChild?.tagName).toBe("svg");
+    expect(logoutBtn.firstElementChild?.tagName).toBe("svg");
     // "Ajustes" aparece encima de "Cerrar sesión" en el pie del panel.
     expect(
       settingsBtn.compareDocumentPosition(logoutBtn) & Node.DOCUMENT_POSITION_FOLLOWING,

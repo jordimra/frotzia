@@ -415,3 +415,25 @@ describe("GameList: juegos sin guardado (4b.8)", () => {
     expect(screen.queryByText(dict.noSaveConfirm)).toBeNull();
   });
 });
+
+describe("GameList: estilo de los botones de acción (restyle-sidebar-buttons, 1.1)", () => {
+  it("«Nueva partida» sin bordes, texto a la izquierda, icono primero y color unificado", () => {
+    render(
+      <GameList
+        dict={dict}
+        sessions={[]}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+    // El nombre accesible «New game» se conserva a pesar del icono.
+    const button = screen.getByRole("button", { name: "New game" });
+    expect(button.className).not.toContain("border");
+    expect(button.className).toContain("text-left");
+    expect(button.className).toContain("text-zinc-800");
+    // El icono va a la izquierda del texto: primer elemento del botón.
+    expect(button.firstElementChild?.tagName).toBe("svg");
+  });
+});

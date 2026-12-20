@@ -42,8 +42,9 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
       <button
         type="button"
         onClick={() => setDialogOpen(true)}
-        className="w-full rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-50 hover:bg-zinc-700"
+        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
       >
+        <PlusIcon />
         {dict.newGame}
       </button>
       {sessions.length === 0 ? (
@@ -155,6 +156,23 @@ function TrashIcon() {
       strokeLinejoin="round"
     >
       <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+    </svg>
+  );
+}
+
+function PlusIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+    >
+      <path d="M12 5v14M5 12h14" />
     </svg>
   );
 }
