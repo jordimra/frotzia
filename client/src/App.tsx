@@ -26,6 +26,7 @@ import {
 } from "./session-prefs.js";
 import { dictFor, type Dict } from "./i18n.js";
 import { APP_VERSION, BUILD_ID } from "./build-info.js";
+import frotziaLogo from "./assets/frotzia.svg";
 
 type View = { readonly kind: "list" } | { readonly kind: "conversation"; readonly id: string };
 
@@ -912,7 +913,12 @@ export function App() {
         )}
         <main className="flex min-h-0 flex-1 flex-col">
           {view.kind === "list" ? (
-            <p className="m-auto text-sm text-zinc-500">{dict.chooseGame}</p>
+            <div className="m-auto flex flex-col items-center gap-3">
+              {/* Logotipo (client/src/assets/frotzia.svg, importado como módulo) encima del
+                  aviso de elección de partida. */}
+              <img src={frotziaLogo} alt="" className="h-44 w-auto" />
+              <p className="m-0 text-sm text-zinc-500">{dict.chooseGame}</p>
+            </div>
           ) : (
             <Conversation
               // El nonce fuerza la remontura tras importar un save: el historial se reemplaza

@@ -26,6 +26,10 @@ COPY client/package.json client/
 RUN npm ci
 COPY server/ server/
 COPY client/ client/
+# Los ficheros traídos del host (tar del despliegue) pueden llegar con permisos
+# restrictivos; se normalizan para que el usuario "node" del runtime pueda leer
+# cualquier asset servido (p. ej. client/src/assets/frotzia.svg copiado al compilar).
+RUN chmod -R a+rX client server
 RUN npm run build --workspace server \
  && npm run build --workspace client \
  && npm prune --omit=dev

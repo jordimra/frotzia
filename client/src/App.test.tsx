@@ -520,6 +520,24 @@ describe("App: biblioteca de juegos (add-game-library)", () => {
   });
 });
 
+describe("App: ventana inicial (logotipo)", () => {
+  it("muestra el logotipo encima del aviso de elección de partida", async () => {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+    // El SVG vive en client/src/assets y se importa como módulo (URL con hash en el build).
+    const logo = Array.from(document.querySelectorAll("img")).find((img) =>
+      img.getAttribute("src")?.endsWith("frotzia.svg"),
+    );
+    expect(logo).toBeTruthy();
+    // Encima del aviso: el texto lo sigue en el DOM.
+    const aviso = screen.getByText("Wähle ein Spiel oder starte ein neues.");
+    expect(logo!.compareDocumentPosition(aviso) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 describe("App: administración en el menú de usuario (add-admin-panel, redesign-main-layout D6)", () => {
   it("«Administration» no aparece en el menú para usuarios que no son administradores", async () => {
     vi.mocked(api.me).mockResolvedValue(me);

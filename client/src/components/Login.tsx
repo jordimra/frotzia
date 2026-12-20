@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import type { Dict } from "../i18n.js";
+import frotziaLogo from "../assets/frotzia.svg";
 
 interface Props {
   /** Métodos activos según el servidor; null mientras se consultan. */
@@ -28,6 +29,8 @@ export function Login({ methods, serverDown, error, dict, onRetry, onDevLogin }:
   return (
     <main className="flex min-h-dvh items-center justify-center bg-white p-4 text-zinc-900">
       <section className="login flex w-full max-w-sm flex-col gap-4 rounded-2xl border border-zinc-200 bg-zinc-50 p-6 shadow-xl">
+        {/* Logotipo (mismo asset que la ventana inicial y el favicon) encima del título. */}
+        <img src={frotziaLogo} alt="" className="mx-auto h-24 w-auto" />
         <h1 className="m-0 text-center text-xl font-semibold tracking-tight">frotzia</h1>
         {serverDown ? (
           <>

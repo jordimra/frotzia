@@ -45,6 +45,20 @@ describe("Login: métodos según el servidor (5.1)", () => {
   });
 });
 
+describe("Login: logotipo", () => {
+  it("muestra el logotipo encima del título", () => {
+    renderLogin();
+    // El SVG se importa como módulo (URL con hash en el build).
+    const logo = Array.from(document.querySelectorAll("img")).find((img) =>
+      img.getAttribute("src")?.endsWith("frotzia.svg"),
+    );
+    expect(logo).toBeTruthy();
+    // Encima del título «frotzia»: el encabezado lo sigue en el DOM.
+    const heading = screen.getByRole("heading", { level: 1, name: "frotzia" });
+    expect(logo!.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 describe("Login: servidor no disponible (5.2)", () => {
   it("muestra el aviso y reintentar, y no muestra botones de proveedor", () => {
     const props = renderLogin({ serverDown: true, methods: null });
