@@ -528,7 +528,7 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                               editing ? "" : "cursor-pointer hover:bg-zinc-50"
                             }`}
                           >
-                            <td className="px-2 py-2">
+                            <td className="px-2 py-2 align-middle">
                               <span className="text-sm font-medium text-zinc-900">{g.title}</span>
                               {gamesSaved === g.id && (
                                 <span role="status" className="ml-2 text-xs text-zinc-600">
@@ -536,11 +536,11 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                                 </span>
                               )}
                             </td>
-                            <td className="px-2 py-2">
+                            <td className="px-2 py-2 align-middle">
                               {editing ? (
                                 <select
                                   aria-label={dict.gameLanguage}
-                                  className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-sm text-zinc-900"
+                                  className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
                                   value={form.language}
                                   onClick={(e) => e.stopPropagation()}
                                   onChange={(e) => setGameField(g.id, "language", e.target.value)}
@@ -555,26 +555,26 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                                   ))}
                                 </select>
                               ) : (
-                                <span className="text-zinc-700">
+                                <span className="inline-flex h-6 items-center text-zinc-700">
                                   {g.gameLanguage ?? dict.adminGameNotSet}
                                 </span>
                               )}
                             </td>
-                            <td className="px-2 py-2">
+                            <td className="px-2 py-2 align-middle">
                               {editing ? (
                                 <input
                                   aria-label={dict.adminSaveVerb}
-                                  className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-sm text-zinc-900"
+                                  className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
                                   type="text"
                                   value={form.saveVerb}
                                   onClick={(e) => e.stopPropagation()}
                                   onChange={(e) => setGameField(g.id, "saveVerb", e.target.value)}
                                 />
                               ) : (
-                                <span className="text-zinc-700">{g.saveVerb}</span>
+                                <span className="inline-flex h-6 items-center text-zinc-700">{g.saveVerb}</span>
                               )}
                             </td>
-                            <td className="px-2 py-2 text-right">
+                            <td className="px-2 py-2 text-right align-middle">
                               {editing && (
                                 <button
                                   type="button"
