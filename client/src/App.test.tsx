@@ -157,13 +157,17 @@ describe("App: idioma de la interfaz (11.5)", () => {
     fireEvent.click(await within(dialog).findByRole("button", { name: "Abbrechen" }));
     expect(screen.queryByRole("dialog")).toBeNull();
 
-    // Logout desde el menú: la app vuelve a la pantalla de login.
+    // Logout desde el menú: la app vuelve a la pantalla de login con los métodos ya cargados
+    // (regresión: sin volver a pedirlos, quedaba el estado «…» hasta pulsar F5).
     vi.mocked(api.logout).mockResolvedValue(undefined);
+    vi.mocked(api.authProviders).mockResolvedValue({ methods: ["google", "github"] });
     fireEvent.click(screen.getByRole("button", { name: "Ana" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Abmelden" }));
     await waitFor(() => expect(api.logout).toHaveBeenCalled());
     expect(screen.queryByRole("navigation")).toBeNull();
-    expect(screen.getByRole("status")).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "Sign in with Google" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Sign in with GitHub" })).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("el menú de usuario se cierra con Escape y con click fuera", async () => {

@@ -656,6 +656,14 @@ export function App() {
   async function logout(): Promise<void> {
     await api.logout();
     setMe(null);
+    // El bootstrap no se vuelve a ejecutar, así que los métodos de login se piden aquí:
+    // sin esto la pantalla de login se queda en «…» hasta una recarga completa (F5).
+    try {
+      const res = await api.authProviders();
+      setLoginMethods(res.methods);
+    } catch {
+      setServerDown(true);
+    }
   }
 
   /**
