@@ -8,9 +8,9 @@ interface Props {
   readonly games: readonly GameItem[];
   /** Resultado de partida: cierra el modal y abre su conversación. */
   readonly onOpenSession: (id: string, title: string) => void;
-  /** Resultado de juego: cierra el modal y abre «Nueva partida» sin preselección. */
-  readonly onPlayGame: () => void;
-  /** Cierra el modal (Escape, «Cancelar» o re-clic en «Buscar»). */
+  /** Resultado de juego: cierra el modal y abre «Nueva partida» con ese juego preseleccionado. */
+  readonly onPlayGame: (gameId: string) => void;
+  /** Cierra el modal (Escape, «Cerrar» o re-clic en «Buscar»). */
   readonly onClose: () => void;
 }
 
@@ -126,7 +126,7 @@ export function SearchDialog({ dict, games, onOpenSession, onPlayGame, onClose }
                 <li key={g.id}>
                   <button
                     type="button"
-                    onClick={onPlayGame}
+                    onClick={() => onPlayGame(g.id)}
                     className="w-full truncate rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
                   >
                     {g.title}

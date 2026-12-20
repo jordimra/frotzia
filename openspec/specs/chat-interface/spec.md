@@ -556,7 +556,7 @@ Al pulsar «Buscar», la interfaz SHALL abrir un diálogo modal con un campo de 
 #### Scenario: Abrir un resultado
 
 - **WHEN** el usuario pulsa un resultado de partida
-- **THEN** se abre su conversación; si pulsa un resultado de juego, se abre el diálogo «Nueva partida»; en ambos casos el modal de búsqueda se cierra
+- **THEN** se abre su conversación; si pulsa un resultado de juego, se abre el diálogo «Nueva partida» con ese juego preseleccionado; en ambos casos el modal de búsqueda se cierra
 
 #### Scenario: Sin resultados
 

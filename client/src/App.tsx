@@ -851,8 +851,8 @@ export function App() {
       {adminOpen && (
         <AdminDialog dict={dict} currentUserId={me.id} onCancel={() => setAdminOpen(false)} />
       )}
-      {/* «Nueva partida» desde el panel: resultado de búsqueda sin preselección o juego elegido
-          en la biblioteca (add-game-library, D3). */}
+      {/* «Nueva partida» desde el panel: con el juego elegido, sea un resultado de búsqueda o la
+          biblioteca (add-game-library, D3). */}
       {newGameOpts !== null && (
         <NewGameDialog
           dict={dict}
@@ -887,9 +887,9 @@ export function App() {
             setSearchOpen(false);
             openSession(id, title);
           }}
-          onPlayGame={() => {
+          onPlayGame={(gameId) => {
             setSearchOpen(false);
-            setNewGameOpts({});
+            setNewGameOpts({ initialGameId: gameId });
           }}
           onClose={() => setSearchOpen(false)}
         />

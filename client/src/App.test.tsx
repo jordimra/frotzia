@@ -353,7 +353,7 @@ describe("App: búsqueda global en un modal (move-search-to-modal)", () => {
     expect(document.querySelector(".app-title")?.textContent).toBe("La lámpara");
   });
 
-  it("un resultado de juego abre «Nueva partida» sin preselección", async () => {
+  it("un resultado de juego abre «Nueva partida» con el juego preseleccionado", async () => {
     mockLoggedIn([lampGame]);
     vi.mocked(api.searchSessions).mockResolvedValue({ results: [] });
     render(<App />);
@@ -367,12 +367,13 @@ describe("App: búsqueda global en un modal (move-search-to-modal)", () => {
     fireEvent.click(
       await within(screen.getByRole("dialog")).findByRole("button", { name: "Lamp World" }),
     );
-    // El modal de búsqueda se cierra y se abre «Nueva partida» sin preselección.
+    // El modal de búsqueda se cierra y se abre «Nueva partida» con el juego elegido ya marcado,
+    // igual que el «Jugar» de la biblioteca (add-game-library, D3).
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: "Neues Spiel" })).toBeTruthy();
     expect(
       within(dialog).getByRole("button", { name: "Lamp World" }).getAttribute("aria-pressed"),
-    ).toBe("false");
+    ).toBe("true");
   });
 });
 

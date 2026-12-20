@@ -19,7 +19,10 @@ interface Props {
   readonly games: readonly GameItem[];
   /** Cierra los botones y muestra el progreso mientras la partida se está creando. */
   readonly pending?: boolean;
-  /** Juego preseleccionado al abrir (add-game-library, D3); sin él, la elección es libre. */
+  /**
+   * Juego preseleccionado al abrir (add-game-library, D3; también al elegir un resultado de
+   * búsqueda); sin él, la elección es libre.
+   */
   readonly initialGameId?: string;
   readonly onCreate: (gameId: string, options: NewGameOptions) => void;
   readonly onCancel: () => void;

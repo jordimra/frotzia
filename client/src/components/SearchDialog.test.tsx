@@ -130,7 +130,9 @@ describe("SearchDialog: modal de búsqueda global (move-search-to-modal)", () =>
     expect(onOpenSession).toHaveBeenCalledWith("s1", "La lámpara");
     expect(onPlayGame).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Lamp World" }));
+    // El juego se pasa a «Nueva partida» para que aparezca preseleccionado.
     expect(onPlayGame).toHaveBeenCalledTimes(1);
+    expect(onPlayGame).toHaveBeenCalledWith("lampworld");
   });
 });
 
