@@ -24,7 +24,7 @@ poder reanudar, editar o deshacer.
 ## Requisitos
 
 - **Docker** y **Docker Compose** (MongoDB en replica set y servidor). La imagen compila `dfrotz`
-  (Frotz 2.54, objetivo `dumb`), así que con Docker no hace falta nada más.
+  (Frotz 2.55, objetivo `dumb`), así que con Docker no hace falta nada más.
 - Para el modo local sin Docker: **Node.js** `>= 22`, npm, una MongoDB en replica set y un `dfrotz`
   ejecutable en el host (`DFROTZ_PATH`).
 - Historias Z-machine (`.z1` a `.z8`) en un directorio (`STORIES_DIR`). Para pruebas,

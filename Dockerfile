@@ -4,8 +4,8 @@
 # Etapa 1: compila dfrotz (objetivo `dumb`) desde el código fuente de Frotz con versión fijada.
 # El SHA-256 comprueba que el tarball descargado es el esperado antes de compilarlo.
 FROM debian:bookworm-slim AS dfrotz-build
-ARG FROTZ_VERSION=2.54
-ARG FROTZ_SHA256=ba39c07bdd00968f411a281e33916f37cd21c804c45a7bfbdf962cef73c24eef
+ARG FROTZ_VERSION=2.55
+ARG FROTZ_SHA256=a8c4c4d79a2aa9b39e0efbbd3e0803f1dc5ef36f75f2c2945e295d190575eb09
 RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
