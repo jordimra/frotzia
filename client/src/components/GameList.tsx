@@ -236,8 +236,11 @@ export function GameList({
             <LockIcon />
           </span>
         )}
+        {/* px-1 en vez de px-2 en el título y en la edición en línea: el texto de la fila
+            arranca en el mismo punto (32px) que el de «Nueva partida» y «Biblioteca»
+            (px-2 + icono + gap-2); el gap-1 del li aporta los otros 4px. */}
         {renaming?.id === s.id ? (
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-2">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5 px-1 py-2">
             <input
               aria-label={dict.renameTitle}
               value={renaming.text}
@@ -259,7 +262,7 @@ export function GameList({
             type="button"
             data-row-button=""
             onClick={() => onOpen(s.id)}
-            className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-2 text-left"
+            className="flex min-w-0 flex-1 flex-col gap-0.5 px-1 py-2 text-left"
           >
             <span className={`title truncate font-medium ${locked ? "text-zinc-400" : ""}`}>
               {s.title || dict.untitled}
