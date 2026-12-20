@@ -209,6 +209,9 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     const newGame = screen.getByRole("button", { name: "Neues Spiel" });
     expect(newGame.parentElement).toBe(library.parentElement);
     expect(library.className).toContain("text-left");
+    // Mismo tono de texto que «Nueva partida»: sin atenuación por estar deshabilitada.
+    expect(library.className).toContain("text-zinc-800");
+    expect(library.className).not.toContain("disabled:text-zinc-400");
     expect(library.firstElementChild?.tagName).toBe("svg");
   });
 
