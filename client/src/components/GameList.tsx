@@ -29,6 +29,8 @@ interface Props {
   readonly onRename: (id: string, title: string) => Promise<void>;
   /** Informa de un fallo (p. ej. al renombrar) para mostrarlo en la app. */
   readonly onError?: (message: string) => void;
+  /** Acción adicional justo debajo de «Nueva partida» (p. ej. «Biblioteca», placeholder). */
+  readonly belowNewGameAction?: ReactNode;
 }
 
 /**
@@ -54,6 +56,7 @@ export function GameList({
   onTogglePin,
   onRename,
   onError,
+  belowNewGameAction,
 }: Props) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -101,7 +104,7 @@ export function GameList({
       <li
         key={s.id}
         aria-current={active ? "true" : undefined}
-        className={`group relative flex items-center gap-1 rounded-md pr-1 text-sm ${
+        className={`group relative flex items-start gap-1 rounded-md pr-1 text-sm ${
           active ? "bg-zinc-100 text-zinc-900" : "text-zinc-700 hover:bg-zinc-100/60"
         }`}
       >
@@ -110,12 +113,12 @@ export function GameList({
             role="img"
             aria-label={dict.lockedGame}
             title={dict.lockedGame}
-            className="ml-1 shrink-0 text-zinc-400"
+            className="ml-1 mt-2.5 shrink-0 text-zinc-400"
           >
             <LockIcon />
           </span>
         )}
-        <span aria-hidden="true" className="gamepad shrink-0 text-zinc-400">
+        <span aria-hidden="true" className="gamepad mt-2.5 shrink-0 text-zinc-400">
           <GamepadIcon />
         </span>
         {renaming?.id === s.id ? (
@@ -150,11 +153,11 @@ export function GameList({
             </time>
           </button>
         )}
-        {/* Ranura derecha común (D7): el indicador se ve sin hover y las acciones lo ocupan al
-            pasar el ratón o enfocar la fila. */}
+        {/* Ranura derecha común (D7): alineada con la línea del título; el indicador se ve sin
+            hover y las acciones lo ocupan al pasar el ratón o enfocar la fila. */}
         <span
           aria-hidden={!busy}
-          className={`row-indicator pointer-events-none absolute inset-y-0 right-1 flex items-center group-hover:opacity-0 ${
+          className={`row-indicator pointer-events-none absolute right-1 top-2 flex h-5 items-center group-hover:opacity-0 ${
             busy ? "text-zinc-400" : ""
           }`}
         >
@@ -167,7 +170,7 @@ export function GameList({
           ) : null}
         </span>
         <span
-          className={`row-actions absolute inset-y-0 right-1 flex items-center gap-0.5 ${
+          className={`row-actions absolute right-1 top-2 flex h-5 items-center gap-0.5 ${
             menuOpen ? "" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
           }`}
         >
@@ -234,6 +237,7 @@ export function GameList({
         <PlusIcon />
         {dict.newGame}
       </button>
+      {belowNewGameAction}
       {sessions.length === 0 ? (
         <p className="text-sm text-zinc-500">{dict.noGames}</p>
       ) : (
@@ -262,6 +266,7 @@ export function GameList({
             onClick={() => startRename(rowMenu.id)}
             className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
           >
+            <PencilIcon />
             {dict.renameTitle}
           </button>
           <button
@@ -270,6 +275,7 @@ export function GameList({
             onClick={() => setConfirming(rowMenu.id)}
             className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-red-600 hover:bg-zinc-100"
           >
+            <TrashIcon />
             {dict.delete}
           </button>
         </MenuPopover>
@@ -427,6 +433,45 @@ function ChevronIcon() {
       strokeLinejoin="round"
     >
       <path d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}
+
+/** Icono de borrado (menú de la fila). */
+function TrashIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
+    </svg>
+  );
+}
+
+/** Icono de renombrar (lápiz; menú de la fila). */
+function PencilIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
     </svg>
   );
 }

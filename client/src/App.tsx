@@ -406,7 +406,7 @@ export function App() {
           <div className="flex items-center justify-between gap-2">
             <h1 className="text-lg font-semibold tracking-tight">frotzia</h1>
             {/* Acceso rápido (placeholder deshabilitado, redesign-main-layout D7) junto al
-                control del panel. */}
+                control del panel; «Biblioteca» se renderiza debajo de «Nueva partida». */}
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -416,15 +416,6 @@ export function App() {
                 className="rounded-md p-1.5 text-zinc-400"
               >
                 <SearchIcon />
-              </button>
-              <button
-                type="button"
-                disabled
-                aria-label={dict.library}
-                title={dict.library}
-                className="rounded-md p-1.5 text-zinc-400"
-              >
-                <LibraryIcon />
               </button>
               <button
                 type="button"
@@ -459,6 +450,17 @@ export function App() {
               onTogglePin={(id, pinned) => void togglePin(id, pinned)}
               onRename={(id, title) => renameSession(id, title)}
               onError={setError}
+              belowNewGameAction={
+                <button
+                  type="button"
+                  disabled
+                  title={dict.library}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100 disabled:cursor-default disabled:text-zinc-400 disabled:hover:bg-transparent"
+                >
+                  <LibraryIcon />
+                  {dict.library}
+                </button>
+              }
             />
           </div>
           {/* Sección de usuario (redesign-main-layout, D6): avatar, nombre y etiqueta de

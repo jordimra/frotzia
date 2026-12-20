@@ -641,6 +641,66 @@ describe("GameList: fila de partida (redesign-main-layout, D7)", () => {
     expect(actions?.className).toContain("group-hover:opacity-100");
     expect(actions?.className).toContain("group-focus-within:opacity-100");
   });
+
+  it("alinea el mando y la ranura derecha con la línea del título (arriba de la fila)", () => {
+    render(
+      <GameList
+        dict={dict}
+        sessions={sessions}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    const li = screen.getByText("Advent 2").closest("li");
+    expect(li?.className).toContain("items-start");
+    expect(li?.querySelector(".gamepad")?.className).toContain("mt-2.5");
+    expect(li?.querySelector(".row-indicator")?.className).toContain("top-2");
+    expect(li?.querySelector(".row-actions")?.className).toContain("top-2");
+  });
+
+  it("los elementos del menú de la fila llevan icono a la izquierda", () => {
+    render(
+      <GameList
+        dict={dict}
+        sessions={sessions}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: dict.gameMenu })[0]!);
+    expect(
+      screen.getByRole("menuitem", { name: dict.renameTitle }).firstElementChild?.tagName,
+    ).toBe("svg");
+    expect(screen.getByRole("menuitem", { name: dict.delete }).firstElementChild?.tagName).toBe(
+      "svg",
+    );
+  });
+
+  it("renderiza la acción adicional justo debajo de «Nueva partida»", () => {
+    render(
+      <GameList
+        dict={dict}
+        sessions={[]}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+        belowNewGameAction={<button type="button">Extra</button>}
+      />,
+    );
+    const newGame = screen.getByRole("button", { name: "New game" });
+    expect(newGame.nextElementSibling).toBe(screen.getByRole("button", { name: "Extra" }));
+  });
 });
 
 describe("GameList: renombrar en línea (redesign-main-layout, D4)", () => {

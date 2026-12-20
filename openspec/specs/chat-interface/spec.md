@@ -486,8 +486,9 @@ La interfaz SHALL mostrar un panel lateral con el listado de partidas en subsecc
 
 #### Scenario: Botones de acceso rápido
 
-- **WHEN** el usuario mira la sección superior del panel lateral
-- **THEN** junto al control del panel aparecen los botones «Buscar» (icono de lupa) y «Biblioteca», deshabilitados
+- **WHEN** el usuario mira la sección superior del panel lateral y el listado de partidas
+- **THEN** junto al control del panel aparece el botón «Buscar» (icono de lupa), deshabilitado
+- **AND** justo debajo de «Nueva partida» aparece el botón «Biblioteca» con el mismo aspecto, también deshabilitado
 
 #### Scenario: Crear partida desde el panel
 

@@ -192,18 +192,24 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     turns: [{ number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null }],
   };
 
-  it("los botones «Buscar» y «Biblioteca» están presentes y deshabilitados", async () => {
+  it("«Buscar» junto al panel y «Biblioteca» debajo de «Nueva partida», deshabilitados", async () => {
     vi.mocked(api.me).mockResolvedValue(me);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
     vi.mocked(api.listGames).mockResolvedValue({ games: [] });
     render(<App />);
     await screen.findByText("Du hast noch keine Spiele.");
+    // «Buscar» sigue siendo un botón-icono junto al control del panel.
     const search = screen.getByRole("button", { name: "Suchen" });
-    const library = screen.getByRole("button", { name: "Bibliothek" });
     expect(search).toHaveProperty("disabled", true);
-    expect(library).toHaveProperty("disabled", true);
     expect(search).toHaveProperty("title", "Suchen");
+    // «Biblioteca» es un botón completo con el aspecto de «Nueva partida», justo debajo.
+    const library = screen.getByRole("button", { name: "Bibliothek" });
+    expect(library).toHaveProperty("disabled", true);
     expect(library).toHaveProperty("title", "Bibliothek");
+    const newGame = screen.getByRole("button", { name: "Neues Spiel" });
+    expect(newGame.nextElementSibling).toBe(library);
+    expect(library.className).toContain("text-left");
+    expect(library.firstElementChild?.tagName).toBe("svg");
   });
 
   it("sin partida abierta la cabecera de la app solo aparece con el panel oculto", async () => {
