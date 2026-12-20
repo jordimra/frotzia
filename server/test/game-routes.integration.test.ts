@@ -13,12 +13,20 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
 import { createRepositories, type Repositories } from "../src/store/repositories.js";
-import { parseZHeader } from "../src/game/zheader.js";
+import { parseZHeader, type ZHeader } from "../src/game/zheader.js";
 import { ProcessPool } from "../src/game/process-pool.js";
+import type { Interpreter } from "../src/game/interpreter.js";
+import type { LiveGame } from "../src/game/turn-engine.js";
 import { registerGameRoutes, type GameSlot } from "../src/web/game-routes.js";
 import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
 import { LlmQuota, LlmLimitError, type UsageStore } from "../src/llm/quota.js";
-import type { LlmProvider, TranslateContext, TranslationResult } from "../src/llm/provider.js";
+import { LruCache } from "../src/style/lru.js";
+import type {
+  LlmProvider,
+  StyleResult,
+  TranslateContext,
+  TranslationResult,
+} from "../src/llm/provider.js";
 import type { CatalogGame } from "../src/game/catalog.js";
 import type { EffectiveSettings } from "../src/settings/index.js";
 
@@ -54,6 +62,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
   let conn: MongoConnection;
   let repos: Repositories;
   let catalog: CatalogGame[];
+  let story: ZHeader;
   let translate: (input: string, ctx?: TranslateContext) => Promise<TranslationResult>;
 
   beforeAll(async () => {
@@ -63,6 +72,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     repos = createRepositories(conn.db);
     const parsed = parseZHeader(new Uint8Array(await readFile(ADVENT)));
     if (!parsed.ok) throw new Error("cabecera de Advent no válida");
+    story = parsed.header;
     catalog = [
       {
         gameId: "advent",
@@ -118,7 +128,13 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     return { id: user._id, cookie: `${SESSION_COOKIE}=${s.token}`, csrf: s.csrfToken };
   }
 
-  function buildApp(opts: { withStyling?: boolean } = {}): FastifyInstance {
+  function buildApp(
+    opts: {
+      withStyling?: boolean;
+      pool?: ProcessPool<GameSlot>;
+      styleTurn?: (raw: string) => Promise<StyleResult>;
+    } = {},
+  ): FastifyInstance {
     const app = Fastify({ logger: false });
     const quota = new LlmQuota({ usage: memoryUsage() });
     const authDeps = {
@@ -131,7 +147,9 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     registerGameRoutes(app, {
       client: conn.client,
       repos,
-      pool: new ProcessPool<GameSlot>({ maxGlobal: 5, maxPerUser: 2, idleTimeoutMs: 60_000 }),
+      pool:
+        opts.pool ??
+        new ProcessPool<GameSlot>({ maxGlobal: 5, maxPerUser: 2, idleTimeoutMs: 60_000 }),
       catalog,
       dfrotzPath: "/nonexistent/dfrotz",
       saveTmpDir: join(here, "..", ".tmp-routes"),
@@ -147,9 +165,11 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       ...(opts.withStyling
         ? {
             stylingFor: () => ({
-              provider: { styleTurn: async () => ({ text: "", mappings: [] }) },
+              provider: {
+                styleTurn: opts.styleTurn ?? (async () => ({ text: "", mappings: [] })),
+              },
               timeoutMs: 1000,
-              cache: undefined as never,
+              cache: new LruCache<string, StyleResult>(10),
             }),
           }
         : {}),
@@ -168,6 +188,9 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       turns?: number;
       status?: "creating" | "ready" | "failed";
       statusError?: string;
+      stylingEnabled?: boolean;
+      gameLanguage?: string;
+      fallbackReason?: string;
     } = {},
   ) {
     const id = opts.id ?? randomUUID();
@@ -176,13 +199,14 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       userId,
       gameId: opts.gameId ?? "advent",
       playerLanguage: opts.playerLanguage ?? "en",
-      stylingEnabled: false,
+      stylingEnabled: opts.stylingEnabled ?? false,
       activeTurn: (opts.turns ?? 0) - 1,
       version: 0,
       createdAt: new Date(),
       lastActivityAt: opts.lastActivityAt ?? new Date(),
       ...(opts.status !== undefined ? { status: opts.status } : {}),
       ...(opts.statusError !== undefined ? { statusError: opts.statusError } : {}),
+      ...(opts.gameLanguage !== undefined ? { gameLanguage: opts.gameLanguage } : {}),
     });
     for (let n = 0; n < (opts.turns ?? 0); n++) {
       await repos.turns.insert({
@@ -191,6 +215,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
         input: n === 0 ? "" : `cmd${n}`,
         command: n === 0 ? "" : `cmd${n}`,
         rawOutput: `salida ${n}`,
+        ...(opts.fallbackReason !== undefined ? { fallbackReason: opts.fallbackReason } : {}),
         createdAt: new Date(),
       });
     }
@@ -418,6 +443,148 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       styledOutput: null,
       fallbackReason: null,
     });
+  });
+
+  // --- suppress-raw-notice-same-language: el aviso RAW solo con idiomas distintos ---
+  // El usuario de prueba tiene uiLanguage "es" y Advent está confirmado en "en": sin override la
+  // partida efectiva es "en" (distinto); con override "es" coincide con la interfaz.
+
+  /** Pool de prueba sin procesos reales: la operación recibe un slot falso. */
+  function fakePool(live: LiveGame): ProcessPool<GameSlot> {
+    const slot: GameSlot = { live, pendingNotices: [], dispose: async () => undefined };
+    return {
+      run: async <R>(
+        _sessionId: string,
+        _userId: string,
+        _create: () => Promise<GameSlot>,
+        fn: (value: GameSlot) => Promise<R>,
+      ): Promise<R> => fn(slot),
+      remove: async () => undefined,
+    } as unknown as ProcessPool<GameSlot>;
+  }
+
+  /** Intérprete de prueba: toda entrada produce la misma salida. */
+  function fakeInterpreter(output: string): Interpreter {
+    return {
+      send: async () => ({ output, endReason: "prompt" as const, truncated: false }),
+    } as unknown as Interpreter;
+  }
+
+  it("detalle de la partida: mismo idioma entrega el fallback sin motivo; idiomas distintos lo conservan", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const same = await seedSession(a.id, {
+      gameLanguage: "es",
+      turns: 2,
+      fallbackReason: "validation_failed",
+    });
+    const diff = await seedSession(a.id, {
+      turns: 2,
+      fallbackReason: "validation_failed",
+    });
+    const fallbackOf = async (id: string): Promise<string | null | undefined> => {
+      const res = await app.inject({
+        method: "GET",
+        url: `/sessions/${id}`,
+        headers: { cookie: a.cookie },
+      });
+      const body = res.json() as {
+        turns: Array<{ number: number; fallbackReason: string | null }>;
+      };
+      return body.turns.find((t) => t.number === 1)?.fallbackReason;
+    };
+    expect(await fallbackOf(same)).toBeNull();
+    expect(await fallbackOf(diff)).toBe("validation_failed");
+  });
+
+  it("terminal de intro desde BD: mismo idioma entrega el turno 0 sin motivo; idiomas distintos lo conservan", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const same = await seedSession(a.id, {
+      gameLanguage: "es",
+      turns: 1,
+      status: "ready",
+      fallbackReason: "validation_failed",
+    });
+    const diff = await seedSession(a.id, {
+      turns: 1,
+      status: "ready",
+      fallbackReason: "validation_failed",
+    });
+    const introBody = async (id: string): Promise<string> =>
+      (
+        await app.inject({
+          method: "GET",
+          url: `/sessions/${id}/intro?stream=0`,
+          headers: { cookie: a.cookie },
+        })
+      ).body;
+    expect(await introBody(same)).toContain('"fallbackReason":null');
+    expect(await introBody(diff)).toContain('"fallbackReason":"validation_failed"');
+  });
+
+  it("respuesta de turno: mismo idioma entrega la cruda sin motivo ni aviso; idiomas distintos, con ambos", async () => {
+    const live: LiveGame = {
+      interpreter: fakeInterpreter("Un pasillo oscuro."),
+      story,
+      saveVerb: "save",
+      saveDir: join(here, "..", ".tmp-routes"),
+      // Sin ciclo de save: el turno se persiste solo con su salida.
+      savesSupported: false,
+    };
+    // Proveedor de estilización que falla: fallback determinista provider_unavailable.
+    const styleTurn = async (): Promise<StyleResult> => {
+      throw new Error("proveedor caído");
+    };
+    const app = buildApp({ withStyling: true, pool: fakePool(live), styleTurn });
+    const a = await userWithSession("a");
+    // playerLanguage igual al idioma efectivo en cada partida: la entrada se envía sin traducir.
+    const same = await seedSession(a.id, {
+      playerLanguage: "es",
+      gameLanguage: "es",
+      turns: 1,
+      stylingEnabled: true,
+    });
+    const diff = await seedSession(a.id, { turns: 1, stylingEnabled: true });
+    const sameRes = await post(app, `/sessions/${same}/turns`, a, { input: "north" });
+    expect(sameRes.statusCode).toBe(200);
+    expect(sameRes.json()).toMatchObject({ kind: "turn", ok: true, fallbackReason: null });
+    expect(
+      (sameRes.json() as { notices: Array<{ code: string }> }).notices.map((n) => n.code),
+    ).not.toContain("raw_output");
+    const diffRes = await post(app, `/sessions/${diff}/turns`, a, { input: "north" });
+    expect(diffRes.json()).toMatchObject({ ok: true, fallbackReason: "provider_unavailable" });
+    expect(
+      (diffRes.json() as { notices: Array<{ code: string }> }).notices.map((n) => n.code),
+    ).toContain("raw_output");
+    // El motivo se conserva en la base de datos aunque la vista lo omita.
+    const persisted = await conn.db.collection("turns").findOne({ playSessionId: same, number: 1 });
+    expect(persisted?.["fallbackReason"]).toBe("provider_unavailable");
+  });
+
+  it("streaming de turno: mismo idioma entrega el final sin motivo ni aviso RAW", async () => {
+    const live: LiveGame = {
+      interpreter: fakeInterpreter("Un pasillo oscuro."),
+      story,
+      saveVerb: "save",
+      saveDir: join(here, "..", ".tmp-routes"),
+      savesSupported: false,
+    };
+    const styleTurn = async (): Promise<StyleResult> => {
+      throw new Error("proveedor caído");
+    };
+    const app = buildApp({ withStyling: true, pool: fakePool(live), styleTurn });
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, {
+      playerLanguage: "es",
+      gameLanguage: "es",
+      turns: 1,
+      stylingEnabled: true,
+    });
+    const res = await post(app, `/sessions/${id}/turns`, a, { input: "north", stream: true });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain('"fallbackReason":null');
+    expect(res.body).not.toContain("raw_output");
   });
 
   it("ajustes: playerLanguage válido se guarda; estilización sin proveedor responde 409", async () => {

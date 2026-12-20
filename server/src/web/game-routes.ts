@@ -308,6 +308,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     if (!session) return reply;
     const turns = await deps.repos.turns.listBySession(session._id);
     const game = gameById.get(session.gameId);
+    // El aviso RAW se suprime cuando el idioma efectivo vigente coincide con la interfaz (D2).
+    const suppress = rawNoticeSuppressed(
+      effectiveGameLanguage(session, await gameLanguageOf(deps, session.gameId)),
+      (req.auth as AuthContext).user.uiLanguage,
+    );
     return reply.send({
       id: session._id,
       gameId: session.gameId,
@@ -319,7 +324,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       status: sessionStatus(session),
       ...(session.statusError !== undefined ? { statusError: session.statusError } : {}),
       activeTurn: session.activeTurn,
-      turns: turns.map(turnView),
+      turns: turns.map((t) => turnView(t, suppress)),
     });
   });
 
@@ -333,7 +338,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       if (sessionStatus(session) !== "creating") {
         // La preparación ya terminó: el terminal sale de la base de datos (D2).
         const sse = startSse(reply);
-        await sendIntroTerminalFromDb(deps, session._id, stream, sse);
+        await sendIntroTerminalFromDb(deps, session._id, stream, sse, req.auth as AuthContext);
         sse.end();
         return reply;
       }
@@ -359,7 +364,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         const current = await deps.repos.playSessions.findById(session._id);
         if (current && sessionStatus(current) !== "creating") {
           subscription.detach();
-          await sendIntroTerminalFromDb(deps, session._id, stream, sse);
+          await sendIntroTerminalFromDb(deps, session._id, stream, sse, req.auth as AuthContext);
           sse.end();
           return reply;
         }
@@ -556,11 +561,17 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
             };
           }
           slot.live = edited.live;
+          // Con mismo idioma la cruda reejecutada se entrega sin aviso (D2).
+          const suppress = rawNoticeSuppressed(gameLanguage, ctx.user.uiLanguage);
           return {
             status: 200,
             body: {
-              turn: turnResult(edited.turn),
-              notices: [...pending, ...resolutionNotices, ...edited.notices],
+              turn: turnResult(edited.turn, suppress),
+              notices: [
+                ...pending,
+                ...resolutionNotices,
+                ...deliveredNotices(edited.notices, suppress),
+              ],
             },
           };
         });
@@ -809,10 +820,12 @@ async function handleInput(r: InputRequest): Promise<Reply> {
         },
       };
     }
+    // Con mismo idioma la cruda se entrega sin aviso (suppress-raw-notice-same-language, D2).
+    const suppress = rawNoticeSuppressed(r.gameLanguage, ctx.user.uiLanguage);
     const notes = [
       ...pending,
       ...translationNotices.map((code) => notice(code, "info", session.activeTurn)),
-      ...turn.notices,
+      ...deliveredNotices(turn.notices, suppress),
     ];
     return {
       status: turn.ok ? 200 : 500,
@@ -821,7 +834,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
       body: {
         kind: "turn",
         ...(turn.ok ? {} : { error: turn.reason }),
-        ...turnResult(turn),
+        ...turnResult(turn, suppress),
         notices: notes,
       },
     };
@@ -878,6 +891,21 @@ function effectiveGameLanguage(
 ): string | null {
   const override = sessionGameLanguage(session);
   return override === "auto" ? gameCode : override;
+}
+
+/**
+ * El aviso de salida RAW solo se entrega cuando el idioma efectivo del juego difiere del
+ * `uiLanguage` del usuario (suppress-raw-notice-same-language, D2): con mismo idioma la cruda se
+ * entrega como salida normal del turno. Con idioma efectivo nulo no hay estilización ni fallback,
+ * así que la regla nunca se aplica.
+ */
+function rawNoticeSuppressed(effective: string | null, uiLanguage: string): boolean {
+  return effective !== null && effective === uiLanguage;
+}
+
+/** Avisos entregados al usuario: sin `raw_output` cuando la cruda se entrega sin aviso (D2). */
+function deliveredNotices(notices: readonly Notice[], suppress: boolean): Notice[] {
+  return suppress ? notices.filter((n) => n.code !== "raw_output") : [...notices];
 }
 
 function turnDepsOf(
@@ -944,25 +972,25 @@ interface TurnRow {
   fallbackReason?: string | undefined;
 }
 
-function turnView(t: TurnRow | null | undefined) {
+function turnView(t: TurnRow | null | undefined, suppress = false) {
   if (!t) return null;
   return {
     number: t.number,
     input: t.input,
     rawOutput: t.rawOutput,
     styledOutput: t.styledOutput ?? null,
-    fallbackReason: t.fallbackReason ?? null,
+    fallbackReason: suppress ? null : (t.fallbackReason ?? null),
   };
 }
 
-function turnResult(turn: TurnOutcome) {
+function turnResult(turn: TurnOutcome, suppress = false) {
   if (!turn.ok) return { ok: false, reason: turn.reason };
   return {
     ok: true,
     turnNumber: turn.turnNumber,
     rawOutput: turn.rawOutput,
     styledOutput: turn.styledOutput,
-    fallbackReason: turn.fallbackReason,
+    fallbackReason: suppress ? null : turn.fallbackReason,
   };
 }
 
@@ -1052,7 +1080,12 @@ async function prepareSession(
       ).catch((err: unknown) =>
         console.error(`[partida] detección de idioma fallida (sesión ${sid}):`, err),
       );
-      await introStreams.publish(sid, { event: "final", data: introTurnView(introTurn) });
+      // Con mismo idioma la cruda del turno 0 se entrega sin aviso (D2): la preparación estiliza
+      // con el idioma efectivo de la creación.
+      await introStreams.publish(sid, {
+        event: "final",
+        data: introTurnView(introTurn, rawNoticeSuppressed(gameLanguage, ctx.user.uiLanguage)),
+      });
     }
   } catch (err) {
     // Sin logger de Fastify, este registro es la única pista del motivo (p. ej. intro o guardado inicial).
@@ -1102,13 +1135,13 @@ function statusMessageOf(code: string): string {
 }
 
 /** Vista del turno 0 para el evento `final` del stream de introducción. */
-function introTurnView(turn: Extract<TurnOutcome, { ok: true }>) {
+function introTurnView(turn: Extract<TurnOutcome, { ok: true }>, suppress = false) {
   return {
     number: turn.turnNumber,
     input: "",
     rawOutput: turn.rawOutput,
     styledOutput: turn.styledOutput,
-    fallbackReason: turn.fallbackReason,
+    fallbackReason: suppress ? null : turn.fallbackReason,
   };
 }
 
@@ -1122,6 +1155,7 @@ async function sendIntroTerminalFromDb(
   sid: string,
   stream: boolean,
   sse: SseEmitter,
+  ctx: AuthContext,
 ): Promise<void> {
   const current = await deps.repos.playSessions.findById(sid);
   if (!current) {
@@ -1138,7 +1172,15 @@ async function sendIntroTerminalFromDb(
     return;
   }
   const turns = await deps.repos.turns.listBySession(sid);
-  const view = turnView(turns.find((t) => t.number === 0));
+  // El aviso RAW se suprime cuando el idioma efectivo vigente coincide con la interfaz (D2).
+  const suppress = rawNoticeSuppressed(
+    effectiveGameLanguage(current, await gameLanguageOf(deps, current.gameId)),
+    ctx.user.uiLanguage,
+  );
+  const view = turnView(
+    turns.find((t) => t.number === 0),
+    suppress,
+  );
   if (view === null) {
     sse.send("error", { status: 500, error: "internal", message: "turno 0 no encontrado" });
     return;
