@@ -16,6 +16,12 @@ export interface GameItem {
   readonly title: string;
   /** false si el juego no admite guardado: se juega sin saves. */
   readonly savesSupported: boolean;
+  /** Versión de la máquina Z de la cabecera. */
+  readonly version: number;
+  /** Release de la cabecera. */
+  readonly release: number;
+  /** Descripción del manifiesto (add-game-library, D6); ausente si no se declara. */
+  readonly description?: string;
   /** Idioma del juego fijado en BD; null si todavía no se conoce (add-admin-panel: sección Partidas). */
   readonly gameLanguage: string | null;
   /** Estado de la detección/fijación del idioma del juego. */

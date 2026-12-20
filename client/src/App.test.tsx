@@ -90,6 +90,8 @@ describe("App: idioma de la interfaz (11.5)", () => {
           id: "advent",
           title: "Advent",
           savesSupported: true,
+          version: 5,
+          release: 287,
           gameLanguage: null,
           languageStatus: "pending",
           saveVerb: "save",
@@ -271,6 +273,8 @@ describe("App: búsqueda global en un modal (move-search-to-modal)", () => {
     id: "lampworld",
     title: "Lamp World",
     savesSupported: true,
+    version: 5,
+    release: 1,
     gameLanguage: null,
     languageStatus: "pending",
     saveVerb: "save",
@@ -371,8 +375,11 @@ describe("App: búsqueda global en un modal (move-search-to-modal)", () => {
     // igual que el «Jugar» de la biblioteca (add-game-library, D3).
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: "Neues Spiel" })).toBeTruthy();
+    // El nombre accesible de la entrada incluye sus datos (versión Z): se busca por regex.
     expect(
-      within(dialog).getByRole("button", { name: "Lamp World" }).getAttribute("aria-pressed"),
+      within(dialog)
+        .getByRole("button", { name: /Lamp World/ })
+        .getAttribute("aria-pressed"),
     ).toBe("true");
   });
 });
@@ -401,6 +408,8 @@ describe("App: biblioteca de juegos (add-game-library)", () => {
           id: "advent",
           title: "Advent",
           savesSupported: true,
+          version: 5,
+          release: 287,
           gameLanguage: "en",
           languageStatus: "confirmed",
           saveVerb: "save",
@@ -409,6 +418,8 @@ describe("App: biblioteca de juegos (add-game-library)", () => {
           id: "aisle",
           title: "Aisle",
           savesSupported: false,
+          version: 5,
+          release: 1,
           gameLanguage: null,
           languageStatus: "pending",
           saveVerb: "save",
@@ -456,8 +467,9 @@ describe("App: biblioteca de juegos (add-game-library)", () => {
     expect(screen.queryByRole("dialog", { name: "Bibliothek" })).toBeNull();
     const newGame = screen.getByRole("dialog");
     expect(within(newGame).getByRole("heading", { name: "Neues Spiel" })).toBeTruthy();
+    // El nombre accesible de la entrada incluye sus datos (versión Z): se busca por regex.
     expect(
-      within(newGame).getByRole("button", { name: "Aisle" }).getAttribute("aria-pressed"),
+      within(newGame).getByRole("button", { name: /Aisle/ }).getAttribute("aria-pressed"),
     ).toBe("true");
     // Cancelar la creación no crea partidas.
     fireEvent.click(within(newGame).getByRole("button", { name: "Abbrechen" }));
@@ -555,6 +567,8 @@ describe("App: crear partida con configuración inicial", () => {
           id: "advent",
           title: "Advent",
           savesSupported: true,
+          version: 5,
+          release: 287,
           gameLanguage: null,
           languageStatus: "pending",
           saveVerb: "save",
@@ -573,7 +587,7 @@ describe("App: crear partida con configuración inicial", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Neues Spiel" }));
     const dialog = screen.getByRole("dialog");
     // La elección del juego ocurre dentro del diálogo (add-game-picker-to-new-game-dialog).
-    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Advent/ }));
     // El diálogo tiene dos selectores: idioma de escritura y idioma del juego (add-session-game-language).
     fireEvent.change(within(dialog).getAllByRole("combobox")[0]!, { target: { value: "es" } });
     // La estilización viene activada por defecto y el streaming desactivado.
@@ -610,7 +624,7 @@ describe("App: crear partida con configuración inicial", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Neues Spiel" }));
     const dialog = screen.getByRole("dialog");
     // Confirmar exige un juego elegido: se elige Advent antes de configurar.
-    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Advent/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Bestätigen" }));
 
     // La conversación se abre aunque el PATCH de ajustes falle, con un aviso explícito.
@@ -632,7 +646,7 @@ describe("App: crear partida con configuración inicial", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Neues Spiel" }));
     const dialog = screen.getByRole("dialog");
     // La elección del juego ocurre dentro del diálogo (add-game-picker-to-new-game-dialog).
-    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Advent/ }));
     fireEvent.change(within(dialog).getAllByRole("combobox")[0]!, { target: { value: "es" } });
     fireEvent.click(within(dialog).getByLabelText("Stilisierung"));
     fireEvent.click(within(dialog).getByLabelText("Ausgabe streamen"));
@@ -672,6 +686,8 @@ describe("App: crear partida con configuración inicial", () => {
           id: "advent",
           title: "Advent",
           savesSupported: true,
+          version: 5,
+          release: 287,
           gameLanguage: null,
           languageStatus: "pending",
           saveVerb: "save",
@@ -710,6 +726,8 @@ describe("App: crear partida con configuración inicial", () => {
           id: "advent",
           title: "Advent",
           savesSupported: true,
+          version: 5,
+          release: 287,
           gameLanguage: null,
           languageStatus: "pending",
           saveVerb: "save",
@@ -767,6 +785,8 @@ describe("App: crear partida con configuración inicial", () => {
           id: "advent",
           title: "Advent",
           savesSupported: true,
+          version: 5,
+          release: 287,
           gameLanguage: null,
           languageStatus: "pending",
           saveVerb: "save",
@@ -835,6 +855,8 @@ describe("App: sesión", () => {
           id: "advent",
           title: "Advent",
           savesSupported: true,
+          version: 5,
+          release: 287,
           gameLanguage: null,
           languageStatus: "pending",
           saveVerb: "save",
@@ -881,6 +903,8 @@ describe("App: sesión", () => {
           id: "advent",
           title: "Advent",
           savesSupported: true,
+          version: 5,
+          release: 287,
           gameLanguage: null,
           languageStatus: "pending",
           saveVerb: "save",
@@ -997,6 +1021,8 @@ describe("App: exportación e importación de saves (add-save-export-import)", (
           id: "advent",
           title: "Advent",
           savesSupported: true,
+          version: 5,
+          release: 287,
           gameLanguage: null,
           languageStatus: "pending",
           saveVerb: "save",
@@ -1161,6 +1187,8 @@ describe("App: carga progresiva del listado (add-session-infinite-scroll)", () =
           id: "advent",
           title: "Advent",
           savesSupported: true,
+          version: 5,
+          release: 287,
           gameLanguage: null,
           languageStatus: "pending",
           saveVerb: "save",

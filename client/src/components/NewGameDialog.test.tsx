@@ -16,6 +16,9 @@ const games: GameItem[] = [
     id: "zoo",
     title: "Zoo",
     savesSupported: true,
+    version: 3,
+    release: 8,
+    description: "Un zoo de propósito general.",
     gameLanguage: null,
     languageStatus: "pending",
     saveVerb: "save",
@@ -24,6 +27,8 @@ const games: GameItem[] = [
     id: "advent",
     title: "Advent",
     savesSupported: true,
+    version: 5,
+    release: 287,
     gameLanguage: "en",
     languageStatus: "confirmed",
     saveVerb: "save",
@@ -32,6 +37,8 @@ const games: GameItem[] = [
     id: "aisle",
     title: "Aisle",
     savesSupported: false,
+    version: 5,
+    release: 1,
     gameLanguage: null,
     languageStatus: "pending",
     saveVerb: "save",
@@ -53,9 +60,10 @@ function renderDialog(gameList: readonly GameItem[] = games, pending = false) {
 }
 
 function titles(dialog: HTMLElement): (string | null)[] {
+  // El título es el primer span directo del botón; debajo van los datos de la entrada.
   return within(dialog)
     .getAllByRole("listitem")
-    .map((li) => li.querySelector("button")?.textContent ?? null);
+    .map((li) => li.querySelector("button > span")?.textContent ?? null);
 }
 
 describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-to-new-game-dialog)", () => {
@@ -96,11 +104,13 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
 
   it("elegir un juego lo marca en la lista sin alterar las opciones", () => {
     const { dialog } = renderDialog();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Advent/ }));
     expect(
-      within(dialog).getByRole("button", { name: "Advent" }).getAttribute("aria-pressed"),
+      within(dialog)
+        .getByRole("button", { name: /Advent/ })
+        .getAttribute("aria-pressed"),
     ).toBe("true");
-    expect(within(dialog).getByRole("button", { name: "Zoo" }).getAttribute("aria-pressed")).toBe(
+    expect(within(dialog).getByRole("button", { name: /Zoo/ }).getAttribute("aria-pressed")).toBe(
       "false",
     );
     // Las opciones siguen visibles y conservan sus valores.
@@ -110,8 +120,22 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
   it("el aviso de no guardado aparece solo al elegir un juego sin guardado", () => {
     const { dialog } = renderDialog();
     expect(screen.queryByText(dict.noSaveConfirm)).toBeNull();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Aisle" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Aisle/ }));
     expect(within(dialog).getByText(dict.noSaveConfirm)).toBeTruthy();
+  });
+
+  it("cada entrada informa de sus datos: versión Z y descripción del manifiesto", () => {
+    const { dialog } = renderDialog();
+    // Versión y release de la cabecera Z de cada entrada.
+    expect(within(dialog).getByText("v3 · Release 8")).toBeTruthy();
+    expect(within(dialog).getByText("v5 · Release 287")).toBeTruthy();
+    expect(within(dialog).getByText("v5 · Release 1")).toBeTruthy();
+    // Descripción del manifiesto cuando se declara (Zoo).
+    expect(within(dialog).getByText("Un zoo de propósito general.")).toBeTruthy();
+    // Los datos de configuración (idioma, guardado) no se muestran en la lista.
+    expect(within(dialog).queryByText(dict.noSaveBadge)).toBeNull();
+    // Los datos no contaminan el título de la entrada.
+    expect(titles(dialog)).toEqual(["Advent", "Aisle", "Zoo"]);
   });
 
   it("confirmar está deshabilitado hasta elegir juego", () => {
@@ -120,7 +144,7 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
       "disabled",
       true,
     );
-    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Advent/ }));
     expect(within(dialog).getByRole("button", { name: "Confirm" })).toHaveProperty(
       "disabled",
       false,
@@ -130,7 +154,7 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
 
   it("onCreate recibe el juego elegido y los ajustes configurados", () => {
     const { dialog, onCreate } = renderDialog();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Aisle" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Aisle/ }));
     fireEvent.change(within(dialog).getAllByRole("combobox")[0]!, { target: { value: "es" } });
     fireEvent.click(within(dialog).getByLabelText(dict.styling));
     fireEvent.click(within(dialog).getByLabelText(dict.streaming));
@@ -145,7 +169,7 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
 
   it("pending bloquea los botones y muestra el progreso", () => {
     const { dialog } = renderDialog(games, true);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: /Advent/ }));
     expect(within(dialog).getByRole("button", { name: "Confirm" })).toHaveProperty(
       "disabled",
       true,
@@ -177,7 +201,9 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
     const dialog = screen.getByRole("dialog");
     // La entrada aparece marcada y «Confirmar» habilitado para ese juego.
     expect(
-      within(dialog).getByRole("button", { name: "Advent" }).getAttribute("aria-pressed"),
+      within(dialog)
+        .getByRole("button", { name: /Advent/ })
+        .getAttribute("aria-pressed"),
     ).toBe("true");
     expect(within(dialog).getByRole("button", { name: "Confirm" })).toHaveProperty(
       "disabled",
@@ -214,7 +240,7 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
       expect(spy).toHaveBeenCalledWith({ block: "nearest" });
       // El desplazamiento recae sobre la entrada del juego elegido.
       expect(spy.mock.contexts[0]).toBe(
-        within(screen.getByRole("dialog")).getByRole("button", { name: "Advent" }),
+        within(screen.getByRole("dialog")).getByRole("button", { name: /Advent/ }),
       );
     } finally {
       proto.scrollIntoView = original;

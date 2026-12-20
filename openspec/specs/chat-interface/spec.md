@@ -674,6 +674,11 @@ Al pulsar «Nueva partida», la interfaz SHALL mostrar un diálogo modal con la 
 - **WHEN** el usuario abre el diálogo de configuración inicial
 - **THEN** la lista muestra todos los juegos del catálogo, con un filtro de texto que restringe por título sin distinguir mayúsculas y un conmutador de orden por título (A–Z/Z–A)
 
+#### Scenario: Cada entrada informa de sus datos
+
+- **WHEN** el usuario abre el diálogo de nueva partida
+- **THEN** cada entrada muestra además del título la versión y el release de la cabecera Z del juego y, cuando se declara, la descripción del manifiesto; los datos de configuración (idioma, guardado) no se muestran en la lista
+
 #### Scenario: Opciones visibles sin elegir juego
 
 - **WHEN** el usuario abre el diálogo de configuración inicial

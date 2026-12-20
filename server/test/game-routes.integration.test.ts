@@ -253,7 +253,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect((await app.inject({ method: "GET", url: "/sessions/search?q=x" })).statusCode).toBe(401);
   });
 
-  it("el catálogo expone id, título, guardado, idioma y verbo de guardar, nunca rutas del sistema de ficheros", async () => {
+  it("el catálogo expone id, título, guardado, versión, idioma y verbo de guardar, nunca rutas del sistema de ficheros", async () => {
     const app = buildApp();
     const u = await userWithSession("a");
     const res = await app.inject({ method: "GET", url: "/games", headers: { cookie: u.cookie } });
@@ -264,6 +264,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
           id: "advent",
           title: "Advent",
           savesSupported: true,
+          version: story.version,
+          release: story.release,
           gameLanguage: "en",
           languageStatus: "confirmed",
           saveVerb: "save",
@@ -313,6 +315,35 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
         gameLanguage: null,
         languageStatus: "pending",
       });
+    } finally {
+      catalog.pop();
+    }
+  });
+
+  it("el listado añade la descripción del manifiesto solo cuando se declara", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    catalog.push({
+      gameId: "desc",
+      title: "Desc",
+      absolutePath: ADVENT,
+      header: story,
+      introInputs: [],
+      saves: true,
+      description: "Una casa al final del camino.",
+    });
+    try {
+      const res = await app.inject({
+        method: "GET",
+        url: "/games",
+        headers: { cookie: u.cookie },
+      });
+      const games = res.json().games as Array<{ id: string; description?: string }>;
+      expect(games.find((g) => g.id === "desc")).toMatchObject({
+        description: "Una casa al final del camino.",
+      });
+      // Los juegos sin descripción declarada no incluyen la clave.
+      expect(games.find((g) => g.id === "advent")).not.toHaveProperty("description");
     } finally {
       catalog.pop();
     }

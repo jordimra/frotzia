@@ -21,6 +21,8 @@ const lampGame: GameItem = {
   id: "lampworld",
   title: "Lamp World",
   savesSupported: true,
+  version: 5,
+  release: 1,
   gameLanguage: null,
   languageStatus: "pending",
   saveVerb: "save",

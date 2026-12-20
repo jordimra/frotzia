@@ -79,6 +79,8 @@ const GAMES: GameItem[] = [
     id: "advent",
     title: "Advent",
     savesSupported: true,
+    version: 5,
+    release: 287,
     gameLanguage: null,
     languageStatus: "pending",
     saveVerb: "save",

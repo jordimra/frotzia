@@ -41,12 +41,17 @@ El sistema SHALL aceptar en el catálogo solo ficheros que existan y tengan una 
 
 ### Requirement: Listado del catálogo
 
-El sistema SHALL permitir a los usuarios autenticados listar los juegos disponibles con su id, título, si admiten guardado (`savesSupported`), el `gameLanguage` (código ISO 639-1, o `null` si el idioma no se conoce) y su estado de confirmación (`"confirmed"` o `"pending"`). El listado MUST NOT exponer rutas del sistema de ficheros.
+El sistema SHALL permitir a los usuarios autenticados listar los juegos disponibles con su id, título, si admiten guardado (`savesSupported`), la versión y el release de la cabecera Z-machine, la descripción del manifiesto cuando se declara, el `gameLanguage` (código ISO 639-1, o `null` si el idioma no se conoce) y su estado de confirmación (`"confirmed"` o `"pending"`). El listado MUST NOT exponer rutas del sistema de ficheros.
 
 #### Scenario: Listar juegos
 
 - **WHEN** un usuario autenticado solicita el catálogo
-- **THEN** recibe los juegos disponibles con su id, título, `savesSupported`, `gameLanguage` y estado de confirmación, sin ninguna ruta de fichero en la respuesta
+- **THEN** recibe los juegos disponibles con su id, título, `savesSupported`, versión y release de la cabecera Z, `gameLanguage` y estado de confirmación, sin ninguna ruta de fichero en la respuesta
+
+#### Scenario: Descripción del manifiesto en el listado
+
+- **WHEN** el catálogo incluye un juego con descripción declarada en el manifiesto y otro sin ella
+- **THEN** el listado expone la descripción solo en el juego que la declara; los demás no incluyen la clave
 
 #### Scenario: Juego con idioma conocido
 
