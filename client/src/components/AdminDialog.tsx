@@ -222,9 +222,9 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="admin-title"
-        className="dialog flex max-h-full w-full max-w-2xl flex-col gap-4 overflow-y-auto rounded-xl border border-zinc-300 bg-white p-5 shadow-2xl"
+        className="dialog flex h-[75vh] w-full max-w-2xl flex-col gap-4 rounded-xl border border-zinc-300 bg-white p-5 shadow-2xl"
       >
-        <h2 id="admin-title" className="m-0 text-base font-semibold text-zinc-900">
+        <h2 id="admin-title" className="m-0 shrink-0 text-base font-semibold text-zinc-900">
           {dict.admin}
         </h2>
         {loadError !== null && (
@@ -234,7 +234,7 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
         )}
         {loadError === null && (
           <>
-            <div role="tablist" className="flex gap-1 border-b border-zinc-200">
+            <div role="tablist" className="flex shrink-0 gap-1 border-b border-zinc-200">
               {tabs.map((t) => (
                 <button
                   key={t.id}
@@ -253,7 +253,9 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
               ))}
             </div>
 
-            <div role="tabpanel" className="flex flex-col gap-3">
+            {/* Área scrollable del panel: el contenido de la pestaña se desplaza sin mover
+                título, pestañas ni pie (altura del diálogo fija). */}
+            <div role="tabpanel" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
               {tab === "users" && users !== null && (
                 <div className="flex flex-col gap-2">
                   {users.map((u) => (
@@ -417,57 +419,66 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
 
               {tab === "games" && games !== null && (
                 <div className="flex flex-col gap-2">
+                  {/* Filas en cuadrícula con columnas compartidas: título (1fr), etiquetas,
+                      desplegable e input de ancho fijo y acción. Los controles de todas las
+                      filas quedan alineados en columnas. */}
                   {games.map((g) => {
                     const form = gameForms[g.id];
                     if (form === undefined) return null;
+                    const langId = `game-lang-${g.id}`;
+                    const verbId = `game-verb-${g.id}`;
                     return (
                       <div
                         key={g.id}
-                        className="flex flex-col gap-2 rounded-md border border-zinc-200 px-3 py-2"
+                        className="grid grid-cols-[minmax(0,1fr)_auto_9rem_auto_7rem_auto] items-center gap-2 rounded-md border border-zinc-200 px-3 py-2"
                       >
-                        <span className="text-sm font-medium text-zinc-900">{g.title}</span>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <label className="flex items-center gap-2 text-sm text-zinc-700">
-                            <span className="shrink-0">{dict.gameLanguage}</span>
-                            <select
-                              className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
-                              value={form.language}
-                              onChange={(e) => setGameField(g.id, "language", e.target.value)}
-                            >
-                              {g.gameLanguage === null && (
-                                <option value="">{dict.adminGameNotSet}</option>
-                              )}
-                              {UI_LANGUAGES.map((l) => (
-                                <option key={l} value={l}>
-                                  {l}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <label className="flex items-center gap-2 text-sm text-zinc-700">
-                            <span className="shrink-0">{dict.adminSaveVerb}</span>
-                            <input
-                              className="w-28 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
-                              type="text"
-                              value={form.saveVerb}
-                              onChange={(e) => setGameField(g.id, "saveVerb", e.target.value)}
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            disabled={gamesBusy === g.id}
-                            aria-busy={gamesBusy === g.id}
-                            onClick={() => void saveGame(g)}
-                            className="rounded-md border border-zinc-300 px-3 py-1 text-sm text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
-                          >
-                            {dict.settingsSave}
-                          </button>
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="truncate text-sm font-medium text-zinc-900">
+                            {g.title}
+                          </span>
                           {gamesSaved === g.id && (
-                            <span role="status" className="text-sm text-zinc-600">
+                            <span role="status" className="shrink-0 text-sm text-zinc-600">
                               {dict.adminGameSaved}
                             </span>
                           )}
                         </div>
+                        <label htmlFor={langId} className="text-sm text-zinc-700">
+                          {dict.gameLanguage}
+                        </label>
+                        <select
+                          id={langId}
+                          className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-sm text-zinc-900"
+                          value={form.language}
+                          onChange={(e) => setGameField(g.id, "language", e.target.value)}
+                        >
+                          {g.gameLanguage === null && (
+                            <option value="">{dict.adminGameNotSet}</option>
+                          )}
+                          {UI_LANGUAGES.map((l) => (
+                            <option key={l} value={l}>
+                              {l}
+                            </option>
+                          ))}
+                        </select>
+                        <label htmlFor={verbId} className="text-sm text-zinc-700">
+                          {dict.adminSaveVerb}
+                        </label>
+                        <input
+                          id={verbId}
+                          className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-sm text-zinc-900"
+                          type="text"
+                          value={form.saveVerb}
+                          onChange={(e) => setGameField(g.id, "saveVerb", e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          disabled={gamesBusy === g.id}
+                          aria-busy={gamesBusy === g.id}
+                          onClick={() => void saveGame(g)}
+                          className="rounded-md border border-zinc-300 px-3 py-1 text-sm text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+                        >
+                          {dict.settingsSave}
+                        </button>
                       </div>
                     );
                   })}
@@ -502,7 +513,7 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
             </div>
           </>
         )}
-        <div className="flex justify-end">
+        <div className="flex shrink-0 justify-end">
           <button
             type="button"
             onClick={onCancel}
