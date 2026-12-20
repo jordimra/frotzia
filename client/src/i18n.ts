@@ -97,6 +97,8 @@ export interface Dict {
   readonly adminTabUsers: string;
   readonly adminTabSessions: string;
   readonly adminTabGames: string;
+  readonly adminGamesColGame: string;
+  readonly adminGamesColActions: string;
   readonly adminTabStatus: string;
   readonly adminRoleAdmin: string;
   readonly adminRoleAllowlisted: string;
@@ -217,6 +219,8 @@ const EN: Dict = {
   adminTabUsers: "Users",
   adminTabSessions: "Sessions",
   adminTabGames: "Games",
+  adminGamesColGame: "Game",
+  adminGamesColActions: "Actions",
   adminTabStatus: "System status",
   adminRoleAdmin: "Administrator",
   adminRoleAllowlisted: "Administrator (allowlist)",
@@ -339,6 +343,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminTabUsers: "Usuarios",
     adminTabSessions: "Sesiones",
     adminTabGames: "Partidas",
+    adminGamesColGame: "Juego",
+    adminGamesColActions: "Acciones",
     adminTabStatus: "Estado del sistema",
     adminRoleAdmin: "Administrador",
     adminRoleAllowlisted: "Administrador (allowlist)",
@@ -462,6 +468,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminTabUsers: "Benutzer",
     adminTabSessions: "Sitzungen",
     adminTabGames: "Partien",
+    adminGamesColGame: "Spiel",
+    adminGamesColActions: "Aktionen",
     adminTabStatus: "Systemstatus",
     adminRoleAdmin: "Administrator",
     adminRoleAllowlisted: "Administrator (Allowlist)",
@@ -583,6 +591,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminTabUsers: "Utilisateurs",
     adminTabSessions: "Sessions",
     adminTabGames: "Parties",
+    adminGamesColGame: "Jeu",
+    adminGamesColActions: "Actions",
     adminTabStatus: "État du système",
     adminRoleAdmin: "Administrateur",
     adminRoleAllowlisted: "Administrateur (allowlist)",
@@ -705,6 +715,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminTabUsers: "Utenti",
     adminTabSessions: "Sessioni",
     adminTabGames: "Partite",
+    adminGamesColGame: "Gioco",
+    adminGamesColActions: "Azioni",
     adminTabStatus: "Stato del sistema",
     adminRoleAdmin: "Amministratore",
     adminRoleAllowlisted: "Amministratore (allowlist)",
@@ -826,6 +838,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminTabUsers: "Utilizadores",
     adminTabSessions: "Sessões",
     adminTabGames: "Partidas",
+    adminGamesColGame: "Jogo",
+    adminGamesColActions: "Ações",
     adminTabStatus: "Estado do sistema",
     adminRoleAdmin: "Administrador",
     adminRoleAllowlisted: "Administrador (allowlist)",

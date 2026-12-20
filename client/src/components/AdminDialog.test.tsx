@@ -215,6 +215,35 @@ describe("AdminDialog: sesiones", () => {
 });
 
 describe("AdminDialog: partidas", () => {
+  /** Pulsa la fila de un juego para entrar (o salir) de su modo de edición. */
+  function clickRow(dialog: HTMLElement, title: string): void {
+    fireEvent.click(within(dialog).getByText(title));
+  }
+
+  it("muestra una tabla con cabeceras y monta los controles solo al pulsar la fila", async () => {
+    const dialog = await openDialog();
+    clickTab(dialog, dict.adminTabGames);
+    // Cabeceras de columna: Juego, Idioma del juego, Verbo de guardar y Acciones.
+    expect(within(dialog).getByRole("columnheader", { name: dict.adminGamesColGame })).toBeTruthy();
+    expect(within(dialog).getByRole("columnheader", { name: dict.gameLanguage })).toBeTruthy();
+    expect(within(dialog).getByRole("columnheader", { name: dict.adminSaveVerb })).toBeTruthy();
+    expect(
+      within(dialog).getByRole("columnheader", { name: dict.adminGamesColActions }),
+    ).toBeTruthy();
+    // Sin pulsar: los valores vigentes se muestran como texto y no hay controles montados.
+    expect(within(dialog).getByText("save")).toBeTruthy();
+    expect(within(dialog).queryByRole("combobox")).toBeNull();
+    expect(within(dialog).queryByRole("textbox")).toBeNull();
+    // Al pulsar la fila se montan sus controles de edición.
+    clickRow(dialog, "Advent");
+    expect(within(dialog).getByRole("combobox")).toBeTruthy();
+    expect(within(dialog).getByRole("textbox")).toBeTruthy();
+    // Volver a pulsar la fila cierra la edición y desmonta los controles.
+    clickRow(dialog, "Advent");
+    expect(within(dialog).queryByRole("combobox")).toBeNull();
+    expect(within(dialog).queryByRole("textbox")).toBeNull();
+  });
+
   it("fija el verbo de guardar de un juego", async () => {
     const dialog = await openDialog();
     clickTab(dialog, dict.adminTabGames);
@@ -223,6 +252,7 @@ describe("AdminDialog: partidas", () => {
       gameLanguage: { code: null, confidence: 0, source: "auto" },
       saveVerb: "guardar",
     });
+    clickRow(dialog, "Advent");
     fireEvent.change(within(dialog).getByLabelText(dict.adminSaveVerb), {
       target: { value: "guardar" },
     });
@@ -241,8 +271,9 @@ describe("AdminDialog: partidas", () => {
       gameLanguage: { code: "en", confidence: 1, source: "manual" },
       saveVerb: "save",
     });
+    clickRow(dialog, "Advent");
     // El juego está pendiente: el selector ofrece «sin fijar» y los seis idiomas.
-    const langSelect = within(dialog).getByLabelText(dict.gameLanguage);
+    const langSelect = within(dialog).getByRole("combobox");
     expect(within(langSelect).getByText(dict.adminGameNotSet)).toBeTruthy();
     fireEvent.change(langSelect, { target: { value: "en" } });
     fireEvent.click(within(dialog).getByRole("button", { name: dict.settingsSave }));
@@ -254,6 +285,7 @@ describe("AdminDialog: partidas", () => {
   it("un verbo inválido no se envía al servidor", async () => {
     const dialog = await openDialog();
     clickTab(dialog, dict.adminTabGames);
+    clickRow(dialog, "Advent");
     fireEvent.change(within(dialog).getByLabelText(dict.adminSaveVerb), {
       target: { value: "Guardar!" },
     });

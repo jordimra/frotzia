@@ -63,6 +63,71 @@ function userLabel(u: {
   return u.name ?? u.email ?? u.provider ?? u.fallback;
 }
 
+/** Base común de los iconos de acción (siguiendo el estilo de App.tsx y GameList.tsx). */
+const ICON_PROPS = {
+  "aria-hidden": "true",
+  viewBox: "0 0 24 24",
+  width: 16,
+  height: 16,
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+} as const;
+
+/** Icono de guardar (disquete). */
+function SaveIcon() {
+  return (
+    <svg {...ICON_PROPS}>
+      <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+      <polyline points="17 21 17 13 7 13 7 21" />
+      <polyline points="7 3 7 8 15 8" />
+    </svg>
+  );
+}
+
+/** Icono de revocar sesión (aspa en círculo). */
+function RevokeIcon() {
+  return (
+    <svg {...ICON_PROPS}>
+      <circle cx="12" cy="12" r="10" />
+      <line x1="15" y1="9" x2="9" y2="15" />
+      <line x1="9" y1="9" x2="15" y2="15" />
+    </svg>
+  );
+}
+
+/** Icono de promover a administrador (usuario con más). */
+function PromoteIcon() {
+  return (
+    <svg {...ICON_PROPS}>
+      <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+      <circle cx="8.5" cy="7" r="4" />
+      <line x1="20" y1="8" x2="20" y2="14" />
+      <line x1="23" y1="11" x2="17" y2="11" />
+    </svg>
+  );
+}
+
+/** Icono de degradar a usuario (usuario con menos). */
+function DemoteIcon() {
+  return (
+    <svg {...ICON_PROPS}>
+      <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+      <circle cx="8.5" cy="7" r="4" />
+      <line x1="23" y1="11" x2="17" y2="11" />
+    </svg>
+  );
+}
+
+/**
+ * Clases de los botones de acción que solo se ven al pasar el cursor por su fila
+ * (o al recibir foco, para navegación por teclado).
+ */
+const HOVER_ACTION_CLASSES =
+  "opacity-0 transition-opacity hover:bg-zinc-100 hover:text-zinc-900 focus-visible:opacity-100 group-hover:opacity-100";
+
 export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
   const [tab, setTab] = useState<Tab>("users");
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -78,6 +143,8 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
 
   const [games, setGames] = useState<readonly GameItem[] | null>(null);
   const [gameForms, setGameForms] = useState<Record<string, GameForm>>({});
+  /** Fila de Partidas en edición: los controles solo se montan en esta fila. */
+  const [editingGame, setEditingGame] = useState<string | null>(null);
   const [gamesBusy, setGamesBusy] = useState<string | null>(null);
   const [gamesError, setGamesError] = useState<string | null>(null);
   const [gamesSaved, setGamesSaved] = useState<string | null>(null);
@@ -261,7 +328,7 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                   {users.map((u) => (
                     <div
                       key={u.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-zinc-200 px-3 py-2"
+                      className="group flex flex-wrap items-center justify-between gap-2 rounded-md border border-zinc-200 px-3 py-2"
                     >
                       <div className="flex flex-col">
                         <span className="text-sm font-medium text-zinc-900">
@@ -281,10 +348,11 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                           type="button"
                           disabled={usersBusy === u.id}
                           aria-busy={usersBusy === u.id}
+                          aria-label={u.isAdmin ? dict.adminDemote : dict.adminPromote}
                           onClick={() => void toggleAdmin(u)}
-                          className="rounded-md border border-zinc-300 px-3 py-1 text-sm text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+                          className={`rounded-md p-1.5 text-zinc-600 disabled:opacity-50 ${HOVER_ACTION_CLASSES}`}
                         >
-                          {u.isAdmin ? dict.adminDemote : dict.adminPromote}
+                          {u.isAdmin ? <DemoteIcon /> : <PromoteIcon />}
                         </button>
                       )}
                     </div>
@@ -335,7 +403,7 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                       {list.map((s) => (
                         <div
                           key={s.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-zinc-50 px-2 py-1.5"
+                          className="group flex flex-wrap items-center justify-between gap-2 rounded-md bg-zinc-50 px-2 py-1.5"
                         >
                           <span className="text-xs text-zinc-600">
                             {dict.adminExpires}: {new Date(s.expiresAt).toLocaleString()}
@@ -345,6 +413,7 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                             type="button"
                             disabled={sessionsBusy === s.id}
                             aria-busy={sessionsBusy === s.id}
+                            aria-label={dict.adminRevoke}
                             onClick={() =>
                               setConfirm(
                                 confirm?.kind === "one" && confirm.sessionId === s.id
@@ -352,9 +421,9 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                                   : { kind: "one", sessionId: s.id },
                               )
                             }
-                            className="rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+                            className={`rounded-md p-1.5 text-zinc-500 disabled:opacity-50 ${HOVER_ACTION_CLASSES}`}
                           >
-                            {dict.adminRevoke}
+                            <RevokeIcon />
                           </button>
                         </div>
                       ))}
@@ -419,69 +488,114 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
 
               {tab === "games" && games !== null && (
                 <div className="flex flex-col gap-2">
-                  {/* Filas en cuadrícula con columnas compartidas: título (1fr), etiquetas,
-                      desplegable e input de ancho fijo y acción. Los controles de todas las
-                      filas quedan alineados en columnas. */}
-                  {games.map((g) => {
-                    const form = gameForms[g.id];
-                    if (form === undefined) return null;
-                    const langId = `game-lang-${g.id}`;
-                    const verbId = `game-verb-${g.id}`;
-                    return (
-                      <div
-                        key={g.id}
-                        className="grid grid-cols-[minmax(0,1fr)_auto_9rem_auto_7rem_auto] items-center gap-2 rounded-md border border-zinc-200 px-3 py-2"
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="truncate text-sm font-medium text-zinc-900">
-                            {g.title}
-                          </span>
-                          {gamesSaved === g.id && (
-                            <span role="status" className="shrink-0 text-sm text-zinc-600">
-                              {dict.adminGameSaved}
-                            </span>
-                          )}
-                        </div>
-                        <label htmlFor={langId} className="text-sm text-zinc-700">
+                  {/* Tabla con cabeceras por columna. Los controles de edición solo se montan
+                      en la fila pulsada (editingGame): el resto muestra los valores vigentes
+                      como texto, sin formularios por fila. */}
+                  <table className="w-full border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-zinc-200 text-xs text-zinc-500">
+                        <th scope="col" className="px-2 py-1.5 text-left font-medium">
+                          {dict.adminGamesColGame}
+                        </th>
+                        <th scope="col" className="w-[9.5rem] px-2 py-1.5 text-left font-medium">
                           {dict.gameLanguage}
-                        </label>
-                        <select
-                          id={langId}
-                          className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-sm text-zinc-900"
-                          value={form.language}
-                          onChange={(e) => setGameField(g.id, "language", e.target.value)}
-                        >
-                          {g.gameLanguage === null && (
-                            <option value="">{dict.adminGameNotSet}</option>
-                          )}
-                          {UI_LANGUAGES.map((l) => (
-                            <option key={l} value={l}>
-                              {l}
-                            </option>
-                          ))}
-                        </select>
-                        <label htmlFor={verbId} className="text-sm text-zinc-700">
+                        </th>
+                        <th scope="col" className="w-[8rem] px-2 py-1.5 text-left font-medium">
                           {dict.adminSaveVerb}
-                        </label>
-                        <input
-                          id={verbId}
-                          className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-sm text-zinc-900"
-                          type="text"
-                          value={form.saveVerb}
-                          onChange={(e) => setGameField(g.id, "saveVerb", e.target.value)}
-                        />
-                        <button
-                          type="button"
-                          disabled={gamesBusy === g.id}
-                          aria-busy={gamesBusy === g.id}
-                          onClick={() => void saveGame(g)}
-                          className="rounded-md border border-zinc-300 px-3 py-1 text-sm text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
-                        >
-                          {dict.settingsSave}
-                        </button>
-                      </div>
-                    );
-                  })}
+                        </th>
+                        <th scope="col" className="w-[3.5rem] px-2 py-1.5 text-right font-medium">
+                          {dict.adminGamesColActions}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {games.map((g) => {
+                        const form = gameForms[g.id];
+                        if (form === undefined) return null;
+                        const editing = editingGame === g.id;
+                        return (
+                          <tr
+                            key={g.id}
+                            tabIndex={0}
+                            onClick={() => setEditingGame(editing ? null : g.id)}
+                            onKeyDown={(e) => {
+                              if (!editing && (e.key === "Enter" || e.key === " ")) {
+                                e.preventDefault();
+                                setEditingGame(g.id);
+                              }
+                            }}
+                            className={`group border-b border-zinc-100 ${
+                              editing ? "" : "cursor-pointer hover:bg-zinc-50"
+                            }`}
+                          >
+                            <td className="px-2 py-2">
+                              <span className="text-sm font-medium text-zinc-900">{g.title}</span>
+                              {gamesSaved === g.id && (
+                                <span role="status" className="ml-2 text-xs text-zinc-600">
+                                  {dict.adminGameSaved}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-2 py-2">
+                              {editing ? (
+                                <select
+                                  aria-label={dict.gameLanguage}
+                                  className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-sm text-zinc-900"
+                                  value={form.language}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={(e) => setGameField(g.id, "language", e.target.value)}
+                                >
+                                  {g.gameLanguage === null && (
+                                    <option value="">{dict.adminGameNotSet}</option>
+                                  )}
+                                  {UI_LANGUAGES.map((l) => (
+                                    <option key={l} value={l}>
+                                      {l}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <span className="text-zinc-700">
+                                  {g.gameLanguage ?? dict.adminGameNotSet}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-2 py-2">
+                              {editing ? (
+                                <input
+                                  aria-label={dict.adminSaveVerb}
+                                  className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-sm text-zinc-900"
+                                  type="text"
+                                  value={form.saveVerb}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={(e) => setGameField(g.id, "saveVerb", e.target.value)}
+                                />
+                              ) : (
+                                <span className="text-zinc-700">{g.saveVerb}</span>
+                              )}
+                            </td>
+                            <td className="px-2 py-2 text-right">
+                              {editing && (
+                                <button
+                                  type="button"
+                                  disabled={gamesBusy === g.id}
+                                  aria-busy={gamesBusy === g.id}
+                                  aria-label={dict.settingsSave}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void saveGame(g);
+                                  }}
+                                  className={`rounded-md p-1.5 text-zinc-600 disabled:opacity-50 ${HOVER_ACTION_CLASSES}`}
+                                >
+                                  <SaveIcon />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                   {gamesError !== null && (
                     <p role="alert" className="m-0 text-sm text-red-700">
                       {gamesError}
