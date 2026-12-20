@@ -28,6 +28,12 @@ interface Props {
   readonly onShowNav?: () => void;
   /** Notifica si hay turno en curso para el spinner de la fila del panel (D5). */
   readonly onBusyChange?: (busy: boolean) => void;
+  /**
+   * La partida está archivada: solo lectura (add-session-archive, D3). Se ocultan el campo de
+   * entrada y el envío, se muestra el aviso `archivedReadOnly` y se deshabilita la edición de
+   * mensajes (el rollback exige escribir turnos nuevos).
+   */
+  readonly readOnly?: boolean;
 }
 
 /** Mensaje de error al usuario. El texto escrito nunca se borra en un error. */
@@ -72,6 +78,7 @@ export function Conversation({
   showNavToggle,
   onShowNav,
   onBusyChange,
+  readOnly = false,
 }: Props) {
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -464,6 +471,14 @@ export function Conversation({
               {dict.errorSessionEnded}
             </p>
           )}
+          {readOnly && (
+            <p
+              role="status"
+              className="notice notice-readonly m-0 rounded-md border-l-4 border-zinc-400 bg-zinc-100 px-3 py-2 text-sm text-zinc-800"
+            >
+              {dict.archivedReadOnly}
+            </p>
+          )}
           <ol className="m-0 flex list-none flex-col gap-4 p-0">
             {visibleTurns.map((t: TurnView) => (
               <li key={t.number} className="turn group flex flex-col gap-1">
@@ -508,7 +523,8 @@ export function Conversation({
                       <p className="player m-0 whitespace-pre-wrap rounded-2xl bg-zinc-100 px-4 py-2 text-zinc-900">
                         <span>{t.input}</span>
                       </p>
-                      {detail.savesSupported && (
+                      {/* La edición de mensajes queda deshabilitada en solo lectura (D3). */}
+                      {detail.savesSupported && !readOnly && (
                         <button
                           type="button"
                           aria-label={dict.edit}
@@ -632,28 +648,31 @@ export function Conversation({
         </div>
       </div>
 
-      <form
-        onSubmit={onSubmit}
-        className="input-form shrink-0 border-t border-zinc-200 bg-white p-3"
-      >
-        <div className="mx-auto flex w-full max-w-3xl gap-2">
-          <input
-            aria-label={dict.inputPlaceholder}
-            placeholder={dict.inputPlaceholder}
-            value={input}
-            disabled={inputLocked}
-            onChange={(e) => setInput(e.target.value)}
-            className="flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-3 py-2 text-zinc-900 placeholder:text-zinc-400 disabled:opacity-60"
-          />
-          <button
-            type="submit"
-            disabled={inputLocked}
-            className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
-          >
-            {dict.send}
-          </button>
-        </div>
-      </form>
+      {/* Las partidas archivadas ocultan el campo de entrada y el envío (add-session-archive, D3). */}
+      {!readOnly && (
+        <form
+          onSubmit={onSubmit}
+          className="input-form shrink-0 border-t border-zinc-200 bg-white p-3"
+        >
+          <div className="mx-auto flex w-full max-w-3xl gap-2">
+            <input
+              aria-label={dict.inputPlaceholder}
+              placeholder={dict.inputPlaceholder}
+              value={input}
+              disabled={inputLocked}
+              onChange={(e) => setInput(e.target.value)}
+              className="flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-3 py-2 text-zinc-900 placeholder:text-zinc-400 disabled:opacity-60"
+            />
+            <button
+              type="submit"
+              disabled={inputLocked}
+              className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
+            >
+              {dict.send}
+            </button>
+          </div>
+        </form>
+      )}
 
       {restartPending && (
         <ConfirmDialog

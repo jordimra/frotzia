@@ -74,6 +74,11 @@ export interface Dict {
   readonly languageFilterAll: string;
   readonly sidebarPinned: string;
   readonly sidebarGames: string;
+  /** Archivo de partidas (add-session-archive). */
+  readonly sidebarArchived: string;
+  readonly archiveSession: string;
+  readonly unarchiveSession: string;
+  readonly archivedReadOnly: string;
   readonly pin: string;
   readonly unpin: string;
   readonly renameTitle: string;
@@ -215,7 +220,11 @@ const EN: Dict = {
   libraryDescription: "Description",
   languageFilterAll: "All languages",
   sidebarPinned: "Pinned",
-  sidebarGames: "Games",
+  sidebarGames: "Ongoing games",
+  sidebarArchived: "Archived games",
+  archiveSession: "Archive",
+  unarchiveSession: "Unarchive",
+  archivedReadOnly: "This game is archived and read-only.",
   pin: "Pin",
   unpin: "Unpin",
   renameTitle: "Rename",
@@ -360,7 +369,11 @@ const DICTS: Record<UiLanguage, Dict> = {
     libraryDescription: "Descripción",
     languageFilterAll: "Todos los idiomas",
     sidebarPinned: "Fijados",
-    sidebarGames: "Partidas",
+    sidebarGames: "Partidas en curso",
+    sidebarArchived: "Partidas archivadas",
+    archiveSession: "Archivar",
+    unarchiveSession: "Desarchivar",
+    archivedReadOnly: "Esta partida está archivada y es de solo lectura.",
     pin: "Fijar",
     unpin: "Desfijar",
     renameTitle: "Cambiar título",
@@ -504,7 +517,11 @@ const DICTS: Record<UiLanguage, Dict> = {
     libraryDescription: "Beschreibung",
     languageFilterAll: "Alle Sprachen",
     sidebarPinned: "Angepinnt",
-    sidebarGames: "Partien",
+    sidebarGames: "Laufende Partien",
+    sidebarArchived: "Archivierte Partien",
+    archiveSession: "Archivieren",
+    unarchiveSession: "Dearchivieren",
+    archivedReadOnly: "Diese Partie ist archiviert und nur lesbar.",
     pin: "Anheften",
     unpin: "Lösen",
     renameTitle: "Titel ändern",
@@ -648,7 +665,11 @@ const DICTS: Record<UiLanguage, Dict> = {
     libraryDescription: "Description",
     languageFilterAll: "Toutes les langues",
     sidebarPinned: "Épinglés",
-    sidebarGames: "Parties",
+    sidebarGames: "Parties en cours",
+    sidebarArchived: "Parties archivées",
+    archiveSession: "Archiver",
+    unarchiveSession: "Désarchiver",
+    archivedReadOnly: "Cette partie est archivée et en lecture seule.",
     pin: "Épingler",
     unpin: "Détacher",
     renameTitle: "Renommer",
@@ -794,7 +815,11 @@ const DICTS: Record<UiLanguage, Dict> = {
     libraryDescription: "Descrizione",
     languageFilterAll: "Tutte le lingue",
     sidebarPinned: "Fissati",
-    sidebarGames: "Partite",
+    sidebarGames: "Partite in corso",
+    sidebarArchived: "Partite archiviate",
+    archiveSession: "Archivia",
+    unarchiveSession: "Disarchivia",
+    archivedReadOnly: "Questa partita è archiviata e in sola lettura.",
     pin: "Aggiungi ai fissati",
     unpin: "Rimuovi dai fissati",
     renameTitle: "Rinomina",
@@ -938,7 +963,11 @@ const DICTS: Record<UiLanguage, Dict> = {
     libraryDescription: "Descrição",
     languageFilterAll: "Todos os idiomas",
     sidebarPinned: "Fixados",
-    sidebarGames: "Partidas",
+    sidebarGames: "Partidas em curso",
+    sidebarArchived: "Partidas arquivadas",
+    archiveSession: "Arquivar",
+    unarchiveSession: "Desarquivar",
+    archivedReadOnly: "Esta partida está arquivada e é de só leitura.",
     pin: "Fixar",
     unpin: "Desafixar",
     renameTitle: "Alterar título",

@@ -47,6 +47,7 @@ import { sanitizeCommand } from "../lang/input.js";
 import type { LlmProvider } from "../llm/provider.js";
 import type { EffectiveSettings } from "../settings/index.js";
 import {
+  isSessionArchived,
   isSessionPinned,
   sessionGameLanguage,
   sessionStatus,
@@ -118,6 +119,8 @@ const settingsBody = z.object({
   pinned: z.boolean().optional(),
 });
 const titleBody = z.object({ title: z.string() });
+/** Estado archivado de la partida (add-session-archive, D1). */
+const archiveBody = z.object({ archived: z.boolean() });
 /** Consulta de búsqueda global: 1–80 caracteres tras trim (add-global-search, D2). */
 const searchQuery = z.object({ q: z.string().trim().min(1).max(80) });
 const turnBody = z.object({
@@ -340,6 +343,8 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         activeTurn: s.activeTurn,
         lastActivityAt: s.lastActivityAt,
         pinned: isSessionPinned(s),
+        // Estado archivado (add-session-archive, D1): el sidebar agrupa las archivadas aparte.
+        archived: isSessionArchived(s),
         // Con guardado la partida siempre se puede rehidratar; sin guardado solo si no terminó.
         continuable: gameById.get(s.gameId)?.saves !== false ? true : s.finished !== true,
       })),
@@ -484,6 +489,22 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       stylingEnabled: updated?.stylingEnabled,
       pinned: updated ? isSessionPinned(updated) : undefined,
     });
+  });
+
+  /**
+   * Archiva o desarchiva la partida (add-session-archive, D1): las partidas ajenas o
+   * desconocidas caen en 404 vía ownedSession; un body que no sea `{ archived: boolean }`, en 400.
+   */
+  app.patch("/sessions/:id/archive", { preHandler: auth }, async (req, reply) => {
+    const session = await ownedSession(req, reply);
+    if (!session) return reply;
+    const body = archiveBody.safeParse(req.body);
+    if (!body.success)
+      return reply
+        .code(400)
+        .send({ error: "invalid_request", message: "estado de archivo no válido" });
+    await deps.repos.playSessions.setArchived(session._id, body.data.archived);
+    return reply.send({ archived: body.data.archived });
   });
 
   /** Cambia el título personalizado de la partida (redesign-main-layout, D4). */

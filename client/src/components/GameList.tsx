@@ -25,6 +25,10 @@ interface Props {
   readonly onDelete: (id: string) => void;
   /** Fija o desfija la partida (redesign-main-layout, D3). */
   readonly onTogglePin: (id: string, pinned: boolean) => void;
+  /** Archiva la partida (add-session-archive, D2): menú de las partidas en curso. */
+  readonly onArchive: (id: string) => void;
+  /** Desarchiva la partida (add-session-archive, D2): menú de las partidas archivadas. */
+  readonly onUnarchive: (id: string) => void;
   /** Renombra la partida; si la promesa se rechaza se conserva el título y se avisa. */
   readonly onRename: (id: string, title: string) => Promise<void>;
   /** Informa de un fallo (p. ej. al renombrar) para mostrarlo en la app. */
@@ -35,9 +39,13 @@ interface Props {
 
 /**
  * Panel lateral de partidas (rediseno-interfaz-chat, D3; redesign-main-layout, D7): botón
- * «Nueva partida», subsecciones plegables «Fijados» y «Partidas» y filas con icono de mando,
- * título, última actividad, indicadores de actividad (spinner o punto de no leído) y acciones
- * on hover (fijar y menú «...» con «Cambiar título» y «Eliminar»).
+ * «Nueva partida», subsecciones plegables «Fijados», «Partidas en curso» y «Partidas archivadas»
+ * (add-session-archive, D2) y filas con icono de mando, título, última actividad, indicadores de
+ * actividad (spinner o punto de no leído) y acciones on hover (fijar y menú «...»).
+ *
+ * El menú de fila depende del estado (D2): las partidas en curso ofrecen «Cambiar título»,
+ * «Archivar» y «Eliminar»; las archivadas, «Desarchivar» y «Eliminar» (sin fijado ni indicadores
+ * de actividad, y en solo lectura en la conversación).
  *
  * Las partidas que no pueden continuarse llevan un candado y el título atenuado. «Nueva partida»
  * abre siempre el diálogo de creación (NewGameDialog), donde se elige el juego de la lista completa
@@ -54,6 +62,8 @@ export function GameList({
   onCreate,
   onDelete,
   onTogglePin,
+  onArchive,
+  onUnarchive,
   onRename,
   onError,
   belowNewGameAction,
@@ -64,13 +74,17 @@ export function GameList({
   /** Estado plegado de las subsecciones (vive en el componente; no se persiste, D7). */
   const [pinnedCollapsed, setPinnedCollapsed] = useState(false);
   const [gamesCollapsed, setGamesCollapsed] = useState(false);
+  const [archivedCollapsed, setArchivedCollapsed] = useState(false);
   /** Fila cuyo menú «...» está abierto, con su elemento ancla para posicionar el portal. */
   const [rowMenu, setRowMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   /** Fila en edición de título en línea (D4): null si ninguna. */
   const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
 
-  const pinnedSessions = sortSessions(sessions.filter((s) => s.pinned));
-  const regularSessions = sortSessions(sessions.filter((s) => !s.pinned));
+  // Agrupación por estado (add-session-archive, D2): las archivadas forman su propia subsección,
+  // con precedence sobre el fijado (una archivada fijada sale en «Partidas archivadas»).
+  const pinnedSessions = sortSessions(sessions.filter((s) => s.pinned && !s.archived));
+  const regularSessions = sortSessions(sessions.filter((s) => !s.pinned && !s.archived));
+  const archivedSessions = sortSessions(sessions.filter((s) => s.archived));
 
   /** Punto de actividad no vista: otra partida con actividad posterior a la última visita (D5). */
   function isUnread(s: SessionSummary): boolean {
@@ -99,6 +113,8 @@ export function GameList({
     const locked = s.continuable === false;
     const busy = busyId === s.id;
     const unread = isUnread(s);
+    // Las filas archivadas no muestran fijado ni indicadores de actividad (add-session-archive D2).
+    const archived = s.archived;
     const menuOpen = rowMenu?.id === s.id;
     return (
       <li
@@ -155,37 +171,41 @@ export function GameList({
         )}
         {/* Ranura derecha común (D7): alineada con la línea del título; el indicador se ve sin
             hover y las acciones lo ocupan al pasar el ratón o enfocar la fila. */}
-        <span
-          aria-hidden={!busy}
-          className={`row-indicator pointer-events-none absolute right-1 top-2 flex h-5 items-center group-hover:opacity-0 ${
-            busy ? "text-zinc-400" : ""
-          }`}
-        >
-          {busy ? (
-            <span role="img" aria-label={dict.busy} className="flex items-center">
-              <SpinnerIcon />
-            </span>
-          ) : unread ? (
-            <span className="unread-dot h-2 w-2 rounded-full bg-blue-500" />
-          ) : null}
-        </span>
+        {!archived && (
+          <span
+            aria-hidden={!busy}
+            className={`row-indicator pointer-events-none absolute right-1 top-2 flex h-5 items-center group-hover:opacity-0 ${
+              busy ? "text-zinc-400" : ""
+            }`}
+          >
+            {busy ? (
+              <span role="img" aria-label={dict.busy} className="flex items-center">
+                <SpinnerIcon />
+              </span>
+            ) : unread ? (
+              <span className="unread-dot h-2 w-2 rounded-full bg-blue-500" />
+            ) : null}
+          </span>
+        )}
         <span
           className={`row-actions absolute right-1 top-2 flex h-5 items-center gap-0.5 ${
             menuOpen ? "" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
           }`}
         >
-          <button
-            type="button"
-            aria-pressed={s.pinned}
-            aria-label={s.pinned ? dict.unpin : dict.pin}
-            title={s.pinned ? dict.unpin : dict.pin}
-            onClick={() => onTogglePin(s.id, !s.pinned)}
-            className={`rounded p-1 hover:bg-zinc-200 ${
-              s.pinned ? "text-zinc-700" : "text-zinc-400 hover:text-zinc-700"
-            }`}
-          >
-            <PinIcon />
-          </button>
+          {!archived && (
+            <button
+              type="button"
+              aria-pressed={s.pinned}
+              aria-label={s.pinned ? dict.unpin : dict.pin}
+              title={s.pinned ? dict.unpin : dict.pin}
+              onClick={() => onTogglePin(s.id, !s.pinned)}
+              className={`rounded p-1 hover:bg-zinc-200 ${
+                s.pinned ? "text-zinc-700" : "text-zinc-400 hover:text-zinc-700"
+              }`}
+            >
+              <PinIcon />
+            </button>
+          )}
           <button
             type="button"
             aria-label={dict.gameMenu}
@@ -259,19 +279,57 @@ export function GameList({
               () => setGamesCollapsed((v) => !v),
               regularSessions,
             )}
+          {archivedSessions.length > 0 &&
+            renderSection(
+              dict.sidebarArchived,
+              archivedCollapsed,
+              () => setArchivedCollapsed((v) => !v),
+              archivedSessions,
+            )}
         </div>
       )}
       {rowMenu !== null && (
         <MenuPopover anchor={rowMenu.anchor} onClose={() => setRowMenu(null)}>
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => startRename(rowMenu.id)}
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
-          >
-            <PencilIcon />
-            {dict.renameTitle}
-          </button>
+          {/* Menú por tipo de fila (add-session-archive, D2): las archivadas ofrecen «Desarchivar»
+              y «Eliminar»; el resto, «Cambiar título», «Archivar» y «Eliminar». */}
+          {sessions.some((s) => s.id === rowMenu.id && s.archived) ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setRowMenu(null);
+                onUnarchive(rowMenu.id);
+              }}
+              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+            >
+              <UnarchiveIcon />
+              {dict.unarchiveSession}
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => startRename(rowMenu.id)}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+              >
+                <PencilIcon />
+                {dict.renameTitle}
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setRowMenu(null);
+                  onArchive(rowMenu.id);
+                }}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+              >
+                <ArchiveIcon />
+                {dict.archiveSession}
+              </button>
+            </>
+          )}
           <button
             type="button"
             role="menuitem"
@@ -349,8 +407,8 @@ function LockIcon() {
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      width="14"
-      height="14"
+      width="16"
+      height="16"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -389,8 +447,8 @@ function PinIcon() {
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      width="14"
-      height="14"
+      width="16"
+      height="16"
       fill="currentColor"
       stroke="currentColor"
       strokeWidth="1.5"
@@ -427,8 +485,8 @@ function ChevronIcon() {
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      width="14"
-      height="14"
+      width="16"
+      height="16"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -479,6 +537,49 @@ function PencilIcon() {
   );
 }
 
+/** Icono de archivar (caja; menú de la fila en curso, add-session-archive D2). */
+function ArchiveIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="3" y="4" width="18" height="4" rx="1" />
+      <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" />
+      <path d="M10 12h4" />
+    </svg>
+  );
+}
+
+/** Icono de desarchivar (caja con flecha hacia arriba; menú de la fila archivada). */
+function UnarchiveIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="3" y="4" width="18" height="4" rx="1" />
+      <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" />
+      <path d="M12 17v-6" />
+      <path d="M9 13.5l3-3 3 3" />
+    </svg>
+  );
+}
+
 /** Spinner de partida ocupada (mismo estilo que Conversation). */
 function SpinnerIcon() {
   return (
@@ -486,8 +587,8 @@ function SpinnerIcon() {
       aria-hidden="true"
       className="animate-spin"
       viewBox="0 0 24 24"
-      width="14"
-      height="14"
+      width="16"
+      height="16"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"

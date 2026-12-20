@@ -33,6 +33,8 @@ export interface SessionSummary {
   readonly lastActivityAt: string;
   /** true si la partida está fijada (subsección «Fijados» del panel lateral). */
   readonly pinned: boolean;
+  /** true si la partida está archivada (subsección «Partidas archivadas», add-session-archive D2). */
+  readonly archived: boolean;
   /** false si la partida terminó y no puede continuarse. */
   readonly continuable: boolean;
 }
@@ -338,6 +340,11 @@ export const api = {
       pinned?: boolean;
     },
   ) => request<unknown>("PATCH", `/sessions/${encodeURIComponent(id)}/settings`, settings),
+  /** Archiva o desarchiva la partida (add-session-archive, D1). */
+  setSessionArchived: (id: string, archived: boolean) =>
+    request<{ archived: boolean }>("PATCH", `/sessions/${encodeURIComponent(id)}/archive`, {
+      archived,
+    }),
   /** Cambia el título personalizado de la partida (redesign-main-layout, D4). */
   renameSession: (id: string, title: string) =>
     request<{ title: string }>("PATCH", `/sessions/${encodeURIComponent(id)}/title`, { title }),

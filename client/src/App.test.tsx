@@ -29,6 +29,7 @@ vi.mock("./api.js", async () => {
       renameSession: vi.fn(),
       getSession: vi.fn(),
       updateSettings: vi.fn(),
+      setSessionArchived: vi.fn(),
       authProviders: vi.fn(),
       devLogin: vi.fn(),
       listAdminUsers: vi.fn(),
@@ -245,6 +246,7 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
           activeTurn: 1,
           lastActivityAt: "2026-01-02T10:00:00.000Z",
           pinned: false,
+          archived: false,
           continuable: true,
         },
       ],
@@ -655,6 +657,7 @@ describe("App: crear partida con configuración inicial", () => {
           activeTurn: 1,
           lastActivityAt: "2026-01-01T10:00:00.000Z",
           pinned: false,
+          archived: false,
           continuable: true,
         },
       ],
@@ -692,6 +695,7 @@ describe("App: crear partida con configuración inicial", () => {
           activeTurn: 1,
           lastActivityAt: "2026-01-01T10:00:00.000Z",
           pinned: false,
+          archived: false,
           continuable: true,
         },
       ],
@@ -738,6 +742,7 @@ describe("App: crear partida con configuración inicial", () => {
           activeTurn: 1,
           lastActivityAt: "2026-01-02T10:00:00.000Z",
           pinned: false,
+          archived: false,
           continuable: true,
         },
         {
@@ -747,6 +752,7 @@ describe("App: crear partida con configuración inicial", () => {
           activeTurn: 0,
           lastActivityAt: "2026-01-01T10:00:00.000Z",
           pinned: false,
+          archived: false,
           continuable: true,
         },
       ],
@@ -860,6 +866,7 @@ describe("App: sesión", () => {
           activeTurn: 1,
           lastActivityAt: "2026-01-01T10:00:00.000Z",
           pinned: false,
+          archived: false,
           continuable: true,
         },
       ],
@@ -886,5 +893,79 @@ describe("App: sesión", () => {
     const confirmBtn = await screen.findByRole("button", { name: /Bestätigen|Confirm/i });
     // Verify the Confirm button is accessible via portal rendering in document.body
     expect(confirmBtn).toBeTruthy();
+  });
+});
+
+describe("App: archivo de partidas (add-session-archive)", () => {
+  /** Resumen de la partida del listado, con el estado archivado configurable. */
+  const summary = (archived: boolean) => ({
+    id: "s1",
+    gameId: "advent",
+    title: "Partida",
+    activeTurn: 1,
+    lastActivityAt: "2026-01-02T10:00:00.000Z",
+    pinned: false,
+    archived,
+    continuable: true,
+  });
+  /** Detalle de la partida para montar su conversación al abrirla. */
+  const sessionDetail = {
+    id: "s1",
+    gameId: "advent",
+    playerLanguage: "es",
+    gameLanguage: "auto",
+    effectiveGameLanguage: null,
+    stylingEnabled: false,
+    savesSupported: true,
+    finished: false,
+    status: "ready" as const,
+    activeTurn: 1,
+    turns: [{ number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null }],
+  };
+
+  it("archivar la partida abierta la vuelve de solo lectura; desarchivar la restaura", async () => {
+    // El listado refleja el estado vigente del flag: setSessionArchived lo alterna y el
+    // refresco posterior mueve la fila de subsección y el modo de la conversación.
+    let archivedFlag = false;
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    vi.mocked(api.getSession).mockResolvedValue(sessionDetail);
+    vi.mocked(api.listSessions).mockImplementation(async () => ({
+      sessions: [summary(archivedFlag)],
+    }));
+    vi.mocked(api.setSessionArchived).mockImplementation(async (_id, archived) => {
+      archivedFlag = archived;
+      return { archived };
+    });
+    render(<App />);
+    // Abrir la partida: la conversación acepta entrada.
+    fireEvent.click(await screen.findByRole("button", { name: /Partida/ }));
+    await screen.findByRole("textbox", { name: "Befehl eingeben" });
+
+    // Menú de la fila → «Archivieren» (el título también sale en la cabecera de la
+    // conversación, así que la fila se busca dentro del panel lateral).
+    const nav = screen.getByRole("navigation", { name: "Deine Spiele" });
+    fireEvent.click(within(nav).getByRole("button", { name: "Partimenü" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Archivieren" }));
+
+    // Solo lectura: sin campo de entrada, con aviso y la fila en «Archivierte Partien».
+    await waitFor(() =>
+      expect(screen.queryByRole("textbox", { name: "Befehl eingeben" })).toBeNull(),
+    );
+    expect(api.setSessionArchived).toHaveBeenCalledWith("s1", true);
+    expect(screen.getByText("Diese Partie ist archiviert und nur lesbar.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Archivierte Partien" })).toBeTruthy();
+    // La fila archivada no ofrece fijado.
+    const row = within(nav).getByText("Partida").closest("li");
+    expect(within(row!).queryByRole("button", { name: /Anheften|Lösen/ })).toBeNull();
+
+    // Desarchivar desde el menú de la fila archivada restaura la entrada.
+    fireEvent.click(within(row!).getByRole("button", { name: "Partimenü" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Dearchivieren" }));
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Befehl eingeben" })).toBeTruthy(),
+    );
+    expect(api.setSessionArchived).toHaveBeenCalledWith("s1", false);
+    expect(screen.queryByText("Diese Partie ist archiviert und nur lesbar.")).toBeNull();
   });
 });

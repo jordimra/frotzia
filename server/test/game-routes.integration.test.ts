@@ -1083,6 +1083,67 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect((await listTitles()).find((s) => s.id === id)?.title).toBe("Mi aventura");
   });
 
+  it("archivo: se archiva y desarchiva; el listado informa el estado archivado", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id);
+    const patchArchive = (payload: Record<string, unknown>) =>
+      app.inject({
+        method: "PATCH",
+        url: `/sessions/${id}/archive`,
+        headers: {
+          cookie: a.cookie,
+          origin: ORIGIN,
+          "x-csrf-token": a.csrf,
+          "content-type": "application/json",
+        },
+        payload,
+      });
+    expect((await patchArchive({ archived: true })).json()).toMatchObject({ archived: true });
+    expect((await repos.playSessions.findById(id))?.archived).toBe(true);
+    const list = await app.inject({
+      method: "GET",
+      url: "/sessions",
+      headers: { cookie: a.cookie },
+    });
+    const sessions = (list.json() as { sessions: Array<{ id: string; archived: boolean }> })
+      .sessions;
+    expect(sessions.find((s) => s.id === id)?.archived).toBe(true);
+    expect((await patchArchive({ archived: false })).json()).toMatchObject({ archived: false });
+    expect((await repos.playSessions.findById(id))?.archived).toBe(false);
+  });
+
+  it("archivo: body inválido responde 400 y la partida ajena 404 sin tocarla", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id);
+    const idB = await seedSession((await userWithSession("b")).id);
+    const patchArchive = (url: string, payload: Record<string, unknown>) =>
+      app.inject({
+        method: "PATCH",
+        url,
+        headers: {
+          cookie: a.cookie,
+          origin: ORIGIN,
+          "x-csrf-token": a.csrf,
+          "content-type": "application/json",
+        },
+        payload,
+      });
+    expect((await patchArchive(`/sessions/${id}/archive`, { archived: "yes" })).statusCode).toBe(
+      400,
+    );
+    expect((await patchArchive(`/sessions/${id}/archive`, {})).statusCode).toBe(400);
+    expect((await patchArchive(`/sessions/${id}/archive`, { archived: true })).statusCode).toBe(
+      200,
+    );
+    // La partida de otro usuario no es accesible.
+    expect((await patchArchive(`/sessions/${idB}/archive`, { archived: true })).statusCode).toBe(
+      404,
+    );
+    expect((await repos.playSessions.findById(idB))?.archived).toBeUndefined();
+  });
+
   it("título: vacío o largo excesivo responden 400; la partida ajena responde 404", async () => {
     const app = buildApp();
     const a = await userWithSession("a");

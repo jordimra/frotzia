@@ -4,6 +4,7 @@ import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
 import {
   createRepositories,
+  isSessionArchived,
   isSessionPinned,
   sessionStatus,
   sessionTitle,
@@ -259,6 +260,37 @@ describe("repositorios y transacciones (integración)", () => {
       const renamed = await repos.playSessions.findById("ps-pin-3");
       expect(renamed?.customTitle).toBe("Mi aventura");
       expect(sessionTitle(renamed ?? {}, "Advent")).toBe("Mi aventura");
+    });
+  });
+
+  describe("partidas archivadas (add-session-archive)", () => {
+    const now = new Date();
+    const newSession = (id: string) => ({
+      _id: id,
+      userId: "u1",
+      gameId: "advent",
+      playerLanguage: "es",
+      stylingEnabled: true,
+      activeTurn: 0,
+      version: 0,
+      createdAt: now,
+      lastActivityAt: now,
+    });
+
+    it("setArchived persiste el estado archivado y lo alterna", async () => {
+      await repos.playSessions.create(newSession("ps-arc-1"));
+      expect(isSessionArchived((await repos.playSessions.findById("ps-arc-1")) ?? {})).toBe(false);
+      await repos.playSessions.setArchived("ps-arc-1", true);
+      expect(isSessionArchived((await repos.playSessions.findById("ps-arc-1")) ?? {})).toBe(true);
+      await repos.playSessions.setArchived("ps-arc-1", false);
+      expect(isSessionArchived((await repos.playSessions.findById("ps-arc-1")) ?? {})).toBe(false);
+    });
+
+    it("un documento heredado sin el campo archived se lee como no archivado", async () => {
+      await repos.playSessions.create(newSession("ps-arc-2"));
+      const doc = await repos.playSessions.findById("ps-arc-2");
+      expect(doc?.archived).toBeUndefined();
+      expect(isSessionArchived(doc ?? {})).toBe(false);
     });
   });
 

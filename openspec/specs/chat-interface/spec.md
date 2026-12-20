@@ -447,7 +447,7 @@ La interfaz SHALL marcar en el panel lateral, con un candado y el título atenua
 
 ### Requirement: Barra lateral de partidas
 
-La interfaz SHALL mostrar un panel lateral con el listado de partidas en subsecciones plegables «Fijados» y «Partidas», un botón «Nueva partida» y los botones de acceso rápido «Buscar» y «Biblioteca». El listado MUST ser desplazable y cada subsección MUST mostrarse solo si tiene partidas. Desde el panel el usuario MUST poder abrir, crear y fijar partidas; la abierta MUST quedar marcada y la elección del juego MUST hacerse en el diálogo de «Nueva partida».
+La interfaz SHALL mostrar un panel lateral con el listado de partidas en subsecciones plegables «Fijados», «Partidas en curso» y «Partidas archivadas», un botón «Nueva partida» y los botones de acceso rápido «Buscar» y «Biblioteca». El listado MUST ser desplazable y cada subsección MUST mostrarse solo si tiene partidas. Desde el panel el usuario MUST poder abrir, crear y fijar partidas; la abierta MUST quedar marcada y la elección del juego MUST hacerse en el diálogo de «Nueva partida».
 
 #### Scenario: Panel visible en pantallas anchas
 
@@ -457,7 +457,7 @@ La interfaz SHALL mostrar un panel lateral con el listado de partidas en subsecc
 #### Scenario: Subsecciones solo con contenido
 
 - **WHEN** el usuario mira el panel lateral
-- **THEN** la subsección «Fijados» solo aparece si hay partidas fijadas y la subsección «Partidas» solo si hay partidas
+- **THEN** la subsección «Fijados» solo aparece si hay partidas fijadas, «Partidas en curso» solo si hay partidas en curso y «Partidas archivadas» solo si hay archivadas
 
 #### Scenario: Panel sin partidas
 
@@ -472,7 +472,7 @@ La interfaz SHALL mostrar un panel lateral con el listado de partidas en subsecc
 #### Scenario: Partidas fijadas agrupadas
 
 - **WHEN** el usuario fija una partida
-- **THEN** la partida aparece en la subsección «Fijados» en lugar de en «Partidas»
+- **THEN** la partida aparece en la subsección «Fijados» en lugar de en «Partidas en curso»
 
 #### Scenario: Abrir partida desde su fila
 
@@ -488,12 +488,46 @@ La interfaz SHALL mostrar un panel lateral con el listado de partidas en subsecc
 
 - **WHEN** el usuario mira la sección superior del panel lateral y el listado de partidas
 - **THEN** junto al control del panel aparece el botón «Buscar» (icono de lupa), activo
-- **AND** justo debajo de «Nueva partida» aparece el botón «Biblioteca» con el mismo aspecto, ahora activo
+- **AND** justo debajo de «Nueva partida» aparece el botón «Biblioteca» con el mismo aspecto, activo
 
 #### Scenario: Crear partida desde el panel
 
 - **WHEN** el usuario pulsa «Nueva partida» en el panel lateral, elige un juego en el diálogo de configuración inicial y pulsa confirmar
 - **THEN** se crea la partida con los ajustes seleccionados, se abre su conversación y aparece en el panel como la más reciente
+
+### Requirement: Archivo de partidas
+
+Cada partida en curso SHALL poder archivarse y desarchivarse desde el menú de su fila; el sistema MUST persistir el estado archivado y el listado MUST informarse de él. Las partidas archivadas MUST mostrarse en la subsección «Partidas archivadas» y MUST ser de solo lectura: su conversación muestra el historial sin permitir nuevas entradas, y la conversación abierta MUST pasar a solo lectura cuando su partida se archive.
+
+#### Scenario: Archivar desde el menú
+
+- **WHEN** el usuario elige «Archivar» en el menú de una partida en curso
+- **THEN** la partida pasa a la subsección «Partidas archivadas»
+
+#### Scenario: El estado archivado persiste
+
+- **WHEN** se consulta de nuevo el listado de partidas tras archivar una
+- **THEN** la partida sigue figurando como archivada
+
+#### Scenario: Desarchivar desde el menú
+
+- **WHEN** el usuario elige «Desarchivar» en el menú de una partida archivada
+- **THEN** la partida vuelve a «Partidas en curso»
+
+#### Scenario: Conversación de solo lectura
+
+- **WHEN** el usuario abre una partida archivada
+- **THEN** ve su historial sin campo de entrada, con un aviso de que la partida está archivada y es de solo lectura
+
+#### Scenario: Archivar la partida abierta
+
+- **WHEN** el usuario archiva la partida que tiene abierta
+- **THEN** su conversación pasa a solo lectura hasta que la desarchive
+
+#### Scenario: Menú de una partida archivada
+
+- **WHEN** el usuario abre el menú de una partida archivada
+- **THEN** se muestran «Desarchivar» y «Eliminar», sin acciones de fijado
 
 ### Requirement: Búsqueda global en un modal
 

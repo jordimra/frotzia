@@ -912,3 +912,24 @@ describe("Conversation: juegos sin guardado (4b.6, 4b.8)", () => {
     expect(screen.getByText(dict.errorSessionEnded)).toBeTruthy();
   });
 });
+
+describe("Conversation: partida archivada en solo lectura (add-session-archive, D3)", () => {
+  it("oculta la entrada y el envío, muestra el aviso y deshabilita la edición", async () => {
+    render(<Conversation dict={dict} sessionId="s1" readOnly />);
+    // El historial se carga igual, pero sin campo de entrada ni botón de envío.
+    await screen.findByText("Bosque");
+    expect(screen.queryByRole("textbox", { name: dict.inputPlaceholder })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    expect(screen.getByText(dict.archivedReadOnly)).toBeTruthy();
+    // La edición de mensajes queda deshabilitada: no hay botón de lápiz en los turnos.
+    expect(screen.queryByRole("button", { name: dict.edit })).toBeNull();
+  });
+
+  it("sin readOnly la entrada y la edición siguen disponibles", async () => {
+    await open();
+    expect(screen.getByRole("textbox", { name: dict.inputPlaceholder })).toBeTruthy();
+    // Un botón de edición por turno con entrada (el fixture base tiene dos).
+    expect(screen.getAllByRole("button", { name: dict.edit }).length).toBe(2);
+    expect(screen.queryByText(dict.archivedReadOnly)).toBeNull();
+  });
+});

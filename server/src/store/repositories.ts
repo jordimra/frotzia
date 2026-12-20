@@ -71,6 +71,12 @@ export interface PlaySessionDoc {
    */
   pinned?: boolean;
   /**
+   * Partida archivada (add-session-archive, D1): las archivadas se agrupan en la subsección
+   * «Partidas archivadas» del panel lateral, son de solo lectura y no muestran indicadores de
+   * fijado ni de actividad. Los documentos heredados sin el campo se leen como `false`.
+   */
+  archived?: boolean;
+  /**
    * Título personalizado de la partida (redesign-main-layout, D4). Si está ausente, el título
    * efectivo es el del juego del catálogo.
    */
@@ -90,6 +96,11 @@ export function sessionGameLanguage(doc: Pick<PlaySessionDoc, "gameLanguage">): 
 /** Estado fijado de una partida; los documentos heredados sin el campo son `false` (redesign-main-layout, D3). */
 export function isSessionPinned(doc: Pick<PlaySessionDoc, "pinned">): boolean {
   return doc.pinned === true;
+}
+
+/** Estado archivado de una partida; los documentos heredados sin el campo son `false` (add-session-archive, D1). */
+export function isSessionArchived(doc: Pick<PlaySessionDoc, "archived">): boolean {
+  return doc.archived === true;
 }
 
 /**
@@ -433,6 +444,10 @@ export function createRepositories(db: Db) {
       /** Fija o desfija la partida (redesign-main-layout, D3). */
       async setPinned(id: string, pinned: boolean, session?: ClientSession) {
         await playSessions.updateOne({ _id: id }, { $set: { pinned } }, sess(session));
+      },
+      /** Archiva o desarchiva la partida (add-session-archive, D1). */
+      async setArchived(id: string, archived: boolean, session?: ClientSession) {
+        await playSessions.updateOne({ _id: id }, { $set: { archived } }, sess(session));
       },
       /** Cambia el título personalizado de la partida (redesign-main-layout, D4). */
       async setCustomTitle(id: string, customTitle: string, session?: ClientSession) {

@@ -58,8 +58,8 @@ function PanelIcon() {
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      width="18"
-      height="18"
+      width="16"
+      height="16"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -78,8 +78,8 @@ function GearIcon() {
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      width="18"
-      height="18"
+      width="16"
+      height="16"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -98,8 +98,8 @@ function AdminIcon() {
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      width="18"
-      height="18"
+      width="16"
+      height="16"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -117,8 +117,8 @@ function LogoutIcon() {
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      width="18"
-      height="18"
+      width="16"
+      height="16"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -138,8 +138,8 @@ function SearchIcon() {
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      width="18"
-      height="18"
+      width="16"
+      height="16"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -158,8 +158,8 @@ function LibraryIcon() {
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      width="18"
-      height="18"
+      width="16"
+      height="16"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -389,6 +389,20 @@ export function App() {
     }
   }
 
+  /**
+   * Archiva o desarchiva la partida y refresca el listado (add-session-archive, D1/D2): el
+   * refresco mueve la fila a su subsección y, si es la partida abierta, actualiza el modo de
+   * solo lectura de la conversación (D3).
+   */
+  async function setArchived(id: string, archived: boolean): Promise<void> {
+    try {
+      await api.setSessionArchived(id, archived);
+      await loadList();
+    } catch {
+      setError(dict.errorGeneric);
+    }
+  }
+
   /** Renombra la partida: si falla, la promesa se rechaza para que la fila conserve el título. */
   async function renameSession(id: string, title: string): Promise<void> {
     await api.renameSession(id, title);
@@ -476,6 +490,8 @@ export function App() {
               onCreate={createGame}
               onDelete={(id) => void deleteGame(id)}
               onTogglePin={(id, pinned) => void togglePin(id, pinned)}
+              onArchive={(id) => void setArchived(id, true)}
+              onUnarchive={(id) => void setArchived(id, false)}
               onRename={(id, title) => renameSession(id, title)}
               onError={setError}
               belowNewGameAction={
@@ -601,6 +617,9 @@ export function App() {
               showNavToggle={!navOpen}
               onShowNav={() => setNavOpen(true)}
               onBusyChange={handleBusyChange}
+              // La partida abierta y archivada es de solo lectura (add-session-archive, D3);
+              // el listado refrescado tras archivar/desarchivar actualiza el modo al instante.
+              readOnly={sessions.find((s) => s.id === view.id)?.archived === true}
             />
           )}
         </main>

@@ -19,6 +19,7 @@ const sessions = [
     activeTurn: 1,
     lastActivityAt: "2026-01-01T10:00:00.000Z",
     pinned: false,
+    archived: false,
     continuable: true,
   },
   {
@@ -28,6 +29,7 @@ const sessions = [
     activeTurn: 4,
     lastActivityAt: "2026-03-01T10:00:00.000Z",
     pinned: false,
+    archived: false,
     continuable: true,
   },
 ];
@@ -54,6 +56,8 @@ describe("GameList (11.1)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -74,6 +78,8 @@ describe("GameList (11.1)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -95,6 +101,8 @@ describe("GameList (11.1)", () => {
         onCreate={onCreate}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -126,6 +134,8 @@ describe("GameList (11.1)", () => {
         onCreate={onCreate}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -158,6 +168,8 @@ describe("GameList (11.1)", () => {
         onCreate={onCreate}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -178,6 +190,8 @@ describe("GameList (11.1)", () => {
         onCreate={vi.fn()}
         onDelete={onDelete}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -205,6 +219,8 @@ describe("GameList (11.1)", () => {
         onCreate={vi.fn()}
         onDelete={onDelete}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -236,6 +252,8 @@ describe("GameList (11.1)", () => {
         onCreate={vi.fn()}
         onDelete={onDelete}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -268,6 +286,8 @@ describe("GameList: progreso y memoria del diálogo de nueva partida", () => {
         onCreate={onCreate}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -305,6 +325,8 @@ describe("GameList: progreso y memoria del diálogo de nueva partida", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -331,6 +353,8 @@ describe("GameList: catálogo vacío (5.4)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -360,6 +384,7 @@ describe("GameList: partidas finalizadas (4b.10)", () => {
             activeTurn: 1,
             lastActivityAt: "2026-03-01T10:00:00.000Z",
             pinned: false,
+            archived: false,
             continuable: false,
           },
         ]}
@@ -368,6 +393,8 @@ describe("GameList: partidas finalizadas (4b.10)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -387,6 +414,8 @@ describe("GameList: partidas finalizadas (4b.10)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -417,6 +446,8 @@ describe("GameList: juegos sin guardado (4b.8)", () => {
         onCreate={onCreate}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -446,6 +477,8 @@ describe("GameList: juegos sin guardado (4b.8)", () => {
         onCreate={onCreate}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -464,6 +497,8 @@ describe("GameList: juegos sin guardado (4b.8)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -485,6 +520,8 @@ describe("GameList: estilo de los botones de acción (restyle-sidebar-buttons, 1
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -506,6 +543,7 @@ describe("GameList: subsecciones plegables (redesign-main-layout, D7)", () => {
     activeTurn: 2,
     lastActivityAt: "2026-02-01T10:00:00.000Z",
     pinned: true,
+    archived: false,
     continuable: true,
   };
 
@@ -520,6 +558,8 @@ describe("GameList: subsecciones plegables (redesign-main-layout, D7)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -585,6 +625,8 @@ describe("GameList: fila de partida (redesign-main-layout, D7)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -604,6 +646,8 @@ describe("GameList: fila de partida (redesign-main-layout, D7)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={onTogglePin}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -628,6 +672,8 @@ describe("GameList: fila de partida (redesign-main-layout, D7)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -652,6 +698,8 @@ describe("GameList: fila de partida (redesign-main-layout, D7)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -672,6 +720,8 @@ describe("GameList: fila de partida (redesign-main-layout, D7)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -694,6 +744,8 @@ describe("GameList: fila de partida (redesign-main-layout, D7)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
         belowNewGameAction={<button type="button">Extra</button>}
       />,
@@ -723,6 +775,8 @@ describe("GameList: renombrar en línea (redesign-main-layout, D4)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={onRename}
       />,
     );
@@ -747,6 +801,8 @@ describe("GameList: renombrar en línea (redesign-main-layout, D4)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={onRename}
       />,
     );
@@ -773,6 +829,8 @@ describe("GameList: renombrar en línea (redesign-main-layout, D4)", () => {
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={onRename}
         onError={onError}
       />,
@@ -804,6 +862,8 @@ describe("GameList: indicadores de actividad (redesign-main-layout, D5)", () => 
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -838,6 +898,8 @@ describe("GameList: indicadores de actividad (redesign-main-layout, D5)", () => 
         onCreate={vi.fn()}
         onDelete={vi.fn()}
         onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
@@ -850,5 +912,127 @@ describe("GameList: indicadores de actividad (redesign-main-layout, D5)", () => 
     renderIndicators();
     expect(document.querySelectorAll(".unread-dot")).toHaveLength(0);
     expect(screen.queryByRole("img", { name: dict.busy })).toBeNull();
+  });
+});
+
+describe("GameList: archivo de partidas (add-session-archive, D2)", () => {
+  const base = { gameId: "advent", activeTurn: 1, continuable: true };
+  const inProgress = {
+    ...base,
+    id: "run",
+    title: "En curso",
+    lastActivityAt: "2026-02-01T10:00:00.000Z",
+    pinned: false,
+    archived: false,
+  };
+  const pinnedOne = {
+    ...base,
+    id: "pin",
+    title: "Fijada",
+    lastActivityAt: "2026-03-01T10:00:00.000Z",
+    pinned: true,
+    archived: false,
+  };
+  const archivedOne = {
+    ...base,
+    id: "arc",
+    title: "Archivada",
+    lastActivityAt: "2026-01-01T10:00:00.000Z",
+    pinned: false,
+    archived: true,
+  };
+  /** Fijada y archivada a la vez: el archivo tiene preferencia sobre el fijado. */
+  const pinnedArchived = {
+    ...base,
+    id: "pinc",
+    title: "Fijada archivada",
+    lastActivityAt: "2026-04-01T10:00:00.000Z",
+    pinned: true,
+    archived: true,
+  };
+
+  function renderArchive(onArchive = vi.fn(), onUnarchive = vi.fn()) {
+    render(
+      <GameList
+        dict={dict}
+        sessions={[inProgress, pinnedOne, archivedOne, pinnedArchived]}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onArchive={onArchive}
+        onUnarchive={onUnarchive}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    return { onArchive, onUnarchive };
+  }
+
+  /** Contenedor de la subsección cuyo título es el botón indicado. */
+  function sectionOf(title: string): HTMLElement {
+    return screen.getByRole("button", { name: title }).parentElement as HTMLElement;
+  }
+
+  it("agrupa en «Fijados», «Partidas en curso» y «Partidas archivadas», cada una solo con contenido", () => {
+    renderArchive();
+    expect(within(sectionOf(dict.sidebarPinned)).getByText("Fijada")).toBeTruthy();
+    expect(within(sectionOf(dict.sidebarGames)).getByText("En curso")).toBeTruthy();
+    const archived = sectionOf(dict.sidebarArchived);
+    expect(within(archived).getByText("Archivada")).toBeTruthy();
+    // El archivo tiene preferencia: la fijada archivada sale en «Partidas archivadas».
+    expect(within(archived).getByText("Fijada archivada")).toBeTruthy();
+    expect(within(sectionOf(dict.sidebarPinned)).queryByText("Fijada archivada")).toBeNull();
+
+    cleanup();
+    render(
+      <GameList
+        dict={dict}
+        sessions={[inProgress]}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    // Sin fijadas ni archivadas, solo existe la subsección «Partidas en curso».
+    expect(screen.queryByRole("button", { name: dict.sidebarPinned })).toBeNull();
+    expect(screen.queryByRole("button", { name: dict.sidebarArchived })).toBeNull();
+    expect(screen.getByRole("button", { name: dict.sidebarGames })).toBeTruthy();
+  });
+
+  it("las filas archivadas no muestran fijado ni indicadores de actividad", () => {
+    renderArchive();
+    const row = screen.getByText("Archivada").closest("li") as HTMLElement;
+    expect(within(row).queryByRole("button", { name: dict.pin })).toBeNull();
+    expect(within(row).queryByRole("button", { name: dict.unpin })).toBeNull();
+    expect(row.querySelector(".row-indicator")).toBeNull();
+    // Las filas en curso sí conservan su ranura de indicador.
+    const runRow = screen.getByText("En curso").closest("li") as HTMLElement;
+    expect(runRow.querySelector(".row-indicator")).not.toBeNull();
+  });
+
+  it("el menú de una fila en curso ofrece «Archivar» y llama a onArchive", () => {
+    const { onArchive } = renderArchive();
+    const row = screen.getByText("En curso").closest("li") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: dict.gameMenu }));
+    expect(screen.getByRole("menuitem", { name: dict.renameTitle })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: dict.archiveSession }));
+    expect(onArchive).toHaveBeenCalledWith("run");
+  });
+
+  it("el menú de una fila archivada ofrece «Desarchivar» y llama a onUnarchive", () => {
+    const { onUnarchive } = renderArchive();
+    const row = screen.getByText("Archivada").closest("li") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: dict.gameMenu }));
+    // Sin renombrado en archivadas (solo lectura); sí con «Eliminar».
+    expect(screen.queryByRole("menuitem", { name: dict.renameTitle })).toBeNull();
+    expect(screen.getByRole("menuitem", { name: dict.delete })).toBeTruthy();
+    fireEvent.click(screen.getByRole("menuitem", { name: dict.unarchiveSession }));
+    expect(onUnarchive).toHaveBeenCalledWith("arc");
   });
 });
