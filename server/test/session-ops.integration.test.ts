@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import type { MongoClient } from "mongodb";
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Interpreter, type InterpreterLimits } from "../src/game/interpreter.js";
 import { deleteGame, confirmSaved, restartGame } from "../src/game/lifecycle.js";
@@ -34,7 +34,6 @@ const LIMITS: InterpreterLimits = {
 };
 
 describe.skipIf(!dfrotz || !existsSync(ADVENT))("operaciones de partida (integración)", () => {
-  let repl: MongoMemoryReplSet;
   let conn: MongoConnection;
   let repos: Repositories;
   let story: ZHeader;
@@ -42,8 +41,10 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("operaciones de partida (integra
   let restoreOpts: RestoreOptions;
 
   beforeAll(async () => {
-    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-    conn = await connectMongo(repl.getUri("frotzia_session_ops_test"), "frotzia_session_ops_test");
+    conn = await connectMongo(
+      sharedReplSetUri("frotzia_session_ops_test"),
+      "frotzia_session_ops_test",
+    );
     await ensureIndexes(conn.db);
     repos = createRepositories(conn.db);
     saveDir = await mkdtemp(join(tmpdir(), "frotzia-ops-"));
@@ -70,7 +71,6 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("operaciones de partida (integra
   afterAll(async () => {
     if (saveDir) await rm(saveDir, { recursive: true, force: true });
     await conn?.close();
-    await repl?.stop();
   }, SETUP_TIMEOUT_MS);
 
   const deps = () => ({ client: conn.client, repos });

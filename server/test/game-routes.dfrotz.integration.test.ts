@@ -9,7 +9,7 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
@@ -44,7 +44,6 @@ const SETTINGS: EffectiveSettings = {
 describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
   "partidas por HTTP con dfrotz (integración)",
   () => {
-    let repl: MongoMemoryReplSet;
     let conn: MongoConnection;
     let repos: Repositories;
     let app: FastifyInstance;
@@ -62,8 +61,10 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
     };
 
     beforeAll(async () => {
-      repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-      conn = await connectMongo(repl.getUri("frotzia_routes_df_test"), "frotzia_routes_df_test");
+      conn = await connectMongo(
+        sharedReplSetUri("frotzia_routes_df_test"),
+        "frotzia_routes_df_test",
+      );
       await ensureIndexes(conn.db);
       repos = createRepositories(conn.db);
       saveTmpDir = await mkdtemp(join(tmpdir(), "frotzia-http-"));
@@ -136,7 +137,6 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
       // terminarlos: removeDirRetry reintenta el borrado.
       if (saveTmpDir) await removeDirRetry(saveTmpDir);
       await conn?.close();
-      await repl?.stop();
     }, SETUP_TIMEOUT_MS);
 
     const call = (method: "POST" | "PATCH" | "DELETE", url: string, payload?: unknown) =>

@@ -6,7 +6,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
@@ -58,14 +58,12 @@ function gameJson(): unknown {
 }
 
 describe("rutas IFDB (integración)", () => {
-  let repl: MongoMemoryReplSet;
   let conn: MongoConnection;
   let repos: Repositories;
   let storiesDir: string;
 
   beforeAll(async () => {
-    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-    conn = await connectMongo(repl.getUri("frotzia_ifdb_test"), "frotzia_ifdb_test");
+    conn = await connectMongo(sharedReplSetUri("frotzia_ifdb_test"), "frotzia_ifdb_test");
     await ensureIndexes(conn.db);
     repos = createRepositories(conn.db);
   }, SETUP_TIMEOUT_MS);
@@ -80,7 +78,6 @@ describe("rutas IFDB (integración)", () => {
   afterAll(async () => {
     rmSync(storiesDir, { recursive: true, force: true });
     await conn?.close();
-    await repl?.stop();
   }, SETUP_TIMEOUT_MS);
 
   async function userWithSession(externalId: string) {

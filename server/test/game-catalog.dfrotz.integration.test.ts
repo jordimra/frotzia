@@ -16,7 +16,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
@@ -51,7 +51,6 @@ const SETTINGS: EffectiveSettings = {
 describe.skipIf(process.platform === "win32" || !dfrotz || !HAVE_ALL)(
   "creación de partida de cada juego (integración)",
   () => {
-    let repl: MongoMemoryReplSet;
     let conn: MongoConnection;
     let repos: Repositories;
     let app: FastifyInstance;
@@ -61,8 +60,7 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !HAVE_ALL)(
     let csrf: string;
 
     beforeAll(async () => {
-      repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-      conn = await connectMongo(repl.getUri("frotzia_games_test"), "frotzia_games_test");
+      conn = await connectMongo(sharedReplSetUri("frotzia_games_test"), "frotzia_games_test");
       await ensureIndexes(conn.db);
       repos = createRepositories(conn.db);
       saveTmpDir = await mkdtemp(join(tmpdir(), "frotzia-games-"));
@@ -119,7 +117,6 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !HAVE_ALL)(
       await pool?.disposeAll();
       if (saveTmpDir) await rm(saveTmpDir, { recursive: true, force: true });
       await conn?.close();
-      await repl?.stop();
     }, SETUP_TIMEOUT_MS);
 
     const create = (gameId: string) =>

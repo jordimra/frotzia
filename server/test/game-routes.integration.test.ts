@@ -8,7 +8,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
@@ -66,7 +66,6 @@ function memoryUsage(): UsageStore {
 }
 
 describe("rutas de partidas (integración, sin dfrotz)", () => {
-  let repl: MongoMemoryReplSet;
   let conn: MongoConnection;
   let repos: Repositories;
   let catalog: CatalogGame[];
@@ -74,8 +73,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
   let translate: (input: string, ctx?: TranslateContext) => Promise<TranslationResult>;
 
   beforeAll(async () => {
-    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-    conn = await connectMongo(repl.getUri("frotzia_routes_test"), "frotzia_routes_test");
+    conn = await connectMongo(sharedReplSetUri("frotzia_routes_test"), "frotzia_routes_test");
     await ensureIndexes(conn.db);
     repos = createRepositories(conn.db);
     const parsed = parseZHeader(new Uint8Array(await readFile(ADVENT)));
@@ -126,7 +124,6 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   afterAll(async () => {
     await conn?.close();
-    await repl?.stop();
   }, SETUP_TIMEOUT_MS);
 
   /** Usuario con sesión real (cookie + csrf) creado por el repositorio. */
@@ -1780,14 +1777,12 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 });
 
 describe("partidas sin guardado (4b)", () => {
-  let repl: MongoMemoryReplSet;
   let conn: MongoConnection;
   let repos: Repositories;
   let catalog: CatalogGame[];
 
   beforeAll(async () => {
-    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-    conn = await connectMongo(repl.getUri("frotzia_nosave_test"), "frotzia_nosave_test");
+    conn = await connectMongo(sharedReplSetUri("frotzia_nosave_test"), "frotzia_nosave_test");
     await ensureIndexes(conn.db);
     repos = createRepositories(conn.db);
     const parsed = parseZHeader(new Uint8Array(await readFile(ADVENT)));
@@ -1828,7 +1823,6 @@ describe("partidas sin guardado (4b)", () => {
 
   afterAll(async () => {
     await conn?.close();
-    await repl?.stop();
   }, SETUP_TIMEOUT_MS);
 
   beforeEach(async () => {

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { dfrotzSaveArgs, Interpreter } from "../src/game/interpreter.js";
 import { parseZHeader, type ZHeader } from "../src/game/zheader.js";
@@ -25,15 +25,13 @@ const ADVENT = join(here, "..", "..", "fixtures", "stories", "Advent.z5");
 const LIMITS = { turnTimeoutMs: 8000, turnQuiescenceMs: 500, maxOutputChars: 20_000 };
 
 describe("orquestador de turno (integración)", () => {
-  let repl: MongoMemoryReplSet;
   let conn: MongoConnection;
   let repos: Repositories;
   let saveDir: string;
   let story: ZHeader;
 
   beforeAll(async () => {
-    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-    conn = await connectMongo(repl.getUri("frotzia_turn_test"), "frotzia_turn_test");
+    conn = await connectMongo(sharedReplSetUri("frotzia_turn_test"), "frotzia_turn_test");
     await ensureIndexes(conn.db);
     repos = createRepositories(conn.db);
     saveDir = await mkdtemp(join(tmpdir(), "frotzia-turn-"));
@@ -53,7 +51,6 @@ describe("orquestador de turno (integración)", () => {
   afterAll(async () => {
     if (saveDir) await rm(saveDir, { recursive: true, force: true });
     await conn?.close();
-    await repl?.stop();
   }, SETUP_TIMEOUT_MS);
 
   async function createSession(): Promise<string> {

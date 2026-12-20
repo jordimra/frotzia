@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
 import { createRepositories, type Repositories } from "../src/store/repositories.js";
@@ -27,13 +27,11 @@ const SPANISH =
   "una luz débil, y en las paredes hay dibujos de caballos que nadie recuerda haber pintado.";
 
 describe("detección de gameLanguage al jugar (game-catalog, 4.3)", () => {
-  let repl: MongoMemoryReplSet;
   let conn: MongoConnection;
   let repos: Repositories;
 
   beforeAll(async () => {
-    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-    conn = await connectMongo(repl.getUri("frotzia_observer_test"), "frotzia_observer_test");
+    conn = await connectMongo(sharedReplSetUri("frotzia_observer_test"), "frotzia_observer_test");
     await ensureIndexes(conn.db);
     repos = createRepositories(conn.db);
   }, SETUP_TIMEOUT_MS);
@@ -44,7 +42,6 @@ describe("detección de gameLanguage al jugar (game-catalog, 4.3)", () => {
 
   afterAll(async () => {
     await conn?.close();
-    await repl?.stop();
   }, SETUP_TIMEOUT_MS);
 
   it("un juego pendiente detecta el idioma al jugar con texto suficiente", async () => {

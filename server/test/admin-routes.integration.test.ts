@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
 import { createRepositories, type Repositories } from "../src/store/repositories.js";
@@ -51,15 +51,13 @@ interface Session {
 }
 
 describe("rutas de administración (integración)", () => {
-  let repl: MongoMemoryReplSet;
   let conn: MongoConnection;
   let repos: Repositories;
   let profiles: Map<string, ExternalProfile>;
   let verifiers: string[];
 
   beforeAll(async () => {
-    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-    conn = await connectMongo(repl.getUri("frotzia_admin_test"), "frotzia_admin_test");
+    conn = await connectMongo(sharedReplSetUri("frotzia_admin_test"), "frotzia_admin_test");
     await ensureIndexes(conn.db);
     repos = createRepositories(conn.db);
   }, SETUP_TIMEOUT_MS);
@@ -83,7 +81,6 @@ describe("rutas de administración (integración)", () => {
 
   afterAll(async () => {
     await conn?.close();
-    await repl?.stop();
   }, SETUP_TIMEOUT_MS);
 
   function buildApp(admins: AdminIdentity[] = []): FastifyInstance {

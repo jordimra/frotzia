@@ -1,30 +1,21 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { MongoMemoryReplSet, MongoMemoryServer } from "mongodb-memory-server";
+import { afterAll, describe, expect, it } from "vitest";
 import { connectMongo, ReplicaSetError, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
+import { sharedReplSetUri, sharedStandaloneUri } from "./support/shared-mongo.js";
 
 const SETUP_TIMEOUT_MS = 180_000;
 
 describe("MongoDB: replica set e índices (integración)", () => {
-  let repl: MongoMemoryReplSet;
-  let standalone: MongoMemoryServer;
   let conn: MongoConnection;
-
-  beforeAll(async () => {
-    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-    standalone = await MongoMemoryServer.create();
-  }, SETUP_TIMEOUT_MS);
 
   afterAll(async () => {
     await conn?.close();
-    await repl?.stop();
-    await standalone?.stop();
   }, SETUP_TIMEOUT_MS);
 
   it(
     "conecta a un replica set y crear los índices dos veces no falla",
     async () => {
-      conn = await connectMongo(repl.getUri("frotzia_test"), "frotzia_test");
+      conn = await connectMongo(sharedReplSetUri("frotzia_test"), "frotzia_test");
       await ensureIndexes(conn.db);
       await expect(ensureIndexes(conn.db)).resolves.toBeUndefined();
     },
@@ -35,7 +26,7 @@ describe("MongoDB: replica set e índices (integración)", () => {
     "rechaza un servidor que no es replica set",
     async () => {
       await expect(
-        connectMongo(standalone.getUri("frotzia_test"), "frotzia_test"),
+        connectMongo(sharedStandaloneUri("frotzia_test"), "frotzia_test"),
       ).rejects.toBeInstanceOf(ReplicaSetError);
     },
     SETUP_TIMEOUT_MS,

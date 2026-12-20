@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
 import {
@@ -16,13 +16,11 @@ import { runInTransaction } from "../src/store/transaction.js";
 const SETUP_TIMEOUT_MS = 180_000;
 
 describe("repositorios y transacciones (integración)", () => {
-  let repl: MongoMemoryReplSet;
   let conn: MongoConnection;
   let repos: Repositories;
 
   beforeAll(async () => {
-    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-    conn = await connectMongo(repl.getUri("frotzia_repos_test"), "frotzia_repos_test");
+    conn = await connectMongo(sharedReplSetUri("frotzia_repos_test"), "frotzia_repos_test");
     await ensureIndexes(conn.db);
     repos = createRepositories(conn.db);
   }, SETUP_TIMEOUT_MS);
@@ -45,7 +43,6 @@ describe("repositorios y transacciones (integración)", () => {
 
   afterAll(async () => {
     await conn?.close();
-    await repl?.stop();
   }, SETUP_TIMEOUT_MS);
 
   it("upsertByIdentity crea un usuario una sola vez por (proveedor, id externo)", async () => {

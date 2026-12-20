@@ -8,6 +8,7 @@ import { DisabledLlmProvider, LlmUnavailableError } from "../src/llm/disabled-pr
 import { resolveInput } from "../src/lang/resolve-input.js";
 import { styleRawOutput } from "../src/style/styler.js";
 import { LruCache } from "../src/style/lru.js";
+import { sharedStandaloneUri } from "./support/shared-mongo.js";
 
 const FIXTURES = resolve(import.meta.dirname, "../../fixtures/stories");
 let dir: string;
@@ -130,19 +131,13 @@ describe("avisos de arranque (3.2)", () => {
 
 describe("MongoDB sin replica set (1.4)", () => {
   it("un servidor standalone se rechaza con la pista de rs.initiate", async () => {
-    const { MongoMemoryServer } = await import("mongodb-memory-server");
-    const standalone = await MongoMemoryServer.create();
-    try {
-      const cfg = {
-        ...configWith(dir, process.execPath),
-        mongo: { uri: standalone.getUri(), dbName: "x" },
-      };
-      const report = await checkDependencies(cfg);
-      const issue = report.issues.find((i) => i.variable === "MONGODB_URI");
-      expect(issue?.problem).toContain("replica set");
-      expect(issue?.hint).toContain("rs.initiate");
-    } finally {
-      await standalone.stop();
-    }
+    const cfg = {
+      ...configWith(dir, process.execPath),
+      mongo: { uri: sharedStandaloneUri(), dbName: "x" },
+    };
+    const report = await checkDependencies(cfg);
+    const issue = report.issues.find((i) => i.variable === "MONGODB_URI");
+    expect(issue?.problem).toContain("replica set");
+    expect(issue?.hint).toContain("rs.initiate");
   }, 120_000);
 });

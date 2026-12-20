@@ -4,7 +4,7 @@
  * La clave de API nunca se expone: solo `hasApiKey`.
  */
 import Fastify, { type FastifyInstance } from "fastify";
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
@@ -81,13 +81,11 @@ function ollamaFetch(models: string[]): typeof fetch {
 }
 
 describe("rutas de ajustes (integración)", () => {
-  let repl: MongoMemoryReplSet;
   let conn: MongoConnection;
   let repos: Repositories;
 
   beforeAll(async () => {
-    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-    conn = await connectMongo(repl.getUri("frotzia_settings_test"), "frotzia_settings_test");
+    conn = await connectMongo(sharedReplSetUri("frotzia_settings_test"), "frotzia_settings_test");
     await ensureIndexes(conn.db);
     repos = createRepositories(conn.db);
   }, SETUP_TIMEOUT_MS);
@@ -100,7 +98,6 @@ describe("rutas de ajustes (integración)", () => {
 
   afterAll(async () => {
     await conn?.close();
-    await repl?.stop();
   }, SETUP_TIMEOUT_MS);
 
   async function userWithSession(externalId: string) {

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { dfrotzSaveArgs, Interpreter } from "../src/game/interpreter.js";
 import { parseZHeader, type ZHeader } from "../src/game/zheader.js";
@@ -26,15 +26,13 @@ const LIMITS = { turnTimeoutMs: 8000, turnQuiescenceMs: 500, maxOutputChars: 20_
 const ready = Boolean(dfrotz) && existsSync(ADVENT);
 
 describe.skipIf(!ready)("estilización en el turno (integración)", () => {
-  let repl: MongoMemoryReplSet;
   let conn: MongoConnection;
   let repos: Repositories;
   let saveDir: string;
   let story: ZHeader;
 
   beforeAll(async () => {
-    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-    conn = await connectMongo(repl.getUri("frotzia_styling_test"), "frotzia_styling_test");
+    conn = await connectMongo(sharedReplSetUri("frotzia_styling_test"), "frotzia_styling_test");
     await ensureIndexes(conn.db);
     repos = createRepositories(conn.db);
     saveDir = await mkdtemp(join(tmpdir(), "frotzia-styling-"));
@@ -52,7 +50,6 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
   afterAll(async () => {
     if (saveDir) await rm(saveDir, { recursive: true, force: true });
     await conn?.close();
-    await repl?.stop();
   }, SETUP_TIMEOUT_MS);
 
   async function createSession(stylingEnabled: boolean): Promise<string> {

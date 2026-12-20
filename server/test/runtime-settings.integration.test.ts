@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
@@ -135,15 +135,13 @@ describe("languageThresholdsOf (mapeo de umbrales de detección)", () => {
 });
 
 describe("configuración efectiva por usuario (integración)", () => {
-  let repl: MongoMemoryReplSet;
   let conn: MongoConnection;
   let repos: Repositories;
   let catalog: CatalogGame[];
   let saveTmpDir: string;
 
   beforeAll(async () => {
-    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-    conn = await connectMongo(repl.getUri("frotzia_runtime_test"), "frotzia_runtime_test");
+    conn = await connectMongo(sharedReplSetUri("frotzia_runtime_test"), "frotzia_runtime_test");
     await ensureIndexes(conn.db);
     repos = createRepositories(conn.db);
     saveTmpDir = await mkdtemp(join(tmpdir(), "frotzia-runtime-"));
@@ -191,7 +189,6 @@ describe("configuración efectiva por usuario (integración)", () => {
   afterAll(async () => {
     await rm(saveTmpDir, { recursive: true, force: true });
     await conn?.close();
-    await repl?.stop();
   }, SETUP_TIMEOUT_MS);
 
   async function userWithSession(externalId: string) {

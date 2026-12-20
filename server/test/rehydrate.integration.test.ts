@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import { Binary } from "mongodb";
-import { MongoMemoryReplSet } from "mongodb-memory-server";
+import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Interpreter } from "../src/game/interpreter.js";
 import { rehydrate, selectLastValidSave } from "../src/game/rehydrate.js";
@@ -45,15 +45,13 @@ describe("selectLastValidSave (puro)", () => {
 });
 
 describe("rehidratación (integración)", () => {
-  let repl: MongoMemoryReplSet;
   let conn: MongoConnection;
   let repos: Repositories;
   let saveDir: string;
   let story: ZHeader;
 
   beforeAll(async () => {
-    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-    conn = await connectMongo(repl.getUri("frotzia_rehydrate_test"), "frotzia_rehydrate_test");
+    conn = await connectMongo(sharedReplSetUri("frotzia_rehydrate_test"), "frotzia_rehydrate_test");
     await ensureIndexes(conn.db);
     repos = createRepositories(conn.db);
     saveDir = await mkdtemp(join(tmpdir(), "frotzia-rehydrate-"));
@@ -72,7 +70,6 @@ describe("rehidratación (integración)", () => {
   afterAll(async () => {
     if (saveDir) await rm(saveDir, { recursive: true, force: true });
     await conn?.close();
-    await repl?.stop();
   }, SETUP_TIMEOUT_MS);
 
   async function createSession(): Promise<string> {
