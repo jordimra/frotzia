@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NewGameDialog } from "./NewGameDialog.js";
+import { GAME_ROW_BASE_CLASS, GAME_ROW_COLS_CLASS } from "./game-row-grid.js";
 import { dictFor } from "../i18n.js";
 import type { GameItem } from "../api.js";
 
@@ -60,10 +61,11 @@ function renderDialog(gameList: readonly GameItem[] = games, pending = false) {
 }
 
 function titles(dialog: HTMLElement): (string | null)[] {
-  // El título es el primer span anidado de la línea del botón; a su lado van los datos.
+  // El título es el primer span de la fila (rejilla compartida: título | versión/release |
+  // descripción, cada uno en su columna).
   return within(dialog)
     .getAllByRole("listitem")
-    .map((li) => li.querySelector("button span span")?.textContent ?? null);
+    .map((li) => li.querySelector("button span")?.textContent ?? null);
 }
 
 describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-to-new-game-dialog)", () => {
@@ -136,6 +138,12 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
     expect(within(dialog).queryByText(dict.noSaveBadge)).toBeNull();
     // Los datos no contaminan el título de la entrada.
     expect(titles(dialog)).toEqual(["Advent", "Aisle", "Zoo"]);
+    // Los campos van en la geometría compartida con la Biblioteca y Administración.
+    for (const li of within(dialog).getAllByRole("listitem")) {
+      const row = li.firstElementChild as HTMLElement;
+      expect(row.className).toContain(GAME_ROW_BASE_CLASS);
+      expect(row.className).toContain(GAME_ROW_COLS_CLASS);
+    }
   });
 
   it("confirmar está deshabilitado hasta elegir juego", () => {
@@ -218,6 +226,19 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
     // El filtro (arriba) y las opciones (abajo) son hermanos del contenedor con scroll.
     expect(scroller.contains(within(dialog).getByPlaceholderText(dict.gamesFilter))).toBe(false);
     expect(scroller.contains(within(dialog).getAllByRole("combobox")[0]!)).toBe(false);
+  });
+
+  it("la cabecera de columnas es fija dentro del scroll de la lista", () => {
+    const { dialog } = renderDialog();
+    // Cabecera con las mismas columnas que las filas (rejilla compartida).
+    const header = within(dialog).getByText(dict.gameListColGame).parentElement as HTMLElement;
+    expect(within(header).getByText(dict.gameListColVersion)).toBeTruthy();
+    expect(within(header).getByText(dict.libraryDescription)).toBeTruthy();
+    // Sticky dentro de la zona con scroll de la lista: no se mueve al desplazar.
+    const scroller = within(dialog).getByRole("list").parentElement as HTMLElement;
+    expect(scroller.contains(header)).toBe(true);
+    expect(header.className).toContain("sticky");
+    expect(header.className).toContain("top-0");
   });
 
   it("la selección desplaza la lista hasta el juego elegido al abrir", () => {

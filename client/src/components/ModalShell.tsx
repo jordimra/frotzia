@@ -6,11 +6,16 @@ import { createPortal } from "react-dom";
  * mismo alto, fijo e independiente del contenido; el contenido se desplaza dentro del panel.
  */
 export const MODAL_PANEL_CLASS =
-  "dialog flex h-[75vh] w-full max-w-xl flex-col gap-4 rounded-xl border border-zinc-300 bg-white p-5 shadow-2xl";
+  "dialog flex h-[75vh] w-full max-w-4xl flex-col gap-4 rounded-xl border border-zinc-300 bg-white p-5 shadow-2xl";
 
 interface Props {
   readonly titleId: string;
   readonly title: string;
+  /**
+   * Contenido opcional acompañado al título en la cabecera del panel (alineado a la
+   * derecha): p. ej. el conmutador de pestañas de la biblioteca.
+   */
+  readonly titleAccessory?: ReactNode;
   /**
    * Escape equivale a la acción de cancelación/cierre del diálogo (add-keyboard-shortcuts, D2):
    * se gestiona en el armazón para que todos los modales se comporten igual, respetando el
@@ -26,7 +31,7 @@ interface Props {
  * fijo y título. Se renderiza en document.body mediante portal para cubrir toda la ventana
  * aunque el panel lateral esté inert (patrón heredado de NewGameDialog).
  */
-export function ModalShell({ titleId, title, onEscape, children }: Props) {
+export function ModalShell({ titleId, title, titleAccessory, onEscape, children }: Props) {
   return createPortal(
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4"
@@ -36,9 +41,13 @@ export function ModalShell({ titleId, title, onEscape, children }: Props) {
       }}
     >
       <div role="dialog" aria-modal="true" aria-labelledby={titleId} className={MODAL_PANEL_CLASS}>
-        <h2 id={titleId} className="m-0 shrink-0 text-base font-semibold text-zinc-900">
-          {title}
-        </h2>
+        {/* Cabecera: título a la izquierda y accesorio opcional a la derecha. */}
+        <div className="flex shrink-0 items-center justify-between gap-2">
+          <h2 id={titleId} className="m-0 text-base font-semibold text-zinc-900">
+            {title}
+          </h2>
+          {titleAccessory}
+        </div>
         {children}
       </div>
     </div>,

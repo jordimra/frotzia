@@ -240,6 +240,39 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     expect(within(header!).getByRole("button", { name: "Deine Spiele" })).toBeTruthy();
   });
 
+  it("al colapsar el panel, el minisidebar conserva Nueva partida, Biblioteca y Usuario", async () => {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+    // El panel abre colapsable con el control del panel (ancho de prueba >= 768).
+    fireEvent.click(screen.getByRole("button", { name: "Deine Spiele" }));
+    // El riel es el hermano siguiente del nav: sus botones duplican los del panel (que sigue
+    // montado, oculto e inert), así que las consultas se acotan al riel.
+    const rail = screen.getByRole("navigation").nextElementSibling as HTMLElement;
+    // Oculto bajo md (el panel es allí una superposición) y visible en escritorio.
+    expect(rail.className).toContain("hidden");
+    expect(rail.className).toContain("md:flex");
+    // «Nueva partida» del riel abre el diálogo de creación.
+    fireEvent.click(within(rail).getByRole("button", { name: "Neues Spiel" }));
+    expect(
+      within(screen.getByRole("dialog")).getByRole("heading", { name: "Neues Spiel" }),
+    ).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Abbrechen" }));
+    // «Biblioteca» del riel abre la biblioteca.
+    fireEvent.click(within(rail).getByRole("button", { name: "Bibliothek" }));
+    expect(
+      within(screen.getByRole("dialog")).getByRole("heading", { name: "Bibliothek" }),
+    ).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Schließen" }));
+    // El usuario del riel abre su menú con las mismas acciones que en el panel.
+    fireEvent.click(within(rail).getByRole("button", { name: "Ana" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "Einstellungen" })).toBeTruthy();
+    expect(within(menu).getByRole("menuitem", { name: "Abmelden" })).toBeTruthy();
+  });
+
   it("con partida abierta la cabecera la renderiza la conversación (cabecera única)", async () => {
     vi.mocked(api.me).mockResolvedValue(me);
     vi.mocked(api.listSessions).mockResolvedValue({

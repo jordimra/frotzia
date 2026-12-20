@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  api,
-  type GameDetail,
-  type GameItem,
-  type IfdbGame,
-  type IfdbSearchResult,
-} from "../api.js";
+import { api, type GameItem, type IfdbGame, type IfdbSearchResult } from "../api.js";
 import type { Dict } from "../i18n.js";
+import {
+  GAME_LIST_HEADER_CLASS,
+  GAME_ROW_BASE_CLASS,
+  GAME_ROW_COLS_CLASS,
+} from "./game-row-grid.js";
 import { ModalShell } from "./ModalShell.js";
 
 interface Props {
@@ -22,13 +21,17 @@ interface Props {
 /**
  * Diálogo de la biblioteca de juegos (add-game-library): catálogo navegable con filtro por título,
  * filtro por idioma (códigos presentes en el catálogo, D4) y conmutador de orden A–Z/Z–A (mismo
- * patrón que NewGameDialog). Cada entrada muestra su título, un badge con el idioma conocido y un
- * badge de no guardado cuando aplica (D7); sus acciones (detalle y jugar) son iconos que se
- * revelan al pasar el ratón o enfocar la fila. La vista de detalle es conmutable dentro del mismo
- * diálogo (D5): versión de máquina Z, release, descripción del manifiesto cuando existe, idioma y
- * soporte de guardado. Desde add-ifdb-download el diálogo tiene dos pestañas: el catálogo local y
- * la búsqueda de juegos en IFDB con descarga segura a través del servidor. El panel de tamaño fijo
- * y el portal proceden de ModalShell.
+ * patrón que NewGameDialog). Cada entrada muestra los mismos campos que la lista de nueva
+ * partida —título, versión/release y descripción— en una rejilla compartida con la que quedan
+ * alineados entre filas, más un badge con el idioma conocido y un badge de no guardado cuando
+ * aplica (D7); su acción de jugar es un icono que se revela al pasar el ratón o enfocar la fila.
+ * Al seleccionar una fila (clic o Enter/Espacio), sus datos —versión de máquina Z, release,
+ * descripción del manifiesto cuando existe, idioma y soporte de guardado— se muestran en un panel
+ * fijo abajo del modal (sustituye a la antigua vista de detalle con «Volver», D5), cuya «x»
+ * superior derecha cierra la ficha y deselecciona la fila. Desde
+ * add-ifdb-download el diálogo tiene dos pestañas: el catálogo local y la búsqueda de juegos en
+ * IFDB con descarga segura a través del servidor. El panel de tamaño fijo y el portal proceden de
+ * ModalShell.
  */
 export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Props) {
   /** Pestaña activa (add-ifdb-download, D7). */
@@ -36,40 +39,8 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
   const [filter, setFilter] = useState("");
   const [langFilter, setLangFilter] = useState("");
   const [sortAZ, setSortAZ] = useState(true);
-  /** id del juego en vista de detalle; null muestra la lista (D5). */
-  const [detailGameId, setDetailGameId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<GameDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-
-  // El detalle se consulta a demanda (D2): al pedirlo se obtiene GET /games/:id. Si falla, se
-  // vuelve a la lista: el listado no depende de esta petición.
-  useEffect(() => {
-    if (detailGameId === null) return;
-    let cancelled = false;
-    setDetailLoading(true);
-    api
-      .getGame(detailGameId)
-      .then((d) => {
-        if (cancelled) return;
-        setDetail(d);
-        setDetailLoading(false);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setDetailGameId(null);
-        setDetail(null);
-        setDetailLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [detailGameId]);
-
-  function backToList(): void {
-    setDetailGameId(null);
-    setDetail(null);
-    setDetailLoading(false);
-  }
+  /** id del juego seleccionado; su ficha se muestra en el panel fijo de abajo (null: nada). */
+  const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
 
   const needle = filter.trim().toLowerCase();
   /** Códigos de idioma presentes en el catálogo, ordenados (D4); los de idioma nulo solo salen con «Todos». */
@@ -81,33 +52,78 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
     .filter((g) => langFilter === "" || g.gameLanguage === langFilter)
     .sort((a, b) => (sortAZ ? a.title.localeCompare(b.title) : b.title.localeCompare(a.title)));
 
-  const detailItem = detailGameId !== null ? games.find((g) => g.id === detailGameId) : undefined;
+  /** Juego seleccionado: todos sus datos vienen del listado (no hay petición adicional). */
+  const selectedGame = games.find((g) => g.id === selectedGameId);
 
   return (
-    <ModalShell titleId="library-title" title={dict.library} onEscape={onCancel}>
-      {/* Pestañas catálogo/IFDB (add-ifdb-download): conmutan el cuerpo del diálogo. */}
-      <div className="flex shrink-0 gap-1" role="group" aria-label={dict.library}>
-        {(
-          [
-            ["catalog", dict.libraryTabCatalog],
-            ["ifdb", dict.libraryTabIfdb],
-          ] as const
-        ).map(([id, label]) => (
+    <ModalShell
+      titleId="library-title"
+      title={dict.library}
+      onEscape={onCancel}
+      // Pestañas catálogo/IFDB (add-ifdb-download): acompañan al título del modal (arriba a la
+      // derecha) y conmutan el cuerpo del diálogo.
+      titleAccessory={
+        <div className="flex gap-1" role="group" aria-label={dict.library}>
+          {(
+            [
+              ["catalog", dict.libraryTabCatalog],
+              ["ifdb", dict.libraryTabIfdb],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={tab === id}
+              onClick={() => setTab(id)}
+              className={
+                tab === id
+                  ? "rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-50"
+                  : "rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      {/* Filtro fijo fuera del scroll de la lista: solo en la pestaña del catálogo con juegos. */}
+      {tab === "catalog" && games.length > 0 && (
+        <div className="flex shrink-0 items-center gap-2">
+          <label className="min-w-0 flex-1">
+            <span className="sr-only">{dict.gamesFilter}</span>
+            <input
+              type="search"
+              placeholder={dict.gamesFilter}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1.5 text-sm text-zinc-900"
+            />
+          </label>
+          <label>
+            <span className="sr-only">{dict.gameLanguage}</span>
+            <select
+              value={langFilter}
+              onChange={(e) => setLangFilter(e.target.value)}
+              className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1.5 text-sm text-zinc-900"
+            >
+              <option value="">{dict.languageFilterAll}</option>
+              {languages.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
-            key={id}
             type="button"
-            aria-pressed={tab === id}
-            onClick={() => setTab(id)}
-            className={
-              tab === id
-                ? "rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-50"
-                : "rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
-            }
+            onClick={() => setSortAZ((v) => !v)}
+            className="shrink-0 rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
           >
-            {label}
+            {sortAZ ? dict.sortAZ : dict.sortZA}
           </button>
-        ))}
-      </div>
+        </div>
+      )}
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         {tab === "ifdb" ? (
           <IfdbPanel
@@ -120,149 +136,130 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
           />
         ) : games.length === 0 ? (
           <p className="m-0 text-sm text-zinc-500">{dict.noStoriesAvailable}</p>
-        ) : detailGameId !== null ? (
-          /* Vista de detalle (D5): sustituye a la lista hasta volver. */
-          <div className="flex flex-col gap-3">
-            <h3 className="m-0 text-sm font-semibold text-zinc-900">
-              {detail?.title ?? detailItem?.title ?? detailGameId}
-            </h3>
-            {detailLoading ? (
-              <p role="status" className="m-0 text-sm text-zinc-500">
-                …
-              </p>
-            ) : detail !== null ? (
-              <dl className="m-0 flex flex-col gap-1 text-sm">
-                <div className="flex gap-2">
-                  <dt className="w-40 shrink-0 text-zinc-500">{dict.libraryVersion}</dt>
-                  <dd className="m-0 text-zinc-900">{detail.version}</dd>
-                </div>
-                <div className="flex gap-2">
-                  <dt className="w-40 shrink-0 text-zinc-500">{dict.libraryRelease}</dt>
-                  <dd className="m-0 text-zinc-900">{detail.release}</dd>
-                </div>
-                {detail.description !== undefined && (
-                  <div className="flex gap-2">
-                    <dt className="w-40 shrink-0 text-zinc-500">{dict.libraryDescription}</dt>
-                    <dd className="m-0 text-zinc-900">{detail.description}</dd>
-                  </div>
-                )}
-                <div className="flex gap-2">
-                  <dt className="w-40 shrink-0 text-zinc-500">{dict.gameLanguage}</dt>
-                  <dd className="m-0 text-zinc-900">{detail.gameLanguage ?? "—"}</dd>
-                </div>
-                <div className="flex gap-2">
-                  <dt className="w-40 shrink-0 text-zinc-500">{dict.settingsSave}</dt>
-                  <dd className="m-0 text-zinc-900">
-                    {detail.savesSupported ? dict.adminYes : dict.adminNo}
-                  </dd>
-                </div>
-              </dl>
-            ) : null}
-            <div className="flex justify-between gap-2">
-              <button
-                type="button"
-                onClick={backToList}
-                className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
-              >
-                {dict.back}
-              </button>
-              <button
-                type="button"
-                disabled={detailLoading || detail === null}
-                onClick={() => onPlay(detailGameId)}
-                className="rounded-md bg-zinc-900 px-3 py-1.5 text-sm font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
-              >
-                {dict.playGame}
-              </button>
-            </div>
-          </div>
         ) : (
-          <>
-            <div className="flex items-center gap-2">
-              <label className="min-w-0 flex-1">
-                <span className="sr-only">{dict.gamesFilter}</span>
-                <input
-                  type="search"
-                  placeholder={dict.gamesFilter}
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1.5 text-sm text-zinc-900"
-                />
-              </label>
-              <label>
-                <span className="sr-only">{dict.gameLanguage}</span>
-                <select
-                  value={langFilter}
-                  onChange={(e) => setLangFilter(e.target.value)}
-                  className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1.5 text-sm text-zinc-900"
-                >
-                  <option value="">{dict.languageFilterAll}</option>
-                  {languages.map((l) => (
-                    <option key={l} value={l}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                onClick={() => setSortAZ((v) => !v)}
-                className="shrink-0 rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
-              >
-                {sortAZ ? dict.sortAZ : dict.sortZA}
-              </button>
+          <div className="flex flex-col">
+            {/* Cabecera de columnas (misma geometría compartida que las filas), fijada arriba
+                  del scroll de la lista. */}
+            <div className={`${GAME_LIST_HEADER_CLASS} ${GAME_ROW_COLS_CLASS}`}>
+              <span>{dict.gameListColGame}</span>
+              <span>{dict.gameListColVersion}</span>
+              <span>{dict.libraryDescription}</span>
+              <span aria-hidden="true" />
             </div>
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
-              {visible.map((g) => (
-                <li
-                  key={g.id}
-                  className="group flex items-center gap-1 rounded-md pr-1 hover:bg-zinc-100/60"
-                >
-                  <span className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-sm text-zinc-800">
-                    <span className="truncate">{g.title}</span>
-                    {g.gameLanguage !== null && (
-                      <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600">
-                        {g.gameLanguage}
-                      </span>
-                    )}
-                    {!g.savesSupported && (
-                      <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800">
-                        {dict.noSaveBadge}
-                      </span>
-                    )}
-                  </span>
-                  {/* Acciones de fila: iconos SVG ocultos por opacidad (siguen en el flow, sin
-                      desplazar el listado) y revelados al pasar el ratón o enfocar una acción;
-                      mismo patrón que las filas del sidebar. */}
-                  <span className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-                    <button
-                      type="button"
-                      aria-label={`${dict.gameDetails}: ${g.title}`}
-                      title={dict.gameDetails}
-                      onClick={() => setDetailGameId(g.id)}
-                      className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
-                    >
-                      <DetailsIcon />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`${dict.playGame}: ${g.title}`}
-                      title={dict.playGame}
-                      onClick={() => onPlay(g.id)}
-                      className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
-                    >
-                      <PlayIcon />
-                    </button>
-                  </span>
-                </li>
-              ))}
+              {visible.map((g) => {
+                const selected = selectedGameId === g.id;
+                return (
+                  <li
+                    key={g.id}
+                    tabIndex={0}
+                    onClick={() => setSelectedGameId(selected ? null : g.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedGameId(selected ? null : g.id);
+                      }
+                    }}
+                    className={`group ${GAME_ROW_BASE_CLASS} ${GAME_ROW_COLS_CLASS} cursor-pointer ${
+                      selected ? "bg-zinc-100" : "hover:bg-zinc-100/60"
+                    }`}
+                  >
+                    {/* Misma rejilla de campos que el diálogo de nueva partida (alineación entre
+                        filas): título con sus badges en la primera columna, versión/release y
+                        descripción del manifiesto en columnas propias. */}
+                    <span className="flex min-w-0 items-center gap-1.5 text-sm text-zinc-800">
+                      <span className="truncate">{g.title}</span>
+                      {g.gameLanguage !== null && (
+                        <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-xs text-zinc-600">
+                          {g.gameLanguage}
+                        </span>
+                      )}
+                      {!g.savesSupported && (
+                        <span className="shrink-0 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800">
+                          {dict.noSaveBadge}
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-xs text-zinc-500">
+                      v{g.version} · {dict.libraryRelease} {g.release}
+                    </span>
+                    <span className="min-w-0 truncate text-xs text-zinc-500">
+                      {g.description ?? ""}
+                    </span>
+                    {/* Acción de fila: icono SVG oculto por opacidad (sigue en el flow, sin
+                        desplazar el listado) y revelado al pasar el ratón o enfocar la acción;
+                        mismo patrón que las filas del sidebar. Jugar no selecciona la fila: el
+                        clic se detiene. */}
+                    <span className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+                      <button
+                        type="button"
+                        aria-label={`${dict.playGame}: ${g.title}`}
+                        title={dict.playGame}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onPlay(g.id);
+                        }}
+                        className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
+                      >
+                        <PlayIcon />
+                      </button>
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
             {visible.length === 0 && (
-              <p className="m-0 text-sm text-zinc-500">{dict.libraryNoResults}</p>
+              <p className="m-0 mt-2 text-sm text-zinc-500">{dict.libraryNoResults}</p>
             )}
-          </>
+          </div>
         )}
       </div>
+      {/* Ficha del juego seleccionado: panel fijo abajo del modal (sustituye a la antigua vista
+            de detalle con «Volver»): versión y release de la cabecera Z, descripción del
+            manifiesto cuando existe, idioma y soporte de guardado. Los datos vienen del
+            listado; no hay petición adicional. Su «x» cierra la ficha y deselecciona la fila. */}
+      {tab === "catalog" && selectedGame !== undefined && (
+        <div className="relative shrink-0 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2">
+          <button
+            type="button"
+            aria-label={`${dict.close}: ${selectedGame.title}`}
+            title={dict.close}
+            onClick={() => setSelectedGameId(null)}
+            className="absolute right-1.5 top-1.5 rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
+          >
+            <CloseIcon />
+          </button>
+          <p className="m-0 pr-7 text-sm font-medium text-zinc-900">{selectedGame.title}</p>
+          <dl className="m-0 mt-1 flex flex-col gap-1 text-sm">
+            <div className="flex gap-2">
+              <dt className="w-40 shrink-0 text-zinc-500">{dict.libraryVersion}</dt>
+              <dd className="m-0 text-zinc-900">{selectedGame.version}</dd>
+            </div>
+            <div className="flex gap-2">
+              <dt className="w-40 shrink-0 text-zinc-500">{dict.libraryRelease}</dt>
+              <dd className="m-0 text-zinc-900">{selectedGame.release}</dd>
+            </div>
+            {selectedGame.description !== undefined && (
+              <div className="flex gap-2">
+                <dt className="w-40 shrink-0 text-zinc-500">{dict.libraryDescription}</dt>
+                <dd className="m-0 max-h-24 overflow-y-auto text-zinc-900">
+                  {selectedGame.description}
+                </dd>
+              </div>
+            )}
+            <div className="flex gap-2">
+              <dt className="w-40 shrink-0 text-zinc-500">{dict.gameLanguage}</dt>
+              <dd className="m-0 text-zinc-900">{selectedGame.gameLanguage ?? "—"}</dd>
+            </div>
+            <div className="flex gap-2">
+              <dt className="w-40 shrink-0 text-zinc-500">{dict.settingsSave}</dt>
+              <dd className="m-0 text-zinc-900">
+                {selectedGame.savesSupported ? dict.adminYes : dict.adminNo}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      )}
       <div className="flex shrink-0 justify-end">
         <button
           type="button"
@@ -484,22 +481,22 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
   );
 }
 
-/** Icono de detalle (ojo): acción de fila del catálogo. */
-function DetailsIcon() {
+/** Icono de cerrar (x): cierra la ficha del juego seleccionado (deselecciona la fila). */
+function CloseIcon() {
   return (
     <svg
       aria-hidden="true"
       viewBox="0 0 24 24"
-      width="16"
-      height="16"
+      width="14"
+      height="14"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" />
-      <circle cx="12" cy="12" r="3" />
+      <path d="M18 6 6 18" />
+      <path d="m6 6 12 12" />
     </svg>
   );
 }

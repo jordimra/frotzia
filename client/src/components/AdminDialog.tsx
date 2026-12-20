@@ -2,7 +2,9 @@
  * Diálogo modal de administración (add-admin-panel, D5): pestañas Usuarios, Sesiones, Juegos y
  * Estado. Se inicializa con los datos vigentes de los endpoints admin y cada sección opera de
  * forma independiente; los errores del servidor (salvo las salvaguardas de degradación, con texto
- * propio) se muestran sin cerrarse.
+ * propio) se muestran sin cerrarse. El listado de juegos comparte la geometría de la biblioteca y
+ * de nueva partida (mismo módulo game-row-grid), con sus columnas propias de idioma, verbo y
+ * acciones con edición en línea.
  */
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -14,6 +16,11 @@ import {
   type GameItem,
 } from "../api.js";
 import { UI_LANGUAGES, type Dict } from "../i18n.js";
+import {
+  GAME_LIST_HEADER_CLASS,
+  GAME_ROW_BASE_CLASS,
+  GAME_ROW_COLS_ADMIN_CLASS,
+} from "./game-row-grid.js";
 import { ModalShell } from "./ModalShell.js";
 
 interface Props {
@@ -303,8 +310,13 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
     setGamesError(null);
     setGamesSaved(null);
     try {
+      let savedLanguage: string | null = game.gameLanguage;
+      let savedSaveVerb = game.saveVerb;
+      let savedDescription: string | null = game.description ?? null;
       if (hasPatch) {
         const res = await api.updateGameAdmin(game.id, patch);
+        savedLanguage = res.gameLanguage.code;
+        savedSaveVerb = res.saveVerb;
         setGames((list) =>
           list
             ? list.map((g) =>
@@ -317,6 +329,7 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
       }
       if (descriptionChanged) {
         const res = await api.updateGameDescription(game.id, description);
+        savedDescription = res.description;
         setGames((list) =>
           list
             ? list.map((g) =>
@@ -325,7 +338,20 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
             : list,
         );
       }
+      // Sincroniza el formulario con lo guardado: si se vuelve a entrar en edición se ven los
+      // valores reales del manifiesto (recortados), no el borrador previo.
+      setGameForms((forms) => ({
+        ...forms,
+        [game.id]: {
+          language: savedLanguage ?? "",
+          saveVerb: savedSaveVerb,
+          description: savedDescription ?? "",
+        },
+      }));
       setGamesSaved(game.id);
+      // Al confirmar, la fila sale del modo edición y vuelve a visualización con los
+      // valores recién guardados.
+      setEditingGame(null);
     } catch (err) {
       setGamesError(adminErrorText(dict, err));
     } finally {
@@ -580,202 +606,156 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
             )}
 
             {tab === "games" && games !== null && (
-              <div className="flex flex-col gap-2">
-                {/* Tabla con cabeceras por columna. Los controles de edición solo se montan
-                      en la fila pulsada (editingGame): el resto muestra los valores vigentes
-                      como texto, sin formularios por fila. */}
-                <table className="w-full border-collapse text-sm">
-                  <thead>
-                    <tr className="border-b border-zinc-200 text-xs text-zinc-500">
-                      <th scope="col" className="px-2 py-1.5 text-left font-medium">
-                        {dict.adminGamesColGame}
-                      </th>
-                      <th scope="col" className="px-2 py-1.5 text-left font-medium">
-                        {dict.adminGamesColDescription}
-                      </th>
-                      <th scope="col" className="w-[9.5rem] px-2 py-1.5 text-left font-medium">
-                        {dict.gameLanguage}
-                      </th>
-                      <th scope="col" className="w-[8rem] px-2 py-1.5 text-left font-medium">
-                        {dict.adminSaveVerb}
-                      </th>
-                      <th scope="col" className="w-[6.5rem] px-2 py-1.5 text-right font-medium">
-                        {dict.adminGamesColActions}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {games.map((g) => {
-                      const form = gameForms[g.id];
-                      if (form === undefined) return null;
-                      const editing = editingGame === g.id;
-                      return (
-                        <tr
-                          key={g.id}
-                          tabIndex={0}
-                          onClick={() => setEditingGame(editing ? null : g.id)}
-                          onKeyDown={(e) => {
-                            if (!editing && (e.key === "Enter" || e.key === " ")) {
-                              e.preventDefault();
-                              setEditingGame(g.id);
-                            }
-                          }}
-                          className={`group border-b border-zinc-100 ${
-                            editing ? "" : "cursor-pointer hover:bg-zinc-50"
-                          }`}
-                        >
-                          <td className="px-2 py-2">
-                            {/* Cada celda envuelve su contenido en un bloque de altura fija
-                                  (h-6): sin caja de línea ni alineación por baseline, la fila
-                                  mide exactamente lo mismo en visualización y en edición. */}
-                            <div className="flex h-6 items-center">
-                              <span className="text-sm font-medium text-zinc-900">{g.title}</span>
-                              {gamesSaved === g.id && (
-                                <span role="status" className="ml-2 text-xs text-zinc-600">
-                                  {dict.adminGameSaved}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-2 py-2">
-                            {/* Descripción curada en el manifiesto (admin-game-curation): en
-                                  visualización se trunca; en edición, campo de texto. */}
-                            {editing ? (
-                              <div className="flex h-6 items-center">
-                                <input
-                                  aria-label={dict.adminGamesColDescription}
-                                  className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
-                                  type="text"
-                                  value={form.description}
-                                  onClick={(e) => e.stopPropagation()}
-                                  onChange={(e) =>
-                                    setGameField(g.id, "description", e.target.value)
-                                  }
-                                />
-                              </div>
-                            ) : (
-                              <div className="flex h-6 items-center">
-                                <span className="truncate text-zinc-700">
-                                  {g.description ?? dict.adminGameNotSet}
-                                </span>
-                              </div>
+              <div className="flex flex-col">
+                {/* Geometría compartida con la biblioteca y nueva partida (mismas columnas
+                      base —juego | versión | descripción— más las de administración: idioma,
+                      verbo y acciones). Los controles de edición solo se montan en la fila
+                      pulsada (editingGame); el resto muestra los valores vigentes como texto. */}
+                <div className={`${GAME_LIST_HEADER_CLASS} ${GAME_ROW_COLS_ADMIN_CLASS}`}>
+                  <span>{dict.gameListColGame}</span>
+                  <span>{dict.gameListColVersion}</span>
+                  <span>{dict.libraryDescription}</span>
+                  <span>{dict.gameLanguage}</span>
+                  <span>{dict.adminSaveVerb}</span>
+                  <span className="text-right">{dict.adminGamesColActions}</span>
+                </div>
+                <ul className="m-0 flex list-none flex-col gap-1 p-0">
+                  {games.map((g) => {
+                    const form = gameForms[g.id];
+                    if (form === undefined) return null;
+                    const editing = editingGame === g.id;
+                    return (
+                      <li
+                        key={g.id}
+                        tabIndex={0}
+                        onClick={() => setEditingGame(editing ? null : g.id)}
+                        onKeyDown={(e) => {
+                          if (!editing && (e.key === "Enter" || e.key === " ")) {
+                            e.preventDefault();
+                            setEditingGame(g.id);
+                          }
+                        }}
+                        className={`group ${GAME_ROW_BASE_CLASS} ${GAME_ROW_COLS_ADMIN_CLASS} ${
+                          editing ? "bg-zinc-100" : "cursor-pointer hover:bg-zinc-50"
+                        }`}
+                      >
+                        <span className="min-w-0 truncate text-sm font-medium text-zinc-900">
+                          {g.title}
+                        </span>
+                        <span className="text-xs text-zinc-500">
+                          v{g.version} · {dict.libraryRelease} {g.release}
+                        </span>
+                        {/* Descripción curada en el manifiesto (admin-game-curation): en
+                                visualización se trunca; en edición, campo de texto. */}
+                        {editing ? (
+                          <input
+                            aria-label={dict.libraryDescription}
+                            className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
+                            type="text"
+                            value={form.description}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => setGameField(g.id, "description", e.target.value)}
+                          />
+                        ) : (
+                          <span className="min-w-0 truncate text-zinc-700">
+                            {g.description ?? dict.adminGameNotSet}
+                          </span>
+                        )}
+                        {editing ? (
+                          <select
+                            aria-label={dict.gameLanguage}
+                            className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
+                            value={form.language}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => setGameField(g.id, "language", e.target.value)}
+                          >
+                            {g.gameLanguage === null && (
+                              <option value="">{dict.adminGameNotSet}</option>
                             )}
-                          </td>
-                          <td className="px-2 py-2">
-                            {editing ? (
-                              <div className="flex h-6 items-center">
-                                <select
-                                  aria-label={dict.gameLanguage}
-                                  className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
-                                  value={form.language}
-                                  onClick={(e) => e.stopPropagation()}
-                                  onChange={(e) => setGameField(g.id, "language", e.target.value)}
-                                >
-                                  {g.gameLanguage === null && (
-                                    <option value="">{dict.adminGameNotSet}</option>
-                                  )}
-                                  {UI_LANGUAGES.map((l) => (
-                                    <option key={l} value={l}>
-                                      {l}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-                            ) : (
-                              <div className="flex h-6 items-center">
-                                <span className="text-zinc-700">
-                                  {g.gameLanguage ?? dict.adminGameNotSet}
-                                </span>
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-2 py-2">
-                            {editing ? (
-                              <div className="flex h-6 items-center">
-                                <input
-                                  aria-label={dict.adminSaveVerb}
-                                  className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
-                                  type="text"
-                                  value={form.saveVerb}
-                                  onClick={(e) => e.stopPropagation()}
-                                  onChange={(e) => setGameField(g.id, "saveVerb", e.target.value)}
-                                />
-                              </div>
-                            ) : (
-                              <div className="flex h-6 items-center">
-                                <span className="text-zinc-700">{g.saveVerb}</span>
-                              </div>
-                            )}
-                          </td>
-                          <td className="px-2 py-2">
-                            {/* Fuera de edición, el icono de lápiz activa la fila (se ve al
-                                  hover/foco); en edición, cancelar, guardar y obtener. */}
-                            {editing ? (
-                              <div className="flex h-6 items-center justify-end gap-0.5">
-                                <button
-                                  type="button"
-                                  aria-label={dict.cancel}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    cancelGameEdit(g);
-                                  }}
-                                  className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
-                                >
-                                  <CancelIcon />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={gamesBusy === g.id}
-                                  aria-busy={gamesBusy === g.id}
-                                  aria-label={dict.settingsSave}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    void saveGame(g);
-                                  }}
-                                  className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50"
-                                >
-                                  <SaveIcon />
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={gamesBusy === g.id}
-                                  aria-busy={gamesBusy === g.id}
-                                  aria-label={dict.adminGameFetch}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    void fetchDescriptionFromIfdb(g);
-                                  }}
-                                  className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50"
-                                >
-                                  <FetchIcon />
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="flex h-6 items-center justify-end">
-                                <button
-                                  type="button"
-                                  aria-label={dict.adminGameEdit}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setEditingGame(g.id);
-                                  }}
-                                  className={`rounded-md p-1.5 text-zinc-600 ${HOVER_ACTION_CLASSES}`}
-                                >
-                                  <EditIcon />
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                {gamesError !== null && (
-                  <p role="alert" className="m-0 text-sm text-red-700">
-                    {gamesError}
-                  </p>
-                )}
+                            {UI_LANGUAGES.map((l) => (
+                              <option key={l} value={l}>
+                                {l}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="min-w-0 truncate text-zinc-700">
+                            {g.gameLanguage ?? dict.adminGameNotSet}
+                          </span>
+                        )}
+                        {editing ? (
+                          <input
+                            aria-label={dict.adminSaveVerb}
+                            className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
+                            type="text"
+                            value={form.saveVerb}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => setGameField(g.id, "saveVerb", e.target.value)}
+                          />
+                        ) : (
+                          <span className="min-w-0 truncate text-zinc-700">{g.saveVerb}</span>
+                        )}
+                        {/* Fuera de edición, el icono de lápiz activa la fila (se ve al
+                                hover/foco); en edición, cancelar, guardar y obtener. */}
+                        <span className="flex items-center justify-end gap-0.5">
+                          {editing ? (
+                            <>
+                              <button
+                                type="button"
+                                aria-label={dict.cancel}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  cancelGameEdit(g);
+                                }}
+                                className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+                              >
+                                <CancelIcon />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={gamesBusy === g.id}
+                                aria-busy={gamesBusy === g.id}
+                                aria-label={dict.settingsSave}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void saveGame(g);
+                                }}
+                                className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50"
+                              >
+                                <SaveIcon />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={gamesBusy === g.id}
+                                aria-busy={gamesBusy === g.id}
+                                aria-label={dict.adminGameFetch}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void fetchDescriptionFromIfdb(g);
+                                }}
+                                className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50"
+                              >
+                                <FetchIcon />
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label={dict.adminGameEdit}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingGame(g.id);
+                              }}
+                              className={`rounded-md p-1.5 text-zinc-600 ${HOVER_ACTION_CLASSES}`}
+                            >
+                              <EditIcon />
+                            </button>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             )}
 
@@ -802,11 +782,24 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
           </div>
         </>
       )}
-      <div className="flex shrink-0 justify-end">
+      {/* Pie del diálogo: la confirmación y los errores de la pestaña de juegos se muestran abajo
+            a la izquierda del modal (independientes del scroll de la lista) y el botón de cierre a
+            la derecha. */}
+      <div className="flex shrink-0 items-center justify-end gap-3">
+        {tab === "games" && gamesSaved !== null && (
+          <p role="status" className="m-0 mr-auto text-sm text-zinc-600">
+            {dict.adminGameSaved}
+          </p>
+        )}
+        {tab === "games" && gamesError !== null && (
+          <p role="alert" className="m-0 mr-auto text-sm text-red-700">
+            {gamesError}
+          </p>
+        )}
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
+          className="shrink-0 rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
         >
           {dict.adminClose}
         </button>

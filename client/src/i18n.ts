@@ -72,6 +72,9 @@ export interface Dict {
   readonly libraryVersion: string;
   readonly libraryRelease: string;
   readonly libraryDescription: string;
+  /** Cabeceras de la lista de juegos compartidas por la biblioteca y nueva partida. */
+  readonly gameListColGame: string;
+  readonly gameListColVersion: string;
   /** Biblioteca con vista IFDB (add-ifdb-download). */
   readonly libraryTabCatalog: string;
   readonly libraryTabIfdb: string;
@@ -145,8 +148,6 @@ export interface Dict {
   readonly adminTabUsers: string;
   readonly adminTabSessions: string;
   readonly adminTabGames: string;
-  readonly adminGamesColGame: string;
-  readonly adminGamesColDescription: string;
   readonly adminGamesColActions: string;
   readonly adminTabStatus: string;
   readonly adminRoleAdmin: string;
@@ -244,6 +245,8 @@ const EN: Dict = {
   libraryVersion: "Z-machine version",
   libraryRelease: "Release",
   libraryDescription: "Description",
+  gameListColGame: "Game",
+  gameListColVersion: "Version",
   libraryTabCatalog: "Catalog",
   libraryTabIfdb: "IFDB",
   ifdbSearchPlaceholder: "Search on IFDB…",
@@ -315,8 +318,6 @@ const EN: Dict = {
   adminTabUsers: "Users",
   adminTabSessions: "Sessions",
   adminTabGames: "Games",
-  adminGamesColGame: "Game",
-  adminGamesColDescription: "Description",
   adminGamesColActions: "Actions",
   adminTabStatus: "System status",
   adminRoleAdmin: "Administrator",
@@ -416,6 +417,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     libraryVersion: "Versión de máquina Z",
     libraryRelease: "Release",
     libraryDescription: "Descripción",
+    gameListColGame: "Juego",
+    gameListColVersion: "Versión",
     libraryTabCatalog: "Catálogo",
     libraryTabIfdb: "IFDB",
     ifdbSearchPlaceholder: "Buscar en IFDB…",
@@ -487,8 +490,6 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminTabUsers: "Usuarios",
     adminTabSessions: "Sesiones",
     adminTabGames: "Juegos",
-    adminGamesColGame: "Juego",
-    adminGamesColDescription: "Descripción",
     adminGamesColActions: "Acciones",
     adminTabStatus: "Estado del sistema",
     adminRoleAdmin: "Administrador",
@@ -505,7 +506,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminYourSession: "Tu sesión",
     adminSaveVerb: "Verbo de guardar",
     adminGameNotSet: "Sin fijar",
-    adminGameSaved: "Partida actualizada.",
+    adminGameSaved: "Juego actualizado.",
     adminGameEdit: "Editar juego",
     adminGameFetch: "Obtener descripción de IFDB",
     adminGameFetchNone: "Sin coincidencias en IFDB.",
@@ -587,6 +588,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     libraryVersion: "Z-Maschinen-Version",
     libraryRelease: "Release",
     libraryDescription: "Beschreibung",
+    gameListColGame: "Spiel",
+    gameListColVersion: "Version",
     libraryTabCatalog: "Katalog",
     libraryTabIfdb: "IFDB",
     ifdbSearchPlaceholder: "Bei IFDB suchen…",
@@ -660,8 +663,6 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminTabUsers: "Benutzer",
     adminTabSessions: "Sitzungen",
     adminTabGames: "Spiele",
-    adminGamesColGame: "Spiel",
-    adminGamesColDescription: "Beschreibung",
     adminGamesColActions: "Aktionen",
     adminTabStatus: "Systemstatus",
     adminRoleAdmin: "Administrator",
@@ -758,6 +759,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     libraryVersion: "Version de la machine Z",
     libraryRelease: "Release",
     libraryDescription: "Description",
+    gameListColGame: "Jeu",
+    gameListColVersion: "Version",
     libraryTabCatalog: "Catalogue",
     libraryTabIfdb: "IFDB",
     ifdbSearchPlaceholder: "Rechercher sur IFDB…",
@@ -831,8 +834,6 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminTabUsers: "Utilisateurs",
     adminTabSessions: "Sessions",
     adminTabGames: "Jeux",
-    adminGamesColGame: "Jeu",
-    adminGamesColDescription: "Description",
     adminGamesColActions: "Actions",
     adminTabStatus: "État du système",
     adminRoleAdmin: "Administrateur",
@@ -849,7 +850,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminYourSession: "Votre session",
     adminSaveVerb: "Verbe de sauvegarde",
     adminGameNotSet: "Non défini",
-    adminGameSaved: "Partie mise à jour.",
+    adminGameSaved: "Jeu mis à jour.",
     adminGameEdit: "Modifier le jeu",
     adminGameFetch: "Récupérer la description depuis IFDB",
     adminGameFetchNone: "Aucune correspondance dans IFDB.",
@@ -931,6 +932,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     libraryVersion: "Versione della macchina Z",
     libraryRelease: "Release",
     libraryDescription: "Descrizione",
+    gameListColGame: "Gioco",
+    gameListColVersion: "Versione",
     libraryTabCatalog: "Catalogo",
     libraryTabIfdb: "IFDB",
     ifdbSearchPlaceholder: "Cerca su IFDB…",
@@ -1003,8 +1006,6 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminTabUsers: "Utenti",
     adminTabSessions: "Sessioni",
     adminTabGames: "Giochi",
-    adminGamesColGame: "Gioco",
-    adminGamesColDescription: "Descrizione",
     adminGamesColActions: "Azioni",
     adminTabStatus: "Stato del sistema",
     adminRoleAdmin: "Amministratore",
@@ -1021,7 +1022,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminYourSession: "La tua sessione",
     adminSaveVerb: "Verbo di salvataggio",
     adminGameNotSet: "Non impostato",
-    adminGameSaved: "Partita aggiornata.",
+    adminGameSaved: "Gioco aggiornato.",
     adminGameEdit: "Modifica il gioco",
     adminGameFetch: "Ottieni la descrizione da IFDB",
     adminGameFetchNone: "Nessuna corrispondenza in IFDB.",
@@ -1102,6 +1103,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     libraryVersion: "Versão da máquina Z",
     libraryRelease: "Release",
     libraryDescription: "Descrição",
+    gameListColGame: "Jogo",
+    gameListColVersion: "Versão",
     libraryTabCatalog: "Catálogo",
     libraryTabIfdb: "IFDB",
     ifdbSearchPlaceholder: "Pesquisar no IFDB…",
@@ -1174,8 +1177,6 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminTabUsers: "Utilizadores",
     adminTabSessions: "Sessões",
     adminTabGames: "Jogos",
-    adminGamesColGame: "Jogo",
-    adminGamesColDescription: "Descrição",
     adminGamesColActions: "Ações",
     adminTabStatus: "Estado do sistema",
     adminRoleAdmin: "Administrador",
@@ -1192,7 +1193,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminYourSession: "A tua sessão",
     adminSaveVerb: "Verbo de gravar",
     adminGameNotSet: "Não definido",
-    adminGameSaved: "Partida atualizada.",
+    adminGameSaved: "Jogo atualizado.",
     adminGameEdit: "Editar jogo",
     adminGameFetch: "Obter descrição do IFDB",
     adminGameFetchNone: "Sem correspondências no IFDB.",

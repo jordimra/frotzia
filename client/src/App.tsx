@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import {
   api,
   ApiError,
@@ -86,6 +86,24 @@ function PanelIcon() {
     >
       <rect x="3" y="4" width="18" height="16" rx="2" />
       <path d="M9 4v16" />
+    </svg>
+  );
+}
+
+/** Icono de nueva partida (suma; minisidebar del panel colapsado). */
+function PlusIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+    >
+      <path d="M12 5v14M5 12h14" />
     </svg>
   );
 }
@@ -242,6 +260,8 @@ export function App() {
   /** Menú de la sección de usuario abierto (D6). */
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userBtnRef = useRef<HTMLButtonElement>(null);
+  /** Ancla del menú de usuario en el minisidebar del panel colapsado (redesign-main-layout D6). */
+  const railUserBtnRef = useRef<HTMLButtonElement>(null);
   /**
    * Si hay algún menú abierto (fila de partida o sección de usuario): Escape por capas
    * (add-keyboard-shortcuts, D2) se decide con estado visible en App, no con el DOM en el
@@ -252,6 +272,11 @@ export function App() {
   useEffect(() => {
     userMenuOpenRef.current = userMenuOpen;
   }, [userMenuOpen]);
+  // Al reabrir el panel el menú de usuario del riel (abierto con el panel colapsado) no debe
+  // aparecer montado en el botón del panel: se cierra con la expansión.
+  useEffect(() => {
+    if (navOpen) setUserMenuOpen(false);
+  }, [navOpen]);
   /** GameList informa de su menú de fila con este callback estable. */
   const handleRowMenuChange = useCallback((open: boolean): void => {
     rowMenuOpenRef.current = open;
@@ -632,6 +657,57 @@ export function App() {
     setMe(null);
   }
 
+  /**
+   * Contenido del menú de la sección de usuario (redesign-main-layout D6): se comparte entre el
+   * botón del panel y el del minisidebar colapsado; `close` cierra el menú al elegir acción.
+   */
+  function userMenuItems(close: () => void): ReactNode {
+    return (
+      <>
+        {/* `me` está garantizado no nulo en el render (los estados previos regresan antes), pero
+            el closure no hereda el narrowing: se consulta de forma segura. */}
+        {me?.isAdmin === true && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setAdminOpen(true);
+              close();
+            }}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+          >
+            <AdminIcon />
+            {dict.admin}
+          </button>
+        )}
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            setSettingsOpen(true);
+            close();
+          }}
+          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+        >
+          <GearIcon />
+          {dict.settings}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            close();
+            void logout();
+          }}
+          className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+        >
+          <LogoutIcon />
+          {dict.logout}
+        </button>
+      </>
+    );
+  }
+
   return (
     <div className="flex h-dvh overflow-hidden bg-white text-zinc-900">
       <nav
@@ -736,55 +812,69 @@ export function App() {
                 )}
               </span>
             </button>
-            {userMenuOpen && userBtnRef.current !== null && (
+            {navOpen && userMenuOpen && userBtnRef.current !== null && (
               <MenuPopover
                 anchor={userBtnRef.current}
                 placement="top"
                 onClose={() => setUserMenuOpen(false)}
               >
-                {me.isAdmin && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setAdminOpen(true);
-                      setUserMenuOpen(false);
-                    }}
-                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
-                  >
-                    <AdminIcon />
-                    {dict.admin}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setSettingsOpen(true);
-                    setUserMenuOpen(false);
-                  }}
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
-                >
-                  <GearIcon />
-                  {dict.settings}
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setUserMenuOpen(false);
-                    void logout();
-                  }}
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
-                >
-                  <LogoutIcon />
-                  {dict.logout}
-                </button>
+                {userMenuItems(() => setUserMenuOpen(false))}
               </MenuPopover>
             )}
           </div>
         </div>
       </nav>
+      {/* Minisidebar del panel colapsado (escritorio): las acciones principales conservan su
+          posición —«Nueva partida» y «Biblioteca» arriba, usuario abajo— como botones de solo
+          icono. Bajo md el panel es una superposición y el riel no se muestra. */}
+      {!navOpen && (
+        <div className="hidden w-12 shrink-0 flex-col items-center gap-1 border-r border-zinc-200 bg-zinc-50 p-2 md:flex">
+          <button
+            type="button"
+            aria-label={dict.newGame}
+            title={dict.newGame}
+            onClick={() => setNewGameOpts({})}
+            className="rounded-md p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
+          >
+            <PlusIcon />
+          </button>
+          <button
+            type="button"
+            aria-label={dict.library}
+            title={dict.library}
+            onClick={openLibrary}
+            className="rounded-md p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
+          >
+            <LibraryIcon />
+          </button>
+          <span className="flex-1" />
+          <button
+            ref={railUserBtnRef}
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={userMenuOpen}
+            aria-label={userLabel(me)}
+            title={userLabel(me)}
+            onClick={() => setUserMenuOpen((v) => !v)}
+            className={`rounded-md p-2 ${
+              userMenuOpen
+                ? "bg-zinc-100 text-zinc-800"
+                : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
+            }`}
+          >
+            <UserIcon />
+          </button>
+          {userMenuOpen && railUserBtnRef.current !== null && (
+            <MenuPopover
+              anchor={railUserBtnRef.current}
+              placement="top"
+              onClose={() => setUserMenuOpen(false)}
+            >
+              {userMenuItems(() => setUserMenuOpen(false))}
+            </MenuPopover>
+          )}
+        </div>
+      )}
       <div
         aria-hidden="true"
         className={`fixed inset-0 z-20 bg-black/50 transition-opacity duration-300 md:hidden ${

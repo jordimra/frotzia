@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import type { GameItem } from "../api.js";
 import { getLastNewGameOptions } from "../session-prefs.js";
 import { PLAYER_LANGUAGES, type Dict } from "../i18n.js";
+import {
+  GAME_LIST_HEADER_CLASS,
+  GAME_ROW_BASE_CLASS,
+  GAME_ROW_COLS_CLASS,
+} from "./game-row-grid.js";
 import { ModalShell } from "./ModalShell.js";
 
 /** Ajustes iniciales elegidos en el diálogo de nueva partida (chat-styling-progress-and-game-settings, D3). */
@@ -121,38 +126,47 @@ export function NewGameDialog({
         {games.length === 0 ? (
           <p className="m-0 text-sm text-zinc-500">{dict.noStoriesAvailable}</p>
         ) : (
-          <ul className="m-0 flex list-none flex-col gap-1 p-0">
-            {visible.map((g) => (
-              <li key={g.id}>
-                <button
-                  type="button"
-                  data-game-id={g.id}
-                  aria-pressed={g.id === selectedGameId}
-                  onClick={() => setSelectedGameId(g.id)}
-                  className={`w-full rounded-md px-2 py-1.5 text-left text-sm ${
-                    g.id === selectedGameId
-                      ? "bg-zinc-100 font-medium text-zinc-900"
-                      : "text-zinc-700 hover:bg-zinc-100"
-                  }`}
-                >
-                  {/* Datos del juego al lado del título (no de su configuración): versión y
-                      release de la cabecera Z y, cuando se declara, la descripción del
-                      manifiesto truncada al espacio restante. */}
-                  <span className="flex items-center gap-2">
+          <>
+            {/* Cabecera de columnas (misma geometría compartida que las filas), fijada arriba
+                  del scroll de la lista. */}
+            <div className={`${GAME_LIST_HEADER_CLASS} ${GAME_ROW_COLS_CLASS}`}>
+              <span>{dict.gameListColGame}</span>
+              <span>{dict.gameListColVersion}</span>
+              <span>{dict.libraryDescription}</span>
+              <span aria-hidden="true" />
+            </div>
+            <ul className="m-0 flex list-none flex-col gap-1 p-0">
+              {visible.map((g) => (
+                <li key={g.id}>
+                  <button
+                    type="button"
+                    data-game-id={g.id}
+                    aria-pressed={g.id === selectedGameId}
+                    onClick={() => setSelectedGameId(g.id)}
+                    className={`${GAME_ROW_BASE_CLASS} ${GAME_ROW_COLS_CLASS} w-full text-left text-sm ${
+                      g.id === selectedGameId
+                        ? "bg-zinc-100 font-medium text-zinc-900"
+                        : "text-zinc-700 hover:bg-zinc-100"
+                    }`}
+                  >
+                    {/* Campos alineados entre filas con la geometría compartida (idéntica a la
+                      Biblioteca): título, versión y release de la cabecera Z, descripción del
+                      manifiesto y marca de selección en la columna final. */}
                     <span className="min-w-0 truncate">{g.title}</span>
-                    <span className="shrink-0 text-xs font-normal text-zinc-500">
+                    <span className="text-xs font-normal text-zinc-500">
                       v{g.version} · {dict.libraryRelease} {g.release}
                     </span>
-                    {g.description !== undefined && (
-                      <span className="min-w-0 flex-1 truncate text-xs font-normal text-zinc-500">
-                        {g.description}
-                      </span>
-                    )}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+                    <span className="min-w-0 truncate text-xs font-normal text-zinc-500">
+                      {g.description ?? ""}
+                    </span>
+                    <span className="flex items-center justify-end">
+                      {g.id === selectedGameId && <CheckIcon />}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </div>
       {/* Opciones fijas abajo (junto al aviso de no guardado y al progreso): siempre visibles,
@@ -251,5 +265,24 @@ export function NewGameDialog({
         </button>
       </div>
     </ModalShell>
+  );
+}
+
+/** Icono de marca de selección (palomita): fila elegida en la lista. */
+function CheckIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M20 6 9 17l-5-5" />
+    </svg>
   );
 }

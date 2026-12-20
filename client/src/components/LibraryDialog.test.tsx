@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type GameItem } from "../api.js";
 import { LibraryDialog } from "./LibraryDialog.js";
+import { GAME_ROW_BASE_CLASS, GAME_ROW_COLS_CLASS } from "./game-row-grid.js";
 import { dictFor } from "../i18n.js";
 
 vi.mock("../api.js", async () => {
@@ -10,7 +11,6 @@ vi.mock("../api.js", async () => {
     ...actual,
     api: {
       ...actual.api,
-      getGame: vi.fn(),
       searchIfdb: vi.fn(),
       getIfdbGame: vi.fn(),
       downloadIfdbGame: vi.fn(),
@@ -42,6 +42,7 @@ const games: GameItem[] = [
     savesSupported: true,
     version: 5,
     release: 287,
+    description: "Una búsqueda del grial.",
     gameLanguage: "en",
     languageStatus: "confirmed",
     saveVerb: "save",
@@ -95,6 +96,52 @@ describe("LibraryDialog: listado del catálogo (add-game-library)", () => {
     expect(items[2]!.querySelector("span span span")).toBeNull();
   });
 
+  it("cada fila muestra los mismos campos que la lista de nueva partida en rejilla compartida", () => {
+    const { dialog } = renderDialog();
+    const items = within(dialog).getAllByRole("listitem");
+    // Versión y release de la cabecera Z y descripción del manifiesto (Advent, con descripción).
+    expect(within(items[0]!).getByText("v5 · Release 287")).toBeTruthy();
+    expect(within(items[0]!).getByText("Una búsqueda del grial.")).toBeTruthy();
+    // Sin descripción declarada la celda queda vacía: la rejilla no se desplaza entre filas.
+    expect(within(items[2]!).getByText("v3 · Release 8")).toBeTruthy();
+    // La fila usa la misma geometría compartida (base + columnas) que los demás listados.
+    for (const item of items) {
+      expect(item.className).toContain(GAME_ROW_BASE_CLASS);
+      expect(item.className).toContain(GAME_ROW_COLS_CLASS);
+    }
+  });
+
+  it("la cabecera de columnas es fija y el filtro queda fuera del scroll de la lista", () => {
+    const { dialog } = renderDialog();
+    // Cabecera con las mismas columnas que las filas (rejilla compartida): juego, versión y
+    // descripción; la columna de acciones va vacía.
+    const header = within(dialog).getByText(dict.gameListColGame).parentElement as HTMLElement;
+    expect(within(header).getByText(dict.gameListColVersion)).toBeTruthy();
+    expect(within(header).getByText(dict.libraryDescription)).toBeTruthy();
+    // Sticky dentro del scroll de la lista: no se mueve con el contenido al desplazar.
+    const list = within(dialog).getByRole("list");
+    const scroller = list.parentElement?.parentElement as HTMLElement;
+    expect(scroller.className).toContain("overflow-y-auto");
+    expect(scroller.contains(header)).toBe(true);
+    expect(header.className).toContain("sticky");
+    expect(header.className).toContain("top-0");
+    // El filtro queda fuera del scroll (arriba del todo, siempre visible).
+    const filter = within(dialog).getByPlaceholderText(dict.gamesFilter);
+    expect(scroller.contains(filter)).toBe(false);
+  });
+
+  it("las pestañas de catálogo e IFDB acompañan al título del modal", () => {
+    const { dialog } = renderDialog();
+    const title = within(dialog).getByRole("heading", { level: 2, name: dict.library });
+    const catalogTab = within(dialog).getByRole("button", { name: dict.libraryTabCatalog });
+    const ifdbTab = within(dialog).getByRole("button", { name: dict.libraryTabIfdb });
+    // Arriba a la derecha, a la altura del título: ambas pestañas viven en la cabecera del
+    // panel (contenedor del título).
+    const header = title.parentElement as HTMLElement;
+    expect(header.contains(catalogTab)).toBe(true);
+    expect(header.contains(ifdbTab)).toBe(true);
+  });
+
   it("el filtro restringe por título sin distinguir mayúsculas", () => {
     const { dialog } = renderDialog();
     fireEvent.change(within(dialog).getByPlaceholderText(dict.gamesFilter), {
@@ -142,8 +189,9 @@ describe("LibraryDialog: listado del catálogo (add-game-library)", () => {
     expect(actions.className).toContain("opacity-0");
     expect(actions.className).toContain("group-hover:opacity-100");
     expect(actions.className).toContain("group-focus-within:opacity-100");
-    // Iconos SVG sin texto: el nombre accesible vive en el aria-label de cada botón.
-    expect(actions.querySelectorAll("button > svg")).toHaveLength(2);
+    // Iconos SVG sin texto: el nombre accesible vive en el aria-label del botón (jugar; la
+    // selección de la fila es el clic/Enter de la propia fila).
+    expect(actions.querySelectorAll("button > svg")).toHaveLength(1);
     for (const b of actions.querySelectorAll("button")) {
       expect(b.textContent).toBe("");
     }
@@ -167,58 +215,66 @@ describe("LibraryDialog: listado del catálogo (add-game-library)", () => {
   });
 });
 
-describe("LibraryDialog: vista de detalle (add-game-library, D5)", () => {
-  const detail = {
-    id: "advent",
-    title: "Advent",
-    version: 5,
-    release: 287,
-    description: "Una búsqueda del grial.",
-    savesSupported: true,
-    gameLanguage: "en",
-  };
-
-  function openDetail(dialog: HTMLElement): void {
-    fireEvent.click(within(dialog).getByRole("button", { name: "Details: Advent" }));
+describe("LibraryDialog: selección de fila y ficha abajo (add-game-library, D5)", () => {
+  /** Valor del campo de la ficha (dd siguiente a su dt); evita ambigüedad con las filas. */
+  function valueOf(dialog: HTMLElement, label: string): string | null {
+    const candidates = within(dialog)
+      .getAllByText(label)
+      .filter((el) => el.tagName === "DT");
+    return candidates[0]?.nextElementSibling?.textContent ?? null;
   }
 
-  it("muestra versión, release, descripción, idioma y guardado, y vuelve a la lista", async () => {
-    vi.mocked(api.getGame).mockResolvedValue(detail);
+  it("al seleccionar una fila, su ficha se muestra en el panel de abajo", () => {
     const { dialog } = renderDialog();
-    openDetail(dialog);
-    await waitFor(() => expect(api.getGame).toHaveBeenCalledWith("advent"));
-    // La lista se sustituye por el detalle con su propio encabezado.
-    expect(within(dialog).getByRole("heading", { level: 3, name: "Advent" })).toBeTruthy();
-    expect(within(dialog).queryAllByRole("listitem")).toHaveLength(0);
+    const items = within(dialog).getAllByRole("listitem");
+    // A–Z: Advent (con descripción), Burg, Zoo.
+    fireEvent.click(items[0]!);
+    // La lista sigue visible: no hay vista de detalle a la que volver.
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(3);
+    // Cada campo de la antigua vista de detalle, con sus valores.
+    expect(valueOf(dialog, dict.libraryVersion)).toBe("5");
+    expect(valueOf(dialog, dict.libraryRelease)).toBe("287");
+    expect(valueOf(dialog, dict.libraryDescription)).toBe("Una búsqueda del grial.");
+    expect(valueOf(dialog, dict.gameLanguage)).toBe("en");
+    expect(valueOf(dialog, dict.settingsSave)).toBe(dict.adminYes);
+    // El panel queda fuera del scroll de la lista (fijo abajo del modal).
+    const scroller = within(dialog).getByRole("list").parentElement?.parentElement as HTMLElement;
+    expect(scroller.contains(within(dialog).getByText(dict.libraryVersion))).toBe(false);
+  });
+
+  it("volver a pulsar la fila la deselecciona y seleccionar otra cambia la ficha", () => {
+    const { dialog } = renderDialog();
+    const items = within(dialog).getAllByRole("listitem");
+    fireEvent.click(items[0]!);
     expect(within(dialog).getByText(dict.libraryVersion)).toBeTruthy();
-    expect(within(dialog).getByText("5")).toBeTruthy();
-    expect(within(dialog).getByText(dict.libraryRelease)).toBeTruthy();
-    expect(within(dialog).getByText("287")).toBeTruthy();
-    expect(within(dialog).getByText(dict.libraryDescription)).toBeTruthy();
-    expect(within(dialog).getByText("Una búsqueda del grial.")).toBeTruthy();
-    expect(within(dialog).getByText(dict.gameLanguage)).toBeTruthy();
-    expect(within(dialog).getByText(dict.adminYes)).toBeTruthy();
-    // Volver a la lista restaura el listado.
-    fireEvent.click(within(dialog).getByRole("button", { name: dict.back }));
-    expect(titles(dialog)).toEqual(["Advent", "Burg", "Zoo"]);
+    // Segundo clic: se deselecciona y la ficha desaparece.
+    fireEvent.click(items[0]!);
+    expect(within(dialog).queryByText(dict.libraryVersion)).toBeNull();
+    // Zoo: v3 · release 8, sin descripción declarada ni idioma conocido.
+    fireEvent.click(items[2]!);
+    expect(valueOf(dialog, dict.libraryRelease)).toBe("8");
+    expect(valueOf(dialog, dict.libraryDescription)).toBeNull();
+    expect(valueOf(dialog, dict.gameLanguage)).toBe("—");
   });
 
-  it("sin descripción declarada el detalle no incluye el campo", async () => {
-    vi.mocked(api.getGame).mockResolvedValue({ ...detail, description: undefined });
+  it("Enter sobre la fila la selecciona (Burg, sin guardado)", () => {
     const { dialog } = renderDialog();
-    openDetail(dialog);
-    await waitFor(() => expect(api.getGame).toHaveBeenCalledWith("advent"));
-    expect(within(dialog).queryByText(dict.libraryDescription)).toBeNull();
-    expect(within(dialog).getByText("287")).toBeTruthy();
+    const items = within(dialog).getAllByRole("listitem");
+    fireEvent.keyDown(items[1]!, { key: "Enter" });
+    expect(valueOf(dialog, dict.settingsSave)).toBe(dict.adminNo);
   });
 
-  it("«Jugar» sigue disponible desde la vista de detalle", async () => {
-    vi.mocked(api.getGame).mockResolvedValue(detail);
-    const { onPlay, dialog } = renderDialog();
-    openDetail(dialog);
-    await waitFor(() => expect(api.getGame).toHaveBeenCalledWith("advent"));
-    fireEvent.click(within(dialog).getByRole("button", { name: dict.playGame }));
-    expect(onPlay).toHaveBeenCalledWith("advent");
+  it("la «x» de la ficha cierra el panel y deselecciona la fila", () => {
+    const { dialog } = renderDialog();
+    const items = within(dialog).getAllByRole("listitem");
+    fireEvent.click(items[0]!);
+    expect(within(dialog).getByText(dict.libraryVersion)).toBeTruthy();
+    // La «x» de la ficha (nombre compuesto, distinto del «Cerrar» del pie).
+    fireEvent.click(within(dialog).getByRole("button", { name: `${dict.close}: Advent` }));
+    expect(within(dialog).queryByText(dict.libraryVersion)).toBeNull();
+    // La fila vuelve a su estado no seleccionado.
+    fireEvent.click(items[0]!);
+    expect(within(dialog).getByText(dict.libraryVersion)).toBeTruthy();
   });
 });
 

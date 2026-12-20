@@ -6,6 +6,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdminDialog } from "./AdminDialog.js";
+import { GAME_ROW_BASE_CLASS, GAME_ROW_COLS_ADMIN_CLASS } from "./game-row-grid.js";
 import { dictFor } from "../i18n.js";
 import {
   api,
@@ -240,19 +241,26 @@ describe("AdminDialog: juegos", () => {
     fireEvent.click(within(dialog).getByText(title));
   }
 
-  it("muestra una tabla con cabeceras y monta los controles solo al activar la fila", async () => {
+  it("muestra el listado con la geometría compartida y monta los controles solo al activar la fila", async () => {
     const dialog = await openDialog();
     clickTab(dialog, dict.adminTabGames);
-    // Cabeceras: Juego, Descripción, Idioma del juego, Verbo de guardar y Acciones.
-    expect(within(dialog).getByRole("columnheader", { name: dict.adminGamesColGame })).toBeTruthy();
-    expect(
-      within(dialog).getByRole("columnheader", { name: dict.adminGamesColDescription }),
-    ).toBeTruthy();
-    expect(within(dialog).getByRole("columnheader", { name: dict.gameLanguage })).toBeTruthy();
-    expect(within(dialog).getByRole("columnheader", { name: dict.adminSaveVerb })).toBeTruthy();
-    expect(
-      within(dialog).getByRole("columnheader", { name: dict.adminGamesColActions }),
-    ).toBeTruthy();
+    // Cabeceras compartidas (juego, versión, descripción) más las de administración
+    // (idioma, verbo y acciones).
+    expect(within(dialog).getByText(dict.gameListColGame)).toBeTruthy();
+    expect(within(dialog).getByText(dict.gameListColVersion)).toBeTruthy();
+    expect(within(dialog).getByText(dict.libraryDescription)).toBeTruthy();
+    expect(within(dialog).getByText(dict.gameLanguage)).toBeTruthy();
+    expect(within(dialog).getByText(dict.adminSaveVerb)).toBeTruthy();
+    expect(within(dialog).getByText(dict.adminGamesColActions)).toBeTruthy();
+    // La cabecera es sticky: no se mueve con el scroll de la pestaña.
+    const header = within(dialog).getByText(dict.gameListColGame).parentElement as HTMLElement;
+    expect(header.className).toContain("sticky");
+    expect(header.className).toContain("top-0");
+    // La fila usa la decoración y las columnas compartidas con biblioteca y nueva partida.
+    const rows = within(dialog).getAllByRole("listitem");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.className).toContain(GAME_ROW_BASE_CLASS);
+    expect(rows[0]!.className).toContain(GAME_ROW_COLS_ADMIN_CLASS);
     // Sin activar: los valores vigentes se muestran como texto y no hay controles montados.
     expect(within(dialog).getByText("save")).toBeTruthy();
     expect(within(dialog).queryByRole("combobox")).toBeNull();
@@ -280,7 +288,7 @@ describe("AdminDialog: juegos", () => {
     const dialog = await openDialog(GAMES_WITH_DESC);
     clickTab(dialog, dict.adminTabGames);
     clickRow(dialog, "Curado");
-    const desc = within(dialog).getByLabelText(dict.adminGamesColDescription);
+    const desc = within(dialog).getByLabelText(dict.libraryDescription);
     fireEvent.change(desc, { target: { value: "Borrador descartado." } });
     fireEvent.click(within(dialog).getByRole("button", { name: dict.cancel }));
     expect(within(dialog).queryByRole("combobox")).toBeNull();
@@ -296,7 +304,7 @@ describe("AdminDialog: juegos", () => {
       description: "Nueva descripción.",
     });
     clickRow(dialog, "Curado");
-    fireEvent.change(within(dialog).getByLabelText(dict.adminGamesColDescription), {
+    fireEvent.change(within(dialog).getByLabelText(dict.libraryDescription), {
       target: { value: " Nueva descripción. " },
     });
     fireEvent.click(within(dialog).getByRole("button", { name: dict.settingsSave }));
@@ -305,6 +313,14 @@ describe("AdminDialog: juegos", () => {
       expect(api.updateGameDescription).toHaveBeenCalledWith("curado", "Nueva descripción."),
     );
     expect(await within(dialog).findByText(dict.adminGameSaved)).toBeTruthy();
+    // El mensaje se muestra abajo a la izquierda del modal: en el pie, junto al botón de cierre.
+    const saved = within(dialog).getByText(dict.adminGameSaved);
+    const close = within(dialog).getByRole("button", { name: dict.adminClose });
+    expect(saved.parentElement).toBe(close.parentElement);
+    // Al guardar, la fila sale del modo edición y muestra en visualización lo guardado.
+    expect(within(dialog).queryByRole("textbox")).toBeNull();
+    expect(within(dialog).queryByRole("combobox")).toBeNull();
+    expect(within(dialog).getByText("Nueva descripción.")).toBeTruthy();
   });
 
   it("vaciar la descripción quita la declaración del juego", async () => {
@@ -315,14 +331,14 @@ describe("AdminDialog: juegos", () => {
       description: null,
     });
     clickRow(dialog, "Curado");
-    fireEvent.change(within(dialog).getByLabelText(dict.adminGamesColDescription), {
+    fireEvent.change(within(dialog).getByLabelText(dict.libraryDescription), {
       target: { value: "" },
     });
     fireEvent.click(within(dialog).getByRole("button", { name: dict.settingsSave }));
     await waitFor(() => expect(api.updateGameDescription).toHaveBeenCalledWith("curado", ""));
     expect(await within(dialog).findByText(dict.adminGameSaved)).toBeTruthy();
-    // Al salir de la edición, la descripción anterior ya no se muestra.
-    clickRow(dialog, "Curado");
+    // Al guardar, la fila sale del modo edición: la descripción anterior ya no se muestra.
+    expect(within(dialog).queryByRole("textbox")).toBeNull();
     expect(within(dialog).queryByText("Descripción original.")).toBeNull();
   });
 
@@ -394,7 +410,7 @@ describe("AdminDialog: juegos", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: dict.adminGameFetch }));
     await waitFor(() =>
       expect(
-        (within(dialog).getByLabelText(dict.adminGamesColDescription) as HTMLInputElement).value,
+        (within(dialog).getByLabelText(dict.libraryDescription) as HTMLInputElement).value,
       ).toBe("De IFDB."),
     );
     // Nada se guarda automáticamente: el administrador revisa y decide.
@@ -409,9 +425,9 @@ describe("AdminDialog: juegos", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: dict.adminGameFetch }));
     const alert = await within(dialog).findByRole("alert");
     expect(alert.textContent).toContain(dict.adminGameFetchNone);
-    expect(
-      (within(dialog).getByLabelText(dict.adminGamesColDescription) as HTMLInputElement).value,
-    ).toBe("");
+    expect((within(dialog).getByLabelText(dict.libraryDescription) as HTMLInputElement).value).toBe(
+      "",
+    );
     expect(api.getIfdbGame).not.toHaveBeenCalled();
   });
 
@@ -423,9 +439,9 @@ describe("AdminDialog: juegos", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: dict.adminGameFetch }));
     const alert = await within(dialog).findByRole("alert");
     expect(alert.textContent).toBe(dict.errorGeneric);
-    expect(
-      (within(dialog).getByLabelText(dict.adminGamesColDescription) as HTMLInputElement).value,
-    ).toBe("");
+    expect((within(dialog).getByLabelText(dict.libraryDescription) as HTMLInputElement).value).toBe(
+      "",
+    );
   });
 });
 
