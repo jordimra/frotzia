@@ -487,13 +487,52 @@ La interfaz SHALL mostrar un panel lateral con el listado de partidas en subsecc
 #### Scenario: Botones de acceso rápido
 
 - **WHEN** el usuario mira la sección superior del panel lateral y el listado de partidas
-- **THEN** junto al control del panel aparece el botón «Buscar» (icono de lupa), deshabilitado
-- **AND** justo debajo de «Nueva partida» aparece el botón «Biblioteca» con el mismo aspecto, también deshabilitado
+- **THEN** junto al control del panel aparece el botón «Buscar» (icono de lupa), activo
+- **AND** justo debajo de «Nueva partida» aparece el botón «Biblioteca» con el mismo aspecto, aún deshabilitado
 
 #### Scenario: Crear partida desde el panel
 
 - **WHEN** el usuario pulsa «Nueva partida» en el panel lateral, elige un juego en el diálogo de configuración inicial y pulsa confirmar
 - **THEN** se crea la partida con los ajustes seleccionados, se abre su conversación y aparece en el panel como la más reciente
+
+### Requirement: Búsqueda global en el panel lateral
+
+Al pulsar «Buscar», la interfaz SHALL mostrar un campo de búsqueda en el panel lateral. Con una consulta activa, los resultados MUST presentarse con filtros «Todo», «Juegos» y «Partidas»: «Juegos» filtra el catálogo por título; «Partidas» devuelve las partidas del usuario cuyo título vigente o el contenido de sus turnos contiene la consulta, con un extracto del primer turno coincidente. Pulsar un resultado MUST abrir la conversación de la partida o el diálogo «Nueva partida» según su tipo.
+
+#### Scenario: Activar la búsqueda
+
+- **WHEN** el usuario pulsa «Buscar»
+- **THEN** el panel muestra un campo de texto de búsqueda
+
+#### Scenario: Filtrar juegos
+
+- **WHEN** el usuario escribe una consulta y el filtro «Juegos» está activo
+- **THEN** se muestran los juegos del catálogo cuyo título contiene la consulta sin distinguir mayúsculas
+
+#### Scenario: Buscar en partidas por título y conversación
+
+- **WHEN** el usuario escribe una consulta y el filtro «Partidas» está activo
+- **THEN** se muestran sus partidas cuyo título o el contenido de sus turnos contiene la consulta sin distinguir mayúsculas, cada una con un extracto del primer turno coincidente
+
+#### Scenario: Ver todo
+
+- **WHEN** el filtro «Todo» está activo
+- **THEN** los resultados muestran por separado los juegos y las partidas coincidentes
+
+#### Scenario: Abrir un resultado
+
+- **WHEN** el usuario pulsa un resultado de partida
+- **THEN** se abre su conversación; si pulsa un resultado de juego, se abre el diálogo «Nueva partida»
+
+#### Scenario: Sin resultados
+
+- **WHEN** la consulta no arroja coincidencias en el filtro activo
+- **THEN** el panel informa de que no hay resultados
+
+#### Scenario: Cerrar la búsqueda
+
+- **WHEN** el usuario pulsa Escape en el campo o vuelve a pulsar «Buscar»
+- **THEN** el campo se cierra, se limpia y el panel vuelve al listado de partidas
 
 ### Requirement: Diálogo de nueva partida
 

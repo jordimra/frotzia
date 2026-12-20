@@ -252,6 +252,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     const app = buildApp();
     expect((await app.inject({ method: "GET", url: "/games" })).statusCode).toBe(401);
     expect((await app.inject({ method: "GET", url: "/sessions" })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: "/sessions/search?q=x" })).statusCode).toBe(401);
   });
 
   it("el catálogo expone id, título, guardado, idioma y verbo de guardar, nunca rutas del sistema de ficheros", async () => {
@@ -627,6 +628,79 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     const ids = res.json().sessions.map((s: { id: string }) => s.id);
     expect(ids).toHaveLength(2);
     expect(ids[0]).toBe(newer);
+  });
+
+  it("búsqueda global: 200 con coincidencias por título, entrada y salida cruda", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const byTitle = await seedSession(a.id, { turns: 0 });
+    await repos.playSessions.setCustomTitle(byTitle, "Aventura perdida");
+    const byInput = await seedSession(a.id, { turns: 3 });
+    const byOutput = await seedSession(a.id, { turns: 1 });
+    await conn.db
+      .collection("turns")
+      .updateOne(
+        { playSessionId: byOutput, number: 0 },
+        { $set: { rawOutput: "You see a lamp here." } },
+      );
+    const get = (q: string) =>
+      app.inject({
+        method: "GET",
+        url: `/sessions/search?q=${encodeURIComponent(q)}`,
+        headers: { cookie: a.cookie },
+      });
+
+    const titleResults = (await get("aventura")).json().results as Array<Record<string, unknown>>;
+    expect(titleResults).toHaveLength(1);
+    expect(titleResults[0]).toMatchObject({ id: byTitle, title: "Aventura perdida" });
+    // Solo coincidió el título: la respuesta no incluye extracto.
+    expect(titleResults[0]?.excerpt).toBeUndefined();
+
+    const inputResults = (await get("cmd2")).json().results as Array<Record<string, unknown>>;
+    expect(inputResults).toHaveLength(1);
+    expect(inputResults[0]).toMatchObject({ id: byInput });
+    expect(String(inputResults[0]?.excerpt)).toContain("cmd2");
+
+    const outputResults = (await get("lamp")).json().results as Array<Record<string, unknown>>;
+    expect(outputResults).toHaveLength(1);
+    expect(outputResults[0]).toMatchObject({ id: byOutput });
+    expect(String(outputResults[0]?.excerpt)).toContain("lamp");
+  });
+
+  it("búsqueda global: 400 si la consulta falta, queda vacía tras trim o excede 80", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    for (const url of [
+      "/sessions/search",
+      "/sessions/search?q=",
+      "/sessions/search?q=%20%20",
+      `/sessions/search?q=${"a".repeat(81)}`,
+    ]) {
+      const res = await app.inject({ method: "GET", url, headers: { cookie: a.cookie } });
+      expect(res.statusCode).toBe(400);
+    }
+    // Tras trim, 80 caracteres son válidos.
+    const ok = await app.inject({
+      method: "GET",
+      url: `/sessions/search?q=${encodeURIComponent(`b${"c".repeat(79)}`)}`,
+      headers: { cookie: a.cookie },
+    });
+    expect(ok.statusCode).toBe(200);
+  });
+
+  it("búsqueda global: aisla las partidas de otros usuarios", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const b = await userWithSession("b");
+    const secret = await seedSession(b.id, { turns: 0 });
+    await repos.playSessions.setCustomTitle(secret, "Zarpa secreta");
+    const res = await app.inject({
+      method: "GET",
+      url: "/sessions/search?q=secreta",
+      headers: { cookie: a.cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().results).toEqual([]);
   });
 
   it("partida ajena responde 404 igual que una inexistente", async () => {

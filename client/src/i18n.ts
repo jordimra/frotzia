@@ -57,6 +57,11 @@ export interface Dict {
   readonly styling: string;
   readonly streaming: string;
   readonly search: string;
+  readonly searchTabAll: string;
+  readonly searchTabGames: string;
+  readonly searchTabSessions: string;
+  readonly searchPlaceholder: string;
+  readonly searchNoResults: string;
   readonly library: string;
   readonly sidebarPinned: string;
   readonly sidebarGames: string;
@@ -186,6 +191,11 @@ const EN: Dict = {
   styling: "Styling",
   streaming: "Stream output",
   search: "Search",
+  searchTabAll: "All",
+  searchTabGames: "Games",
+  searchTabSessions: "Sessions",
+  searchPlaceholder: "Search games and sessions",
+  searchNoResults: "No results",
   library: "Library",
   sidebarPinned: "Pinned",
   sidebarGames: "Games",
@@ -318,6 +328,11 @@ const DICTS: Record<UiLanguage, Dict> = {
     styling: "Estilización",
     streaming: "Mostrar salida en streaming",
     search: "Buscar",
+    searchTabAll: "Todo",
+    searchTabGames: "Juegos",
+    searchTabSessions: "Partidas",
+    searchPlaceholder: "Buscar juegos y partidas",
+    searchNoResults: "Sin resultados",
     library: "Biblioteca",
     sidebarPinned: "Fijados",
     sidebarGames: "Partidas",
@@ -449,6 +464,11 @@ const DICTS: Record<UiLanguage, Dict> = {
     styling: "Stilisierung",
     streaming: "Ausgabe streamen",
     search: "Suchen",
+    searchTabAll: "Alle",
+    searchTabGames: "Spiele",
+    searchTabSessions: "Partien",
+    searchPlaceholder: "Spiele und Partien durchsuchen",
+    searchNoResults: "Keine Ergebnisse",
     library: "Bibliothek",
     sidebarPinned: "Angepinnt",
     sidebarGames: "Partien",
@@ -580,6 +600,11 @@ const DICTS: Record<UiLanguage, Dict> = {
     styling: "Stylisation",
     streaming: "Afficher la sortie en flux",
     search: "Rechercher",
+    searchTabAll: "Tout",
+    searchTabGames: "Jeux",
+    searchTabSessions: "Parties",
+    searchPlaceholder: "Rechercher des jeux et des parties",
+    searchNoResults: "Aucun résultat",
     library: "Bibliothèque",
     sidebarPinned: "Épinglés",
     sidebarGames: "Parties",
@@ -713,6 +738,11 @@ const DICTS: Record<UiLanguage, Dict> = {
     styling: "Stilizzazione",
     streaming: "Mostra output in streaming",
     search: "Cerca",
+    searchTabAll: "Tutto",
+    searchTabGames: "Giochi",
+    searchTabSessions: "Partite",
+    searchPlaceholder: "Cerca giochi e partite",
+    searchNoResults: "Nessun risultato",
     library: "Libreria",
     sidebarPinned: "Fissati",
     sidebarGames: "Partite",
@@ -844,6 +874,11 @@ const DICTS: Record<UiLanguage, Dict> = {
     styling: "Estilização",
     streaming: "Mostrar saída em streaming",
     search: "Pesquisar",
+    searchTabAll: "Tudo",
+    searchTabGames: "Jogos",
+    searchTabSessions: "Partidas",
+    searchPlaceholder: "Pesquisar jogos e partidas",
+    searchNoResults: "Sem resultados",
     library: "Biblioteca",
     sidebarPinned: "Fixados",
     sidebarGames: "Partidas",

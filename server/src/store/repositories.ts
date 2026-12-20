@@ -196,6 +196,35 @@ function isDuplicateKey(err: unknown): boolean {
   return typeof err === "object" && err !== null && (err as { code?: unknown }).code === 11000;
 }
 
+/** Escapa los metacarácteres regex para que la consulta se busque literalmente (add-global-search, D2). */
+function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Extracto de ~120 caracteres centrado en la primera coincidencia (add-global-search, D2):
+ * colapsa saltos de línea y marca con «…» los extremos recortados.
+ */
+function makeExcerpt(text: string, rx: RegExp, maxLen = 120): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  const match = rx.exec(flat);
+  if (!match || match.index === undefined) return flat.slice(0, maxLen);
+  const end = Math.min(flat.length, match.index + Math.floor(maxLen / 2) + match[0].length);
+  const start = Math.max(0, end - maxLen);
+  return `${start > 0 ? "…" : ""}${flat.slice(start, end)}${end < flat.length ? "…" : ""}`;
+}
+
+/**
+ * Coincidencia de búsqueda global (add-global-search, D2): partida con su título efectivo y un
+ * extracto del primer turno coincidente; el extracto se omite cuando solo coincidió el título.
+ */
+export interface SessionSearchHit {
+  session: PlaySessionDoc;
+  /** Título efectivo: el personalizado o el del juego del catálogo. */
+  title: string;
+  excerpt?: string;
+}
+
 export function createRepositories(db: Db) {
   const users = db.collection<UserDoc>("users");
   const games = db.collection<GameDoc>("games");
@@ -334,6 +363,61 @@ export function createRepositories(db: Db) {
       /** Partidas de un usuario, la más reciente primero (listado de la conversación). */
       async listByUser(userId: string, session?: ClientSession) {
         return playSessions.find({ userId }, sess(session)).sort({ lastActivityAt: -1 }).toArray();
+      },
+      /**
+       * Búsqueda global del usuario (add-global-search, D2): partidas cuyo título efectivo o cuyos
+       * turnos (`input`/`rawOutput`) contienen la consulta, sin distinguir mayúsculas y con los
+       * metacarácteres escapados. Orden: actividad más reciente primero, limitado a `limit`.
+       */
+      async searchByUser(
+        userId: string,
+        query: string,
+        limit = 20,
+        session?: ClientSession,
+      ): Promise<SessionSearchHit[]> {
+        const sessions = await playSessions
+          .find({ userId }, sess(session))
+          .sort({ lastActivityAt: -1 })
+          .toArray();
+        if (sessions.length === 0) return [];
+        const rx = new RegExp(escapeRegex(query), "i");
+        const matching = await turns
+          .find(
+            {
+              playSessionId: { $in: sessions.map((s) => s._id) },
+              $or: [{ input: rx }, { rawOutput: rx }],
+            },
+            sess(session),
+          )
+          .sort({ playSessionId: 1, number: 1 })
+          .toArray();
+        // El sort deja los turnos agrupados por partida en orden ascendente de número: el primero
+        // de cada grupo es el primer turno coincidente.
+        const firstTurn = new Map<string, TurnDoc>();
+        for (const t of matching) {
+          if (!firstTurn.has(t.playSessionId)) firstTurn.set(t.playSessionId, t);
+        }
+        const titles = new Map(
+          (
+            await games
+              .find({ _id: { $in: [...new Set(sessions.map((s) => s.gameId))] } }, sess(session))
+              .toArray()
+          ).map((g) => [g._id, g.title]),
+        );
+        const hits: SessionSearchHit[] = [];
+        for (const s of sessions) {
+          const title = sessionTitle(s, titles.get(s.gameId) ?? s.gameId);
+          const first = firstTurn.get(s._id);
+          if (!first && !rx.test(title)) continue;
+          const hit: SessionSearchHit = { session: s, title };
+          // El extracto sale siempre de texto estable (nunca styledOutput): la entrada cuando
+          // coincide y, si no, la salida cruda (add-global-search, D2).
+          if (first)
+            hit.excerpt = makeExcerpt(rx.test(first.input) ? first.input : first.rawOutput, rx);
+          hits.push(hit);
+          if (hits.length >= limit) break;
+        }
+        return hits;
       },
       async setPlayerLanguage(id: string, playerLanguage: string, session?: ClientSession) {
         await playSessions.updateOne({ _id: id }, { $set: { playerLanguage } }, sess(session));

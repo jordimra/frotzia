@@ -37,6 +37,16 @@ export interface SessionSummary {
   readonly continuable: boolean;
 }
 
+/** Coincidencia de búsqueda global (add-global-search): partida con título efectivo y extracto. */
+export interface SessionSearchResult {
+  readonly id: string;
+  readonly gameId: string;
+  readonly title: string;
+  readonly lastActivityAt: string;
+  /** Extracto del primer turno coincidente; ausente si solo coincidió el título. */
+  readonly excerpt?: string;
+}
+
 export interface TurnView {
   readonly number: number;
   readonly input: string;
@@ -292,6 +302,12 @@ export const api = {
   logout: () => request<void>("POST", "/auth/logout"),
   listGames: () => request<{ games: GameItem[] }>("GET", "/games"),
   listSessions: () => request<{ sessions: SessionSummary[] }>("GET", "/sessions"),
+  /** Búsqueda global de partidas por título o conversación (add-global-search, D2). */
+  searchSessions: (q: string) =>
+    request<{ results: SessionSearchResult[] }>(
+      "GET",
+      `/sessions/search?q=${encodeURIComponent(q)}`,
+    ),
   /** Crea la partida: responde de inmediato; la preparación ocurre en segundo plano (D1). */
   createSession: (gameId: string, playerLanguage: string, gameLanguage: string) =>
     request<{ id: string }>("POST", "/sessions", { gameId, playerLanguage, gameLanguage }),

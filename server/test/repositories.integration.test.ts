@@ -422,4 +422,122 @@ describe("repositorios y transacciones (integración)", () => {
       expect((await repos.authSessions.list("u2")).map((s) => s.tokenHash)).toEqual(["h3"]);
     });
   });
+
+  describe("búsqueda global de partidas (add-global-search)", () => {
+    const now = new Date();
+    const gameDoc = {
+      _id: "advent",
+      storyPath: "stories/advent.z5",
+      title: "Advent",
+      header: { version: 3, release: 1, serial: "S", checksum: 0 },
+      gameLanguage: { code: "en", confidence: 1, source: "manual" },
+      status: "confirmed",
+      saveVerb: "save",
+    };
+    const newSession = (
+      id: string,
+      opts: { userId?: string; customTitle?: string; lastActivityAt?: Date } = {},
+    ) => ({
+      _id: id,
+      userId: opts.userId ?? "u1",
+      gameId: "advent",
+      playerLanguage: "es",
+      stylingEnabled: false,
+      activeTurn: 0,
+      version: 0,
+      createdAt: now,
+      lastActivityAt: opts.lastActivityAt ?? now,
+      ...(opts.customTitle !== undefined ? { customTitle: opts.customTitle } : {}),
+    });
+    const turn = (playSessionId: string, number: number, input: string, rawOutput: string) => ({
+      playSessionId,
+      number,
+      input,
+      command: input,
+      rawOutput,
+      createdAt: now,
+    });
+
+    beforeEach(async () => {
+      await repos.games.upsert(gameDoc);
+    });
+
+    it("coincide por el título personalizado y por el del juego", async () => {
+      await repos.playSessions.create(newSession("ps-b-1", { customTitle: "Mi aventura" }));
+      await repos.playSessions.create(newSession("ps-b-2"));
+      const hits = await repos.playSessions.searchByUser("u1", "aventura");
+      expect(hits.map((h) => h.session._id)).toEqual(["ps-b-1"]);
+      const advent = await repos.playSessions.searchByUser("u1", "advent");
+      expect(advent.map((h) => h.session._id)).toEqual(["ps-b-2"]);
+      expect(advent[0]?.title).toBe("Advent");
+      // Solo coincidió el título: no hay extracto de turno.
+      expect(advent[0]?.excerpt).toBeUndefined();
+    });
+
+    it("coincide por la entrada de un turno sin distinguir mayúsculas", async () => {
+      await repos.playSessions.create(newSession("ps-b-3"));
+      await repos.turns.insert(turn("ps-b-3", 1, "look at the LAMP", "You see a lamp."));
+      const hits = await repos.playSessions.searchByUser("u1", "LAMP");
+      expect(hits.map((h) => h.session._id)).toEqual(["ps-b-3"]);
+      expect(hits[0]?.excerpt).toContain("LAMP");
+    });
+
+    it("coincide por la salida cruda y el extracto sale del primer turno coincidente", async () => {
+      await repos.playSessions.create(newSession("ps-b-4"));
+      await repos.turns.insert(turn("ps-b-4", 1, "north", "You are in a cave."));
+      await repos.turns.insert(turn("ps-b-4", 2, "south", "It is pitch black."));
+      await repos.turns.insert(turn("ps-b-4", 3, "west", "A small cave here."));
+      const hits = await repos.playSessions.searchByUser("u1", "cave");
+      expect(hits).toHaveLength(1);
+      expect(hits[0]?.excerpt).toContain("You are in a cave.");
+    });
+
+    it("el extracto se acota a ~120 caracteres y marca los extremos recortados", async () => {
+      await repos.playSessions.create(newSession("ps-b-5"));
+      const filler = "x ".repeat(200);
+      await repos.turns.insert(turn("ps-b-5", 1, "go", `${filler}NEEDLE ${filler}`));
+      const hits = await repos.playSessions.searchByUser("u1", "needle");
+      expect(hits[0]?.excerpt?.length).toBeLessThanOrEqual(122);
+      expect(hits[0]?.excerpt?.startsWith("…")).toBe(true);
+      expect(hits[0]?.excerpt?.endsWith("…")).toBe(true);
+      expect(hits[0]?.excerpt).toContain("NEEDLE");
+    });
+
+    it("escapa los metacarácteres de la consulta (coincidencia literal)", async () => {
+      await repos.playSessions.create(newSession("ps-b-9"));
+      await repos.turns.insert(turn("ps-b-9", 1, "a.b", "nada"));
+      const hits = await repos.playSessions.searchByUser("u1", "a.b");
+      expect(hits.map((h) => h.session._id)).toEqual(["ps-b-9"]);
+      expect(await repos.playSessions.searchByUser("u1", "axb")).toHaveLength(0);
+    });
+
+    it("acota la búsqueda al usuario de la sesión", async () => {
+      await repos.playSessions.create(
+        newSession("ps-b-6", { userId: "u2", customTitle: "Secreta" }),
+      );
+      expect(await repos.playSessions.searchByUser("u1", "secreta")).toHaveLength(0);
+      const hits = await repos.playSessions.searchByUser("u2", "secreta");
+      expect(hits.map((h) => h.session._id)).toEqual(["ps-b-6"]);
+    });
+
+    it("ordena por actividad más reciente primero", async () => {
+      await repos.playSessions.create(
+        newSession("ps-b-8a", {
+          customTitle: "orden viejo",
+          lastActivityAt: new Date(now.getTime() - 1000),
+        }),
+      );
+      await repos.playSessions.create(newSession("ps-b-8b", { customTitle: "orden nuevo" }));
+      const hits = await repos.playSessions.searchByUser("u1", "orden");
+      expect(hits.map((h) => h.session._id)).toEqual(["ps-b-8b", "ps-b-8a"]);
+    });
+
+    it("limita los resultados a 20 partidas", async () => {
+      for (let i = 0; i < 25; i++) {
+        await repos.playSessions.create(newSession(`ps-b-7-${i}`, { customTitle: `Match ${i}` }));
+      }
+      const hits = await repos.playSessions.searchByUser("u1", "match");
+      expect(hits).toHaveLength(20);
+    });
+  });
 });

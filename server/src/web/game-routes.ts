@@ -118,6 +118,8 @@ const settingsBody = z.object({
   pinned: z.boolean().optional(),
 });
 const titleBody = z.object({ title: z.string() });
+/** Consulta de búsqueda global: 1–80 caracteres tras trim (add-global-search, D2). */
+const searchQuery = z.object({ q: z.string().trim().min(1).max(80) });
 const turnBody = z.object({
   input: z.string().min(1),
   stream: z.boolean().optional(),
@@ -318,6 +320,24 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         pinned: isSessionPinned(s),
         // Con guardado la partida siempre se puede rehidratar; sin guardado solo si no terminó.
         continuable: gameById.get(s.gameId)?.saves !== false ? true : s.finished !== true,
+      })),
+    };
+  });
+
+  // Estática antes que el paramétrico /sessions/:id (find-my-way ya da prioridad a la estática,
+  // pero el orden explícito documenta la intención): búsqueda global del panel (add-global-search).
+  app.get("/sessions/search", { preHandler: auth }, async (req, reply) => {
+    const parsed = searchQuery.safeParse(req.query);
+    if (!parsed.success)
+      return reply.code(400).send({ error: "invalid_request", message: "petición no válida" });
+    const hits = await deps.repos.playSessions.searchByUser(req.auth!.userId, parsed.data.q);
+    return {
+      results: hits.map((h) => ({
+        id: h.session._id,
+        gameId: h.session.gameId,
+        title: h.title,
+        lastActivityAt: h.session.lastActivityAt,
+        ...(h.excerpt !== undefined ? { excerpt: h.excerpt } : {}),
       })),
     };
   });
