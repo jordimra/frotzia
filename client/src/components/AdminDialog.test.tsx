@@ -294,3 +294,14 @@ describe("AdminDialog: partidas", () => {
     expect(await within(dialog).findByRole("alert")).toBeTruthy();
   });
 });
+
+describe("AdminDialog: Escape (add-keyboard-shortcuts)", () => {
+  it("Escape cierra el diálogo, equivalente al botón de cierre", async () => {
+    const onCancel = vi.fn();
+    mockAll();
+    render(<AdminDialog dict={dict} currentUserId="u1" onCancel={onCancel} />);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});

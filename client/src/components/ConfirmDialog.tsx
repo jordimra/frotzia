@@ -15,7 +15,7 @@ interface Props {
  */
 export function ConfirmDialog({ dict, title, message, onConfirm, onCancel }: Props) {
   return (
-    <ModalShell titleId="confirm-title" title={title}>
+    <ModalShell titleId="confirm-title" title={title} onEscape={onCancel}>
       <div className="flex min-h-0 flex-1 items-center justify-center">
         <p className="m-0 text-center text-sm text-zinc-700">{message}</p>
       </div>

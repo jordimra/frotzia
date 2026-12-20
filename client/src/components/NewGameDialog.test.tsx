@@ -179,3 +179,21 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
     );
   });
 });
+
+describe("NewGameDialog: Escape (add-keyboard-shortcuts)", () => {
+  it("Escape cancela, equivalente al botón de cancelación", () => {
+    const onCancel = vi.fn();
+    render(<NewGameDialog dict={dict} games={games} onCreate={vi.fn()} onCancel={onCancel} />);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("en creación el diálogo está bloqueado: Escape no cancela", () => {
+    const onCancel = vi.fn();
+    render(
+      <NewGameDialog dict={dict} games={games} pending onCreate={vi.fn()} onCancel={onCancel} />,
+    );
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+});

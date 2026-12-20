@@ -83,7 +83,7 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
   const detailItem = detailGameId !== null ? games.find((g) => g.id === detailGameId) : undefined;
 
   return (
-    <ModalShell titleId="library-title" title={dict.library}>
+    <ModalShell titleId="library-title" title={dict.library} onEscape={onCancel}>
       {/* Pestañas catálogo/IFDB (add-ifdb-download): conmutan el cuerpo del diálogo. */}
       <div className="flex shrink-0 gap-1" role="group" aria-label={dict.library}>
         {(

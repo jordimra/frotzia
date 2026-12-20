@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
 import type { GameItem, SessionSummary } from "../api.js";
 import type { Dict } from "../i18n.js";
 import { getSessionLastSeen } from "../session-prefs.js";
@@ -45,6 +51,11 @@ interface Props {
   readonly onLoadMore?: () => void;
   /** Mientras se pide la página siguiente se muestra «Cargando más...» (D2). */
   readonly loadingMore?: boolean;
+  /**
+   * Informa de la apertura/cierre del menú de fila para que App decida el Escape por capas
+   * (add-keyboard-shortcuts, D2).
+   */
+  readonly onRowMenuChange?: (open: boolean) => void;
   /** Acción adicional justo debajo de «Nueva partida» (p. ej. «Biblioteca», placeholder). */
   readonly belowNewGameAction?: ReactNode;
 }
@@ -82,6 +93,7 @@ export function GameList({
   onError,
   onLoadMore,
   loadingMore,
+  onRowMenuChange,
   belowNewGameAction,
 }: Props) {
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -98,6 +110,30 @@ export function GameList({
 
   /** Elemento centinela al final del listado (add-session-infinite-scroll, D2). */
   const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  /** Raíz del panel: de ella se cuelga la navegación con flechas (add-keyboard-shortcuts, D3). */
+  const sectionRef = useRef<HTMLElement | null>(null);
+
+  /**
+   * Flechas arriba/abajo con el foco en una fila: desplaza el foco al botón principal de la
+   * fila visible siguiente/anterior en orden de DOM (a través de subsecciones). Los extremos
+   * no envuelven (D3); Enter abre la fila de forma nativa (la fila es un botón).
+   */
+  function onSectionKeyDown(e: ReactKeyboardEvent<HTMLElement>): void {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const section = sectionRef.current;
+    if (section === null) return;
+    const li = (e.target as HTMLElement).closest("li");
+    if (li === null || !section.contains(li)) return;
+    const rows = Array.from(section.querySelectorAll<HTMLButtonElement>("[data-row-button]"));
+    const current = rows.findIndex((button) => li.contains(button));
+    // Fila sin botón principal (p. ej. en renombrado): no participa en la navegación.
+    if (current === -1) return;
+    const target = rows[e.key === "ArrowDown" ? current + 1 : current - 1];
+    if (target === undefined) return; // Extremos sin wrap (D3).
+    e.preventDefault();
+    target.focus();
+  }
 
   // El centinela observa su acercamiento al final del contenedor desplazable del panel y pide la
   // página siguiente (D2). La raíz es el ancestro que realmente desplaza su contenido; si no lo
@@ -122,6 +158,12 @@ export function GameList({
     observer.observe(el);
     return () => observer.disconnect();
   }, [onLoadMore]);
+
+  // El estado del menú de fila es visible en App (add-keyboard-shortcuts, D2): se informa de
+  // cada cambio para que el listener de Escape por capas sepa si hay menú abierto.
+  useEffect(() => {
+    onRowMenuChange?.(rowMenu !== null);
+  }, [rowMenu, onRowMenuChange]);
 
   // Agrupación por estado (add-session-archive, D2): las archivadas forman su propia subsección,
   // con precedence sobre el fijado (una archivada fijada sale en «Partidas archivadas»).
@@ -211,6 +253,7 @@ export function GameList({
         ) : (
           <button
             type="button"
+            data-row-button=""
             onClick={() => onOpen(s.id)}
             className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-2 text-left"
           >
@@ -300,7 +343,7 @@ export function GameList({
   }
 
   return (
-    <section className="flex flex-col gap-4">
+    <section ref={sectionRef} onKeyDown={onSectionKeyDown} className="flex flex-col gap-4">
       {games.length === 0 && <p className="text-sm text-zinc-500">{dict.noStoriesAvailable}</p>}
       {/* «Nueva partida» y su acción adicional (p. ej. «Biblioteca») forman un grupo pegado. */}
       <div className="flex flex-col gap-1">

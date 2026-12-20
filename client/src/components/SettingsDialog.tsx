@@ -215,7 +215,7 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
   const testing = test.kind === "testing";
 
   return (
-    <ModalShell titleId="settings-title" title={dict.settings}>
+    <ModalShell titleId="settings-title" title={dict.settings} onEscape={onCancel}>
       {loadError !== null && (
         <p role="alert" className="m-0 shrink-0 text-sm text-red-700">
           {loadError}

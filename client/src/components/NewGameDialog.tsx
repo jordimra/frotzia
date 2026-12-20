@@ -66,7 +66,12 @@ export function NewGameDialog({
   const selectedGame = games.find((g) => g.id === selectedGameId);
 
   return (
-    <ModalShell titleId="new-game-title" title={dict.newGame}>
+    <ModalShell
+      titleId="new-game-title"
+      title={dict.newGame}
+      // En creación el diálogo está bloqueado (como el botón de cancelación): Escape no cancela.
+      onEscape={pending ? undefined : onCancel}
+    >
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         {games.length === 0 ? (
           <p className="m-0 text-sm text-zinc-500">{dict.noStoriesAvailable}</p>

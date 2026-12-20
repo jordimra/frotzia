@@ -79,7 +79,7 @@ export function SearchDialog({ dict, games, onOpenSession, onPlayGame, onClose }
         : matchingGames.length === 0 && results.length === 0);
 
   return (
-    <ModalShell titleId="search-title" title={dict.search}>
+    <ModalShell titleId="search-title" title={dict.search} onEscape={onClose}>
       <input
         type="search"
         aria-label={dict.search}
@@ -87,9 +87,6 @@ export function SearchDialog({ dict, games, onOpenSession, onPlayGame, onClose }
         value={query}
         autoFocus
         onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") onClose();
-        }}
         className="shrink-0 w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900 focus:outline-none"
       />
       {needle !== "" && (

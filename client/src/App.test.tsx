@@ -1233,3 +1233,117 @@ describe("App: versión y build junto al título", () => {
     expect(screen.getByRole("heading", { name: "frotzia" })).toBeTruthy();
   });
 });
+
+describe("App: atajos de teclado (add-keyboard-shortcuts)", () => {
+  /** Detalle de sesión para abrir la conversación en la prueba del campo de texto. */
+  const sessionDetail = {
+    id: "open1",
+    gameId: "advent",
+    playerLanguage: "es",
+    gameLanguage: "auto",
+    effectiveGameLanguage: null,
+    stylingEnabled: false,
+    savesSupported: true,
+    finished: false,
+    status: "ready" as const,
+    activeTurn: 0,
+    turns: [{ number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null }],
+  };
+
+  function mockEmpty(): void {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+  }
+
+  /** El campo de búsqueda del modal (type=search con autoFocus). */
+  function searchInput(): HTMLInputElement | null {
+    return document.querySelector('input[type="search"]');
+  }
+
+  it("Ctrl+K abre la búsqueda y deja el foco en su campo", async () => {
+    mockEmpty();
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    await screen.findByRole("dialog");
+    expect(document.activeElement).toBe(searchInput());
+  });
+
+  it("«/» fuera de campos de texto abre la búsqueda", async () => {
+    mockEmpty();
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+    fireEvent.keyDown(window, { key: "/" });
+    await screen.findByRole("dialog");
+    expect(document.activeElement).toBe(searchInput());
+  });
+
+  it("escribir en el campo de la conversación no dispara atajos", async () => {
+    mockEmpty();
+    vi.mocked(api.listSessions).mockResolvedValue({
+      sessions: [
+        {
+          id: "open1",
+          gameId: "advent",
+          title: "Abierta",
+          activeTurn: 1,
+          lastActivityAt: "2026-01-02T10:00:00.000Z",
+          pinned: false,
+          archived: false,
+          continuable: true,
+        },
+      ],
+    });
+    vi.mocked(api.getSession).mockResolvedValue(sessionDetail);
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /Abierta/ }));
+    const textarea = await screen.findByRole("textbox", { name: "Befehl eingeben" });
+    textarea.focus();
+    // Ni «/» ni Ctrl+K llegan a activar la búsqueda mientras se escribe un comando.
+    fireEvent.keyDown(textarea, { key: "/" });
+    fireEvent.keyDown(textarea, { key: "k", ctrlKey: true });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("Escape cierra la búsqueda cuando no hay otra capa abierta", async () => {
+    mockEmpty();
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    await screen.findByRole("dialog");
+    // El foco sale del modal y Escape lo cierra desde el listener de App (D2).
+    (document.activeElement as HTMLElement | null)?.blur();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("Escape con un menú abierto lo cierra sin tocar la búsqueda", async () => {
+    mockEmpty();
+    vi.mocked(api.listSessions).mockResolvedValue({
+      sessions: [
+        {
+          id: "open1",
+          gameId: "advent",
+          title: "Abierta",
+          activeTurn: 1,
+          lastActivityAt: "2026-01-02T10:00:00.000Z",
+          pinned: false,
+          archived: false,
+          continuable: true,
+        },
+      ],
+    });
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    await screen.findByRole("dialog");
+    // Menú de fila abierto bajo la búsqueda (el fireEvent no respeta la superposición).
+    fireEvent.click(screen.getByRole("button", { name: "Partimenü" }));
+    expect(await screen.findByRole("menu")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    // El menú se cierra y la búsqueda no cambia (D2: orden diálogo > menú > búsqueda).
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+});

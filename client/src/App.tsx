@@ -243,6 +243,20 @@ export function App() {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userBtnRef = useRef<HTMLButtonElement>(null);
   /**
+   * Si hay algún menú abierto (fila de partida o sección de usuario): Escape por capas
+   * (add-keyboard-shortcuts, D2) se decide con estado visible en App, no con el DOM en el
+   * momento del evento (que puede haberse actualizado ya al burbujear a window).
+   */
+  const rowMenuOpenRef = useRef(false);
+  const userMenuOpenRef = useRef(false);
+  useEffect(() => {
+    userMenuOpenRef.current = userMenuOpen;
+  }, [userMenuOpen]);
+  /** GameList informa de su menú de fila con este callback estable. */
+  const handleRowMenuChange = useCallback((open: boolean): void => {
+    rowMenuOpenRef.current = open;
+  }, []);
+  /**
    * Modal de búsqueda global abierto (move-search-to-modal): el campo, los filtros y los
    * resultados viven dentro de SearchDialog; aquí solo se conoce si está abierto.
    */
@@ -374,6 +388,38 @@ export function App() {
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [me, loadList]);
+
+  // Atajos de teclado globales (add-keyboard-shortcuts, D1/D2): Ctrl/Cmd+K o «/» abren la
+  // búsqueda y colocan el foco en su campo (autoFocus del modal); Escape cierra el campo de
+  // búsqueda salvo que haya un menú abierto (los menús y los diálogos gestionan su propio
+  // Escape). Los atajos se ignoran mientras se escribe en un campo de texto, salvo Escape.
+  useEffect(() => {
+    if (me === undefined || me === null) return;
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") {
+        // Capa superior: con un menú abierto (fila o usuario) este gestiona su propio Escape.
+        if (rowMenuOpenRef.current || userMenuOpenRef.current) return;
+        setSearchOpen(false);
+        return;
+      }
+      const target = e.target;
+      const inTextField =
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      // Diálogo o menú abierto: la capa superior gestiona las teclas; App no interfiere.
+      if (inTextField || document.querySelector('[role="dialog"], [role="menu"]') !== null) return;
+      const opensSearch =
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") || e.key === "/";
+      if (!opensSearch) return;
+      e.preventDefault();
+      setSearchOpen(true);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [me, searchOpen]);
 
   if (me === undefined) {
     return serverDown ? (
@@ -652,6 +698,7 @@ export function App() {
               onExportSave={(id) => void exportSave(id)}
               onRestoreSave={pickRestoreSave}
               onError={setError}
+              onRowMenuChange={handleRowMenuChange}
               // La carga progresiva deja de pedir páginas cuando no quedan (add-session-
               // infinite-scroll, D3): sin hasMore no se pasa el callback y el centinela se retira.
               onLoadMore={hasMoreSessions ? handleLoadMore : undefined}

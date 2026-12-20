@@ -225,3 +225,12 @@ describe("SettingsDialog", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 });
+
+describe("SettingsDialog: Escape (add-keyboard-shortcuts)", () => {
+  it("Escape cancela, equivalente al botón de cancelación", async () => {
+    vi.mocked(api.getMySettings).mockResolvedValue(SETTINGS);
+    const { onCancel } = await openDialog();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});

@@ -4,7 +4,7 @@
 
 ### Requirement: Atajos de teclado
 
-La interfaz SHALL ofrecer atajos de teclado: Ctrl/Cmd+K o «/» fuera de campos de texto abren la búsqueda y colocan el foco en su campo; Escape cierra la capa superior abierta (diálogo, menú o campo de búsqueda, en ese orden); y con el foco en el listado de partidas del panel lateral, las flechas arriba y abajo desplazan el foco entre las filas visibles y Enter abre la partida enfocada. Los atajos MUST ignorarse mientras el usuario escribe en un campo de texto, salvo Escape.
+La interfaz SHALL ofrecer atajos: Ctrl/Cmd+K o «/» fuera de campos de texto abren la búsqueda con el foco en su campo; Escape cierra la capa superior abierta (menú, diálogo o búsqueda); con el foco en el listado, las flechas desplazan el foco entre filas visibles y Enter abre la enfocada. Los atajos MUST ignorarse mientras se escribe en un campo de texto, salvo Escape. Cada capa gestiona su propio Escape; los diálogos (`ModalShell`) cancelan con Escape como con su botón de cancelación.
 
 #### Scenario: Abrir la búsqueda con el teclado
 
@@ -20,6 +20,11 @@ La interfaz SHALL ofrecer atajos de teclado: Ctrl/Cmd+K o «/» fuera de campos 
 
 - **WHEN** el usuario pulsa Escape con un menú abierto
 - **THEN** el menú se cierra y el resto de capas no cambian; si no hay menú, Escape cierra el diálogo abierto, y si no hay ninguno, cierra el campo de búsqueda
+
+#### Scenario: Escape por capas con estado visible
+
+- **WHEN** se pulsa Escape con el menú de una fila abierto
+- **THEN** solo se cierra el menú: el listener global conoce el estado del menú y no cierra otras capas
 
 #### Scenario: Recorrer el listado con las flechas
 

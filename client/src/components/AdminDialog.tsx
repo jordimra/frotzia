@@ -284,7 +284,7 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
   ];
 
   return (
-    <ModalShell titleId="admin-title" title={dict.admin}>
+    <ModalShell titleId="admin-title" title={dict.admin} onEscape={onCancel}>
       {loadError !== null && (
         <p role="alert" className="m-0 text-sm text-red-700">
           {loadError}

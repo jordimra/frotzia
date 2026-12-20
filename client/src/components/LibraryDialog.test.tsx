@@ -348,3 +348,11 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
     ).toBe(false);
   });
 });
+
+describe("LibraryDialog: Escape (add-keyboard-shortcuts)", () => {
+  it("Escape cancela, equivalente al botón de cancelación", () => {
+    const { onCancel } = renderDialog();
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});

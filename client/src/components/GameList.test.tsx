@@ -1188,3 +1188,83 @@ describe("GameList: carga progresiva del listado (add-session-infinite-scroll, D
     expect(within(section!).getByText("Fijada")).toBeTruthy();
   });
 });
+
+describe("GameList: navegación con flechas (add-keyboard-shortcuts, D3)", () => {
+  /** Filas de las dos subsecciones en orden de DOM: fijada primero, luego en curso. */
+  const mixed = [
+    {
+      ...sessions[1]!,
+      id: "pin",
+      title: "Fijada",
+      pinned: true,
+      lastActivityAt: "2026-04-01T10:00:00.000Z",
+    },
+    ...sessions,
+  ];
+
+  function renderList(onOpen = vi.fn()): { onOpen: () => void } {
+    render(
+      <GameList
+        dict={dict}
+        sessions={mixed}
+        games={games}
+        onOpen={onOpen}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    return { onOpen };
+  }
+
+  /** Botones principales de las filas, en orden de DOM (a través de subsecciones). */
+  function rowButtons(): HTMLButtonElement[] {
+    return Array.from(document.querySelectorAll<HTMLButtonElement>("[data-row-button]"));
+  }
+
+  it("ArrowDown mueve el foco a la fila siguiente, a través de subsecciones", () => {
+    renderList();
+    const [first, second, third] = rowButtons();
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    first!.focus();
+    fireEvent.keyDown(first!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(second);
+    fireEvent.keyDown(second!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(third);
+  });
+
+  it("ArrowUp devuelve el foco a la fila anterior", () => {
+    renderList();
+    const [first, second] = rowButtons();
+    second!.focus();
+    fireEvent.keyDown(second!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("los extremos no envuelven el foco", () => {
+    renderList();
+    const [first, , third] = rowButtons();
+    first!.focus();
+    fireEvent.keyDown(first!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(first);
+    third!.focus();
+    fireEvent.keyDown(third!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(third);
+  });
+
+  it("Enter abre la partida de la fila enfocada tras navegar con flechas", () => {
+    const { onOpen } = renderList();
+    const [first, second] = rowButtons();
+    first!.focus();
+    fireEvent.keyDown(first!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(second);
+    // El navegador activa el botón enfocado con Enter de forma nativa; jsdom no sintetiza ese
+    // click, así que la prueba lo dispara tras la tecla (la fila es un botón: D3).
+    fireEvent.keyDown(second!, { key: "Enter" });
+    fireEvent.click(second!);
+    expect(onOpen).toHaveBeenCalledWith("new");
+  });
+});

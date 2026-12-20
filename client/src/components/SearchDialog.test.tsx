@@ -133,3 +133,11 @@ describe("SearchDialog: modal de búsqueda global (move-search-to-modal)", () =>
     expect(onPlayGame).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("SearchDialog: Escape (add-keyboard-shortcuts)", () => {
+  it("Escape desde cualquier punto del modal cierra, no solo desde el campo", () => {
+    const { onClose, dialog } = renderDialog();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
