@@ -25,6 +25,7 @@ const dict = dictFor("en");
 
 const SETTINGS: MySettings = {
   uiLanguage: "es",
+  gamesDir: "",
   llm: {
     provider: "openai",
     baseUrl: "https://llm.example/v1",
@@ -153,15 +154,59 @@ describe("SettingsDialog", () => {
     fireEvent.change(screen.getByLabelText(dict.settingsLlmModel), {
       target: { value: "modelo-nuevo" },
     });
+    fireEvent.change(screen.getByLabelText(dict.settingsGamesDir), {
+      target: { value: "../otra" },
+    });
     fireEvent.click(screen.getByRole("button", { name: dict.settingsSave }));
 
     await waitFor(() =>
       expect(screen.getByRole("alert").textContent).toBe(dict.errorInvalidSettings),
     );
-    // El diálogo sigue abierto y no se pierde lo escrito.
+    // El diálogo sigue abierto y no se pierde lo escrito (clave y carpeta incluidas).
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(screen.getByLabelText(dict.settingsLlmModel)).toHaveProperty("value", "modelo-nuevo");
+    expect(screen.getByLabelText(dict.settingsGamesDir)).toHaveProperty("value", "../otra");
     expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it("el campo de carpeta de juegos muestra la subcarpeta efectiva", async () => {
+    vi.mocked(api.getMySettings).mockResolvedValue({ ...SETTINGS, gamesDir: "clasics" });
+    await openDialog();
+    expect(screen.getByLabelText(dict.settingsGamesDir)).toHaveProperty("value", "clasics");
+  });
+
+  it("sin override el campo de carpeta se muestra vacío (raíz) con su ayuda", async () => {
+    vi.mocked(api.getMySettings).mockResolvedValue(SETTINGS);
+    await openDialog();
+    expect(screen.getByLabelText(dict.settingsGamesDir)).toHaveProperty("value", "");
+    expect(screen.getByText(dict.settingsGamesDirHelp)).toBeTruthy();
+  });
+
+  it("gamesDir solo se manda si cambió: el nuevo valor lo fija en el patch", async () => {
+    const next = { ...SETTINGS, gamesDir: "otras" };
+    vi.mocked(api.getMySettings).mockResolvedValue({ ...SETTINGS, gamesDir: "clasics" });
+    vi.mocked(api.updateMySettings).mockResolvedValue(next);
+    const { onSaved } = await openDialog();
+
+    fireEvent.change(screen.getByLabelText(dict.settingsGamesDir), {
+      target: { value: "otras" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: dict.settingsSave }));
+
+    await waitFor(() => expect(api.updateMySettings).toHaveBeenCalledTimes(1));
+    expect(api.updateMySettings).toHaveBeenCalledWith({ gamesDir: "otras" });
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(next));
+  });
+
+  it("vaciar la carpeta de juegos manda null (vuelve a la raíz)", async () => {
+    vi.mocked(api.getMySettings).mockResolvedValue({ ...SETTINGS, gamesDir: "clasics" });
+    vi.mocked(api.updateMySettings).mockResolvedValue({ ...SETTINGS, gamesDir: "" });
+    await openDialog();
+
+    fireEvent.change(screen.getByLabelText(dict.settingsGamesDir), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: dict.settingsSave }));
+
+    await waitFor(() => expect(api.updateMySettings).toHaveBeenCalledWith({ gamesDir: null }));
   });
 
   it("la prueba de conexión envía los candidatos del formulario y muestra el resultado", async () => {

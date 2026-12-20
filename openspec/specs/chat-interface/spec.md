@@ -236,6 +236,11 @@ La interfaz SHALL mostrar un cuadro de diálogo modal que cubre toda la ventana 
 - **WHEN** el usuario abre el diálogo teniendo una clave de API guardada
 - **THEN** el campo de clave se muestra vacío indicando que hay una clave guardada, sin revelar su valor
 
+#### Scenario: Campo de carpeta de juegos
+
+- **WHEN** el usuario abre el diálogo con una subcarpeta guardada
+- **THEN** el campo muestra esa subcarpeta y, sin override, se muestra vacío indicando que se usa la carpeta entera
+
 ### Requirement: Guardado de los ajustes desde el diálogo
 
 Guardar el diálogo SHALL aplicar y persistir en una sola operación todos los cambios realizados y MUST cerrarse al terminar correctamente. Cancelar o cerrar MUST NOT modificar ningún ajuste. Un rechazo del servidor MUST mostrarse en el diálogo sin cerrarlo ni perder lo escrito.
@@ -333,6 +338,44 @@ Si el catálogo no contiene ningún juego, la pantalla de nueva partida SHALL mo
 - **WHEN** un usuario autenticado abre la creación de partida y el catálogo está vacío
 - **THEN** ve el mensaje de que no hay historias disponibles y no puede crear partidas
 
+### Requirement: Selector de catálogo de juegos largo
+
+Cuando el catálogo del usuario tenga más de diez juegos, el selector del panel lateral SHALL mostrar los primeros diez y una opción «Más juegos...»; elegirla MUST abrir el diálogo de la lista completa en lugar de crear la partida. Con diez juegos o menos MUST comportarse como un selector normal, sin la opción adicional.
+
+#### Scenario: Catálogo largo colapsado
+
+- **WHEN** el catálogo del usuario contiene once juegos
+- **THEN** el selector muestra diez juegos y la opción «Más juegos...»
+
+#### Scenario: Catálogo corto sin opción
+
+- **WHEN** el catálogo del usuario contiene diez juegos o menos
+- **THEN** el selector los muestra todos y no ofrece «Más juegos...»
+
+#### Scenario: Abrir la lista completa
+
+- **WHEN** el usuario pulsa «Más juegos...»
+- **THEN** se abre el diálogo con la lista completa y el selector conserva el juego elegido
+
+### Requirement: Diálogo de la lista completa de juegos
+
+El diálogo «Más juegos» SHALL mostrar todos los juegos del catálogo con un orden por título (A–Z y Z–A) conmutable y un filtro de texto que restringe la lista por el título. Elegir un juego MUST seleccionarlo en el selector del panel y cerrar el diálogo; cancelar MUST no cambiar la selección.
+
+#### Scenario: Ordenar por título
+
+- **WHEN** el usuario conmuta el orden en el diálogo
+- **THEN** la lista se reordena por título en el sentido elegido, con el filtro aplicado
+
+#### Scenario: Filtrar por texto
+
+- **WHEN** el usuario escribe un fragmento del título en el filtro
+- **THEN** la lista muestra solo los juegos cuyo título contiene ese fragmento, sin distinguir mayúsculas
+
+#### Scenario: Elegir juego desde el diálogo
+
+- **WHEN** el usuario pulsa un juego de la lista del diálogo
+- **THEN** el diálogo se cierra y el selector del panel queda con ese juego
+
 ### Requirement: Diálogos de confirmación sobre toda la ventana
 
 Los diálogos de confirmación de la interfaz SHALL mostrarse como un modal que cubre toda la ventana del navegador y oscurece todo el contenido, incluidos el panel lateral y la conversación, con independencia de la zona desde la que se disparen y de si el panel lateral está abierto, cerrado o superpuesto.
@@ -381,6 +424,25 @@ La interfaz SHALL marcar en el panel lateral, con un candado y el título atenua
 
 - **WHEN** el usuario abre una partida marcada como no continuable
 - **THEN** la conversación informa de que la partida ha terminado y no admite nuevos turnos
+
+### Requirement: Conversación de partida sin juego disponible
+
+La conversación SHALL marcar de forma permanente las partidas cuyo juego ya no está disponible, con un aviso identificable y la entrada de texto deshabilitada, y MUST seguir permitiendo leer todo el historial y borrar la partida. El panel lateral MUST distinguir esa causa de la de partida finalizada, con la marca y el nombre accesible correspondientes. Un rechazo del servidor con `game_unavailable` MUST mostrarse con un mensaje propio, sin borrar lo escrito.
+
+#### Scenario: Entrada deshabilitada
+
+- **WHEN** el usuario abre una partida cuyo juego no está disponible
+- **THEN** la conversación muestra el aviso de juego no disponible y la entrada y su botón quedan deshabilitados
+
+#### Scenario: Marca distinta en el panel
+
+- **WHEN** el listado incluye una partida con el juego no disponible
+- **THEN** su fila muestra la marca con el nombre accesible de juego no disponible, distinta de la de partida finalizada
+
+#### Scenario: Rechazo al enviar
+
+- **WHEN** el usuario envía un comando a una partida sin juego disponible y el servidor responde 409 `game_unavailable`
+- **THEN** se muestra el mensaje propio del rechazo y el texto escrito se conserva
 
 ### Requirement: Barra lateral de partidas
 

@@ -13,6 +13,7 @@ import type { MongoClient } from "mongodb";
 import type { AuthDeps } from "../auth/login.js";
 import { isSupportedLanguage } from "../auth/languages.js";
 import type { CatalogGame } from "../game/catalog.js";
+import { gameDocId } from "../game/games-dir.js";
 import { observeGameOutput } from "../game/language-observer.js";
 import type { DetectionThresholds } from "../game/game-language.js";
 import {
@@ -47,8 +48,10 @@ import { sanitizeCommand } from "../lang/input.js";
 import type { LlmProvider } from "../llm/provider.js";
 import type { EffectiveSettings } from "../settings/index.js";
 import {
+  gameSavesSupported,
   sessionGameLanguage,
   sessionStatus,
+  type GameDoc,
   type PlaySessionDoc,
   type Repositories,
 } from "../store/repositories.js";
@@ -78,7 +81,12 @@ export interface GameRouteDeps {
   readonly client: MongoClient;
   readonly repos: Repositories;
   readonly pool: ProcessPool<GameSlot>;
-  readonly catalog: readonly CatalogGame[];
+  /**
+   * Resolutor de catálogos por carpeta de juegos (add-configurable-games-folder, D5/D7): `""` es
+   * la raíz. Respaldado por caché con TTL; el sync lazy registra los documentos con ids
+   * namespaceados (`<subcarpeta>/<gameId>`).
+   */
+  readonly catalogFor: (gamesDir: string) => Promise<readonly CatalogGame[]>;
   readonly dfrotzPath: string;
   readonly saveTmpDir: string;
   readonly limits: InterpreterLimits;
@@ -125,6 +133,13 @@ const editBody = z.object({ input: z.string().min(1), stream: z.boolean().option
 /** Juego del catálogo con su verbo de guardar vigente (configurable por administración). */
 type RouteGame = CatalogGame & { readonly saveVerb: string };
 
+/** Carpeta de juegos de una partida (D4): ausente = raíz. */
+const sessionGamesDir = (session: PlaySessionDoc): string => session.gamesDir ?? "";
+
+/** Identificador de documento del juego de una partida, en su namespace (D3/D4). */
+const sessionGameDocId = (session: PlaySessionDoc): string =>
+  gameDocId(sessionGamesDir(session), session.gameId);
+
 const FATAL_CODES = new Set(["timeout", "exited", "closed"]);
 
 type Reply = { status: number; body: Record<string, unknown> };
@@ -143,14 +158,32 @@ class SessionEndedError extends Error {
 
 export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): void {
   const auth = authenticate(deps.auth);
-  const gameById = new Map(deps.catalog.map((g) => [g.gameId, g]));
   /** Streams de introducción en curso (D2): buffer de eventos + suscriptores por partida. */
   const introStreams = new IntroStreamRegistry();
-  /** Juego con los datos vigentes en BD (saveVerb, administrable). Undefined si no está en el catálogo. */
-  const routeGame = async (gameId: string): Promise<RouteGame | undefined> => {
-    const catalogGame = gameById.get(gameId);
+
+  /**
+   * Juego de una partida resuelto en SU namespace (D4): entrada de catálogo (undefined si el
+   * fichero o la carpeta ya no están) con el verbo de guardar vigente del documento, más el
+   * documento como respaldo de título y guardado.
+   */
+  const sessionGameOf = async (
+    session: PlaySessionDoc,
+  ): Promise<{ readonly game: RouteGame | undefined; readonly doc: GameDoc | null }> => {
+    const dir = sessionGamesDir(session);
+    const catalogGame = (await deps.catalogFor(dir)).find((g) => g.gameId === session.gameId);
+    const doc = await deps.repos.games.findById(gameDocId(dir, session.gameId));
+    const game =
+      catalogGame === undefined
+        ? undefined
+        : { ...catalogGame, saveVerb: doc?.saveVerb ?? SAVE_VERB };
+    return { game, doc };
+  };
+
+  /** Juego del catálogo de una carpeta con su verbo de guardar vigente. Undefined si no está. */
+  const routeGame = async (gamesDir: string, gameId: string): Promise<RouteGame | undefined> => {
+    const catalogGame = (await deps.catalogFor(gamesDir)).find((g) => g.gameId === gameId);
     if (!catalogGame) return undefined;
-    const doc = await deps.repos.games.findById(gameId);
+    const doc = await deps.repos.games.findById(gameDocId(gamesDir, gameId));
     return { ...catalogGame, saveVerb: doc?.saveVerb ?? SAVE_VERB };
   };
   const saveDirOf = (sid: string) => join(deps.saveTmpDir, sid);
@@ -176,9 +209,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     } catch (err) {
       if (err instanceof InterpreterError && FATAL_CODES.has(err.code)) {
         await deps.pool.remove(session._id, session.userId).catch(() => undefined);
-        // Sin guardado no hay save desde el que rehidratar: la partida terminó.
-        const game = gameById.get(session.gameId);
-        if (game && game.saves === false) {
+        // Sin guardado no hay save desde el que rehidratar: la partida terminó. El juego se
+        // resuelve en el namespace de la sesión (D4), con el documento como respaldo (D6).
+        const { game, doc } = await sessionGameOf(session);
+        const savesSupported = game ? game.saves !== false : gameSavesSupported(doc ?? {});
+        if (!savesSupported) {
           await deps.repos.playSessions.setFinished(session._id, true).catch(() => undefined);
         }
       }
@@ -236,28 +271,36 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     },
   );
 
-  app.get("/games", { preHandler: auth }, async () => ({
-    games: deps.catalog.map((g) => ({
-      id: g.gameId,
-      title: g.title,
-      savesSupported: g.saves,
-    })),
-  }));
+  app.get("/games", { preHandler: auth }, async (req) => {
+    // La carpeta efectiva del usuario (D7): settingsFor trae su override; "" = raíz entera.
+    const gamesDir = (await deps.settingsFor(req.auth!.userId)).gamesDir;
+    const games = await deps.catalogFor(gamesDir);
+    return {
+      games: games.map((g) => ({
+        id: g.gameId,
+        title: g.title,
+        savesSupported: g.saves,
+      })),
+    };
+  });
 
   app.post("/sessions", { preHandler: auth }, async (req, reply) => {
     const body = createBody.safeParse(req.body);
     if (!body.success)
       return reply.code(400).send({ error: "invalid_request", message: "petición no válida" });
-    const game = await routeGame(body.data.gameId);
+    const ctx = req.auth as AuthContext;
+    // La creación se restringe a la carpeta efectiva del usuario (D7): un gameId fuera de ella
+    // no existe para él y responde 404.
+    const gamesDir = (await deps.settingsFor(ctx.userId)).gamesDir;
+    const game = await routeGame(gamesDir, body.data.gameId);
     if (!game)
       return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
 
-    const ctx = req.auth as AuthContext;
     // La partida nace con su idioma efectivo (add-session-game-language, D2/D5): el override si
     // no es `auto`, y si no el idioma del documento del juego.
     const gameLanguage = effectiveGameLanguage(
       { gameLanguage: body.data.gameLanguage },
-      await gameLanguageOf(deps, game.gameId),
+      await gameLanguageOf(deps, gameDocId(gamesDir, game.gameId)),
     );
     const sid = randomUUID();
     const saveDir = saveDirOf(sid);
@@ -266,6 +309,8 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       _id: sid,
       userId: ctx.userId,
       gameId: game.gameId,
+      // La partida registra su carpeta de origen (D4); ausente equivale a la raíz.
+      ...(gamesDir !== "" ? { gamesDir } : {}),
       playerLanguage: body.data.playerLanguage,
       gameLanguage: body.data.gameLanguage,
       stylingEnabled: Boolean(deps.stylingFor),
@@ -277,7 +322,14 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     });
     // La preparación corre en segundo plano (D1): se responde de inmediato y el progreso se
     // informa por GET /sessions/:id (estado) y GET /sessions/:id/intro (stream de la intro).
-    void prepareSession(deps, introStreams, { game, ctx, gameLanguage, sid, saveDir });
+    void prepareSession(deps, introStreams, {
+      game,
+      ctx,
+      gameLanguage,
+      sid,
+      saveDir,
+      gamesDir,
+    });
     return reply.code(201).send({
       id: sid,
       gameId: game.gameId,
@@ -290,31 +342,57 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
 
   app.get("/sessions", { preHandler: auth }, async (req) => {
     const list = await deps.repos.playSessions.listByUser(req.auth!.userId);
-    return {
-      sessions: list.map((s) => ({
+    // Los namespaces se agrupan: la caché de catálogos hace baratas las resoluciones repetidas
+    // (D5); el número de namespaces por usuario es acotado en la práctica.
+    const catalogs = new Map<string, ReadonlyMap<string, CatalogGame>>();
+    const catalogOf = async (dir: string): Promise<ReadonlyMap<string, CatalogGame>> => {
+      let cached = catalogs.get(dir);
+      if (!cached) {
+        cached = new Map((await deps.catalogFor(dir)).map((g) => [g.gameId, g]));
+        catalogs.set(dir, cached);
+      }
+      return cached;
+    };
+    const sessions = [];
+    for (const s of list) {
+      const dir = s.gamesDir ?? "";
+      const game = (await catalogOf(dir)).get(s.gameId);
+      // Sin entrada de catálogo, el documento conserva el título y el guardado (D6).
+      const doc =
+        game === undefined ? await deps.repos.games.findById(gameDocId(dir, s.gameId)) : null;
+      const gameAvailable = game !== undefined;
+      const savesSupported = game ? game.saves !== false : gameSavesSupported(doc ?? {});
+      sessions.push({
         id: s._id,
         gameId: s.gameId,
-        title: gameById.get(s.gameId)?.title ?? s.gameId,
+        // Título: catálogo → documento persistido → gameId (D6).
+        title: game?.title ?? doc?.title ?? s.gameId,
+        gameAvailable,
         activeTurn: s.activeTurn,
         lastActivityAt: s.lastActivityAt,
-        // Con guardado la partida siempre se puede rehidratar; sin guardado solo si no terminó.
-        continuable: gameById.get(s.gameId)?.saves !== false ? true : s.finished !== true,
-      })),
-    };
+        // Sin juego la partida no se puede continuar; con guardado siempre se rehidrata y sin
+        // guardado solo si no terminó.
+        continuable: gameAvailable ? (savesSupported ? true : s.finished !== true) : false,
+      });
+    }
+    return { sessions };
   });
 
   app.get("/sessions/:id", { preHandler: auth }, async (req, reply) => {
     const session = await ownedSession(req, reply);
     if (!session) return reply;
     const turns = await deps.repos.turns.listBySession(session._id);
-    const game = gameById.get(session.gameId);
+    const { game, doc } = await sessionGameOf(session);
     return reply.send({
       id: session._id,
       gameId: session.gameId,
       playerLanguage: session.playerLanguage,
       gameLanguage: sessionGameLanguage(session),
       stylingEnabled: session.stylingEnabled,
-      savesSupported: game?.saves !== false,
+      // El fichero o la carpeta pueden haber desaparecido: la API informa disponibilidad (D6).
+      gameAvailable: game !== undefined,
+      // Guardado soportado: entrada del catálogo si está, si no el documento.
+      savesSupported: game ? game.saves !== false : gameSavesSupported(doc ?? {}),
       finished: session.finished === true,
       status: sessionStatus(session),
       ...(session.statusError !== undefined ? { statusError: session.statusError } : {}),
@@ -423,12 +501,21 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     if (!body.success || body.data.input.length > deps.maxInputChars) {
       return reply.code(400).send({ error: "invalid_input", message: "entrada no válida" });
     }
-    const game = await routeGame(session.gameId);
+    // Puerta sin juego (D6): se resuelve el juego en el namespace de la partida antes de tocar
+    // el pool; si falta, 409 sin efectos. Cubre también /deshacer, /reiniciar y el guardado
+    // automático porque todos pasan por esta ruta.
+    const { game } = await sessionGameOf(session);
     if (!game)
-      return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      return reply.code(409).send({
+        error: "game_unavailable",
+        message: "el juego de esta partida ya no está disponible",
+      });
 
     // Idioma efectivo de la partida: override de la sesión o el del documento del juego (D2).
-    const gameLanguage = effectiveGameLanguage(session, await gameLanguageOf(deps, game.gameId));
+    const gameLanguage = effectiveGameLanguage(
+      session,
+      await gameLanguageOf(deps, sessionGameDocId(session)),
+    );
     const request = {
       deps,
       session,
@@ -497,9 +584,13 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       ) {
         return reply.code(400).send({ error: "invalid_request", message: "edición no válida" });
       }
-      const game = await routeGame(session.gameId);
+      // Puerta sin juego (D6): misma resolución namespaceada que el turno normal.
+      const { game } = await sessionGameOf(session);
       if (!game)
-        return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+        return reply.code(409).send({
+          error: "game_unavailable",
+          message: "el juego de esta partida ya no está disponible",
+        });
       // Sin guardado no hay save desde el que reconstruir: la edición no es posible.
       if (!game.saves) {
         return reply
@@ -512,7 +603,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         // Idioma efectivo de la partida: override de la sesión o el del documento del juego (D2).
         const gameLanguage = effectiveGameLanguage(
           session,
-          await gameLanguageOf(deps, game.gameId),
+          await gameLanguageOf(deps, sessionGameDocId(session)),
         );
         const settings = await deps.settingsFor(session.userId);
         // La entrada editada pasa la misma resolución que una entrada normal (fix-edit-input-
@@ -784,7 +875,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
     if (turn.ok) {
       await observeGameOutput(
         deps.repos,
-        game.gameId,
+        sessionGameDocId(session),
         turn.rawOutput,
         languageThresholdsOf(settings),
       );
@@ -862,8 +953,9 @@ export function languageThresholdsOf(settings: EffectiveSettings): DetectionThre
   };
 }
 
-async function gameLanguageOf(deps: GameRouteDeps, gameId: string): Promise<string | null> {
-  const doc = await deps.repos.games.findById(gameId);
+/** Idioma del documento de juego identificado por su id namespaceado (D3); null si no hay. */
+async function gameLanguageOf(deps: GameRouteDeps, gameDocId: string): Promise<string | null> {
+  const doc = await deps.repos.games.findById(gameDocId);
   return doc?.gameLanguage.code ?? null;
 }
 
@@ -982,6 +1074,8 @@ interface PrepareParams {
   readonly gameLanguage: string | null;
   readonly sid: string;
   readonly saveDir: string;
+  /** Carpeta de juegos efectiva al crear (D4): el documento del juego vive en su namespace. */
+  readonly gamesDir: string;
 }
 
 /**
@@ -996,7 +1090,7 @@ async function prepareSession(
   introStreams: IntroStreamRegistry,
   p: PrepareParams,
 ): Promise<void> {
-  const { game, ctx, gameLanguage, sid, saveDir } = p;
+  const { game, ctx, gameLanguage, sid, saveDir, gamesDir } = p;
   try {
     // La configuración efectiva del usuario rige la estilización del turno 0 y la detección.
     const settings = await deps.settingsFor(ctx.userId);
@@ -1046,7 +1140,7 @@ async function prepareSession(
       await deps.repos.playSessions.setStatus(sid, "ready");
       await observeGameOutput(
         deps.repos,
-        game.gameId,
+        gameDocId(gamesDir, game.gameId),
         introTurn.rawOutput,
         languageThresholdsOf(settings),
       ).catch((err: unknown) =>

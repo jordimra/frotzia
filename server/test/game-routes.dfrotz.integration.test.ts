@@ -33,6 +33,7 @@ const ADVENT = join(here, "..", "..", "fixtures", "stories", "Advent.z5");
 /** Configuración efectiva por defecto de estos tests (sin LLM ni overrides). */
 const SETTINGS: EffectiveSettings = {
   llm: null,
+  gamesDir: "",
   thresholds: {
     gameLangMinTextChars: 400,
     gameLangConfidence: 0.8,
@@ -105,7 +106,7 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
         client: conn.client,
         repos,
         pool,
-        catalog,
+        catalogFor: async () => catalog,
         dfrotzPath: dfrotz as string,
         saveTmpDir,
         limits: { turnTimeoutMs: 8000, turnQuiescenceMs: 500, maxOutputChars: 20_000 },

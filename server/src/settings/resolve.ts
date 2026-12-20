@@ -30,11 +30,16 @@ export interface QuotasOverride {
   readonly dailyTokenBudget?: number;
 }
 
-/** Documento de ajustes de un usuario: grupos opcionales de overrides. */
+/** Documento de ajustes de un usuario: grupos opcionales de overrides más la carpeta de juegos. */
 export interface SettingsOverride {
   readonly llm?: LlmSettingsOverride;
   readonly thresholds?: ThresholdsOverride;
   readonly quotas?: QuotasOverride;
+  /**
+   * Subcarpeta relativa de la raíz de juegos (add-configurable-games-folder, D2). Ausente o
+   * cadena vacía: la raíz entera.
+   */
+  readonly gamesDir?: string;
 }
 
 /** Valores por defecto del despliegue sobre los que se resuelve cada campo. */
@@ -47,6 +52,8 @@ export interface SettingsDefaults {
 export interface EffectiveSettings {
   /** Configuración LLM completa o null (sin LLM efectivo para el usuario). */
   readonly llm: LlmConfig | null;
+  /** Subcarpeta de juegos efectiva; cadena vacía = raíz de juegos entera (D2). */
+  readonly gamesDir: string;
   readonly thresholds: {
     readonly gameLangMinTextChars: number;
     readonly gameLangConfidence: number;
@@ -109,6 +116,8 @@ export function effectiveSettings(
 ): EffectiveSettings {
   return {
     llm: resolveLlm(defaults.llm, override?.llm),
+    // El default de la carpeta de juegos es la raíz entera: no es un valor del despliegue.
+    gamesDir: override?.gamesDir ?? "",
     thresholds: {
       gameLangMinTextChars:
         override?.thresholds?.gameLangMinTextChars ?? defaults.thresholds.gameLangMinTextChars,

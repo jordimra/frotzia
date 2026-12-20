@@ -26,6 +26,11 @@ export interface SessionSummary {
   readonly lastActivityAt: string;
   /** false si la partida terminó y no puede continuarse. */
   readonly continuable: boolean;
+  /**
+   * false si el juego de la partida ya no está disponible (fichero o carpeta desaparecidos):
+   * solo lectura hasta que vuelva (add-configurable-games-folder, D6).
+   */
+  readonly gameAvailable: boolean;
 }
 
 export interface TurnView {
@@ -48,6 +53,8 @@ export interface SessionDetail {
   readonly stylingEnabled: boolean;
   /** false si el juego no admite guardado: no hay edición ni rehidratación. */
   readonly savesSupported: boolean;
+  /** false si el juego de la partida ya no está disponible: la partida es de solo lectura. */
+  readonly gameAvailable: boolean;
   /** true si la partida terminó y no admite más turnos. */
   readonly finished: boolean;
   readonly status: SessionStatus;
@@ -110,6 +117,11 @@ export type LlmProviderKind = "openai" | "ollama";
 /** Vista de ajustes del usuario (GET/PATCH /me/settings). La clave nunca se expone: solo `hasApiKey`. */
 export interface MySettings {
   readonly uiLanguage: string;
+  /**
+   * Subcarpeta de juegos efectiva del usuario; cadena vacía = la raíz de juegos entera
+   * (add-configurable-games-folder, D2).
+   */
+  readonly gamesDir: string;
   readonly llm: {
     readonly provider: LlmProviderKind;
     readonly baseUrl: string | null;
@@ -134,6 +146,8 @@ export interface MySettings {
  */
 export interface SettingsPatchPayload {
   readonly uiLanguage?: string;
+  /** Subcarpeta de juegos: cadena la fija, `null` elimina el override (vuelve a la raíz). */
+  readonly gamesDir?: string | null;
   readonly llm?: {
     readonly provider?: LlmProviderKind | null;
     readonly baseUrl?: string | null;

@@ -35,6 +35,8 @@ export interface SettingsPatch {
         readonly dailyTokenBudget?: number | null | undefined;
       }
     | undefined;
+  /** Carpeta de juegos: subcarpeta relativa la fija, `null` la elimina (raíz), ausente no cambia. */
+  readonly gamesDir?: string | null | undefined;
 }
 
 type Changes<T> = Partial<Record<keyof T, T[keyof T] | null>>;
@@ -73,10 +75,22 @@ export function applySettingsPatch(
     current?.quotas,
     patch.quotas as Changes<QuotasOverride>,
   );
-  if (llm === undefined && thresholds === undefined && quotas === undefined) return null;
+  // Campo de raíz (como uiLanguage en el usuario): `null` borra el override, cadena lo fija.
+  let gamesDir = current?.gamesDir;
+  if (patch.gamesDir === null) gamesDir = undefined;
+  else if (patch.gamesDir !== undefined) gamesDir = patch.gamesDir;
+  if (
+    llm === undefined &&
+    thresholds === undefined &&
+    quotas === undefined &&
+    gamesDir === undefined
+  ) {
+    return null;
+  }
   return {
     ...(llm !== undefined ? { llm } : {}),
     ...(thresholds !== undefined ? { thresholds } : {}),
     ...(quotas !== undefined ? { quotas } : {}),
+    ...(gamesDir !== undefined ? { gamesDir } : {}),
   };
 }

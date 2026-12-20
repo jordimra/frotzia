@@ -9,8 +9,10 @@ poder reanudar, editar o deshacer.
 
 - **Motor `dfrotz`**: un proceso por partida lanzado con `spawn` sin shell, límites globales y por
   usuario, timeouts de turno e inactividad, y control de concurrencia por versión (`409`).
-- **Catálogo**: historias leídas solo desde `STORIES_DIR` (resuelto con `realpath`). Detección del
-  idioma del juego y del verbo de guardado, corregibles por un administrador.
+- **Catálogo**: historias leídas solo desde `STORIES_DIR` (resuelto con `realpath`), que actúa de
+  raíz del árbol de juegos: cada usuario puede acotarlo a una subcarpeta desde Ajustes. Detección del
+  idioma del juego y del verbo de guardado, corregibles por un administrador. Si el fichero de una
+  partida desaparece, la partida pasa a solo lectura (historial y borrado) hasta que vuelva.
 - **Saves y rollback**: un save Quetzal por turno, validado contra la cabecera IFhd antes de
   restaurar. Rehidratación automática tras reiniciar el servidor, edición de turnos y `/deshacer`.
 - **Capa LLM intercambiable** (API compatible con OpenAI): traducción de entrada con
@@ -103,7 +105,8 @@ Variables principales (la lista completa está en `.env.example` y `server/src/c
   comprobación de `Origin`).
 - **MongoDB**: `MONGODB_URI` (replica set `rs0`), `MONGODB_DB`. Con compose se sobrescribe con el
   servicio `mongodb`.
-- **Historias y dfrotz**: `STORIES_DIR`, `DFROTZ_PATH`, `SAVE_TMP_DIR`.
+- **Historias y dfrotz**: `STORIES_DIR` (raíz del árbol de juegos; la subcarpeta por usuario se fija
+  en Ajustes), `DFROTZ_PATH`, `SAVE_TMP_DIR`.
 - **OAuth**: `OAUTH_GOOGLE_CLIENT_ID/SECRET`, `OAUTH_GITHUB_CLIENT_ID/SECRET`, `SESSION_TTL_DAYS`,
   `ADMIN_IDENTITIES` (lista `provider:externalId` opcional).
 - **LLM**: `LLM_PROVIDER` (`openai` por defecto, o `ollama`), `LLM_BASE_URL`, `LLM_MODEL`,
@@ -196,7 +199,8 @@ docker compose -f docker-compose.prod.yml up -d --build
 - Usa el `.env` de producción. `NODE_ENV=production` se fuerza en el compose.
 - MongoDB no publica ningún puerto; solo es accesible desde la red interna de compose.
 - Los datos viven en el volumen `mongo-data`. Las historias se montan en solo lectura desde
-  `STORIES_DIR` (obligatoria). `dfrotz` va dentro de la imagen.
+  `STORIES_DIR` (obligatoria), que es la raíz del árbol de juegos; la subcarpeta de cada usuario se
+  elige en Ajustes. `dfrotz` va dentro de la imagen.
 - El primer usuario que inicie sesión en una instalación limpia queda como administrador.
 
 Comprobaciones tras el arranque:
@@ -214,7 +218,7 @@ npm run fixtures          # historias de prueba en fixtures/stories/
 npm run check             # comprueba configuración, dfrotz, historias y MongoDB sin arrancar
 npm run dev               # compila, vigila servidor y cliente, y arranca en http://localhost:3000
 npm run lint
-npm run format:check      # hoy falla en openspec/ (ficheros sin formatear, deuda conocida)
+npm run format:check      # comprueba el formato con Prettier
 ```
 
 `npm run dev` necesita en `.env` (o en `FROTZIA_ENV_FILE`) una `MONGODB_URI` con replica set, una

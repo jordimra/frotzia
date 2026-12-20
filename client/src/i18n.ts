@@ -15,6 +15,10 @@ export interface Dict {
   readonly games: string;
   readonly newGame: string;
   readonly noGames: string;
+  readonly moreGames: string;
+  readonly gamesFilter: string;
+  readonly sortAZ: string;
+  readonly sortZA: string;
   readonly loginNoMethods: string;
   readonly loginDevLabel: string;
   readonly loginDevSubmit: string;
@@ -48,6 +52,8 @@ export interface Dict {
   readonly errorGeneric: string;
   readonly settings: string;
   readonly uiLanguage: string;
+  readonly settingsGamesDir: string;
+  readonly settingsGamesDirHelp: string;
   readonly playerLanguage: string;
   readonly gameLanguage: string;
   readonly styling: string;
@@ -59,10 +65,13 @@ export interface Dict {
   readonly errorCreationFailed: string;
   readonly errorSaveUnavailable: string;
   readonly errorSessionEnded: string;
+  readonly errorGameUnavailable: string;
   readonly noSaveWarning: string;
   readonly noSaveConfirm: string;
   readonly noSaveNotice: string;
   readonly lockedGame: string;
+  readonly gameUnavailableMark: string;
+  readonly gameUnavailableBanner: string;
   readonly settingsSectionInterface: string;
   readonly settingsSectionLlm: string;
   readonly settingsSectionAdvanced: string;
@@ -97,6 +106,10 @@ const EN: Dict = {
   games: "Your games",
   newGame: "New game",
   noGames: "You have no games yet.",
+  moreGames: "More games…",
+  gamesFilter: "Filter by title",
+  sortAZ: "A–Z",
+  sortZA: "Z–A",
   loginNoMethods: "No sign-in method is configured on this server.",
   loginDevLabel: "Name (development login)",
   loginDevSubmit: "Enter",
@@ -130,6 +143,8 @@ const EN: Dict = {
   errorGeneric: "Something went wrong. Your text was kept.",
   settings: "Settings",
   uiLanguage: "Interface language",
+  settingsGamesDir: "Games folder",
+  settingsGamesDirHelp: "Subfolder inside the games folder. Empty uses the whole folder.",
   playerLanguage: "Writing language",
   gameLanguage: "Game language",
   styling: "Styling",
@@ -142,11 +157,15 @@ const EN: Dict = {
   errorCreationFailed: "The game could not be started. Please try again.",
   errorSaveUnavailable: "This game cannot be saved, so its turns cannot be edited.",
   errorSessionEnded: "This game has ended and cannot be continued.",
+  errorGameUnavailable: "The game for this session is no longer available.",
   noSaveWarning: "This game cannot be saved.",
   noSaveConfirm:
     "This game cannot be saved: the game will not be stored, and if you leave it you will not be able to continue it. Do you want to start it anyway?",
   noSaveNotice: "This game is not saved. If you leave it, you will not be able to continue it.",
   lockedGame: "Finished game",
+  gameUnavailableMark: "Game not available",
+  gameUnavailableBanner:
+    "The game for this session is no longer available. You can read the history and delete the game, but you cannot play it.",
   settingsSectionInterface: "Interface",
   settingsSectionLlm: "Language model (LLM)",
   settingsSectionAdvanced: "Advanced",
@@ -183,6 +202,10 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Tus partidas",
     newGame: "Nueva partida",
     noGames: "Aún no tienes partidas.",
+    moreGames: "Más juegos…",
+    gamesFilter: "Filtrar por título",
+    sortAZ: "A–Z",
+    sortZA: "Z–A",
     loginNoMethods: "Este servidor no tiene ningún método de inicio de sesión configurado.",
     loginDevLabel: "Nombre (login de desarrollo)",
     loginDevSubmit: "Entrar",
@@ -216,6 +239,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     errorGeneric: "Algo salió mal. Tu texto se ha conservado.",
     settings: "Ajustes",
     uiLanguage: "Idioma de la interfaz",
+    settingsGamesDir: "Carpeta de juegos",
+    settingsGamesDirHelp: "Subcarpeta dentro de la carpeta de juegos. Vacía usa la carpeta entera.",
     playerLanguage: "Idioma de escritura",
     gameLanguage: "Idioma del juego",
     styling: "Estilización",
@@ -228,11 +253,15 @@ const DICTS: Record<UiLanguage, Dict> = {
     errorCreationFailed: "No se pudo iniciar la partida. Inténtalo de nuevo.",
     errorSaveUnavailable: "Este juego no se puede guardar, así que sus turnos no se pueden editar.",
     errorSessionEnded: "Esta partida ha terminado y no puede continuarse.",
+    errorGameUnavailable: "El juego de esta partida ya no está disponible.",
     noSaveWarning: "Este juego no se puede guardar.",
     noSaveConfirm:
       "Este juego no se puede guardar: la partida no se almacenará y, si la abandonas, no podrás continuarla. ¿Quieres empezarla de todos modos?",
     noSaveNotice: "Esta partida no se guarda. Si la abandonas, no podrás continuarla.",
     lockedGame: "Partida finalizada",
+    gameUnavailableMark: "Juego no disponible",
+    gameUnavailableBanner:
+      "El juego de esta partida ya no está disponible. Puedes leer el historial y borrar la partida, pero no jugar.",
     settingsSectionInterface: "Interfaz",
     settingsSectionLlm: "Modelo de lenguaje (LLM)",
     settingsSectionAdvanced: "Avanzado",
@@ -266,6 +295,10 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Deine Spiele",
     newGame: "Neues Spiel",
     noGames: "Du hast noch keine Spiele.",
+    moreGames: "Weitere Spiele…",
+    gamesFilter: "Nach Titel filtern",
+    sortAZ: "A–Z",
+    sortZA: "Z–A",
     loginNoMethods: "Auf diesem Server ist keine Anmeldemethode eingerichtet.",
     loginDevLabel: "Name (Entwicklungs-Login)",
     loginDevSubmit: "Anmelden",
@@ -301,6 +334,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     errorGeneric: "Etwas ist schiefgelaufen. Dein Text wurde behalten.",
     settings: "Einstellungen",
     uiLanguage: "Oberflächensprache",
+    settingsGamesDir: "Spieleordner",
+    settingsGamesDirHelp: "Unterordner im Spieleordner. Leer nutzt den gesamten Ordner.",
     playerLanguage: "Schreibsprache",
     gameLanguage: "Spielsprache",
     styling: "Stilisierung",
@@ -314,12 +349,16 @@ const DICTS: Record<UiLanguage, Dict> = {
     errorSaveUnavailable:
       "Dieses Spiel kann nicht gespeichert werden, daher lassen sich seine Züge nicht bearbeiten.",
     errorSessionEnded: "Diese Partie ist beendet und kann nicht fortgesetzt werden.",
+    errorGameUnavailable: "Das Spiel zu dieser Partie ist nicht mehr verfügbar.",
     noSaveWarning: "Dieses Spiel kann nicht gespeichert werden.",
     noSaveConfirm:
       "Dieses Spiel kann nicht gespeichert werden: Die Partie wird nicht gespeichert, und wenn du sie verlässt, kannst du sie nicht fortsetzen. Willst du sie trotzdem starten?",
     noSaveNotice:
       "Diese Partie wird nicht gespeichert. Wenn du sie verlässt, kannst du sie nicht fortsetzen.",
     lockedGame: "Beendete Partie",
+    gameUnavailableMark: "Spiel nicht verfügbar",
+    gameUnavailableBanner:
+      "Das Spiel zu dieser Partie ist nicht mehr verfügbar. Du kannst den Verlauf lesen und die Partie löschen, aber nicht spielen.",
     settingsSectionInterface: "Oberfläche",
     settingsSectionLlm: "Sprachmodell (LLM)",
     settingsSectionAdvanced: "Erweitert",
@@ -353,6 +392,10 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Tes parties",
     newGame: "Nouvelle partie",
     noGames: "Tu n’as encore aucune partie.",
+    moreGames: "Plus de jeux…",
+    gamesFilter: "Filtrer par titre",
+    sortAZ: "A–Z",
+    sortZA: "Z–A",
     loginNoMethods: "Aucune méthode de connexion n’est configurée sur ce serveur.",
     loginDevLabel: "Nom (connexion de développement)",
     loginDevSubmit: "Entrer",
@@ -386,6 +429,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     errorGeneric: "Une erreur est survenue. Ton texte a été conservé.",
     settings: "Réglages",
     uiLanguage: "Langue de l’interface",
+    settingsGamesDir: "Dossier de jeux",
+    settingsGamesDirHelp: "Sous-dossier du dossier de jeux. Vide utilise le dossier entier.",
     playerLanguage: "Langue d’écriture",
     gameLanguage: "Langue du jeu",
     styling: "Stylisation",
@@ -399,12 +444,16 @@ const DICTS: Record<UiLanguage, Dict> = {
     errorSaveUnavailable:
       "Ce jeu ne peut pas être sauvegardé : ses tours ne peuvent donc pas être modifiés.",
     errorSessionEnded: "Cette partie est terminée et ne peut pas être poursuivie.",
+    errorGameUnavailable: "Le jeu de cette partie n’est plus disponible.",
     noSaveWarning: "Ce jeu ne peut pas être sauvegardé.",
     noSaveConfirm:
       "Ce jeu ne peut pas être sauvegardé : la partie ne sera pas conservée et, si tu la quittes, tu ne pourras pas la reprendre. Veux-tu quand même la commencer ?",
     noSaveNotice:
       "Cette partie n’est pas sauvegardée. Si tu la quittes, tu ne pourras pas la reprendre.",
     lockedGame: "Partie terminée",
+    gameUnavailableMark: "Jeu indisponible",
+    gameUnavailableBanner:
+      "Le jeu de cette partie n’est plus disponible. Tu peux lire l’historique et supprimer la partie, mais pas jouer.",
     settingsSectionInterface: "Interface",
     settingsSectionLlm: "Modèle de langage (LLM)",
     settingsSectionAdvanced: "Avancé",
@@ -438,6 +487,10 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Le tue partite",
     newGame: "Nuova partita",
     noGames: "Non hai ancora partite.",
+    moreGames: "Altri giochi…",
+    gamesFilter: "Filtra per titolo",
+    sortAZ: "A–Z",
+    sortZA: "Z–A",
     loginNoMethods: "Nessun metodo di accesso è configurato su questo server.",
     loginDevLabel: "Nome (accesso di sviluppo)",
     loginDevSubmit: "Entra",
@@ -473,6 +526,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     errorGeneric: "Qualcosa è andato storto. Il tuo testo è stato conservato.",
     settings: "Impostazioni",
     uiLanguage: "Lingua dell’interfaccia",
+    settingsGamesDir: "Cartella giochi",
+    settingsGamesDirHelp: "Sottocartella della cartella giochi. Vuota usa la cartella intera.",
     playerLanguage: "Lingua di scrittura",
     gameLanguage: "Lingua di gioco",
     styling: "Stilizzazione",
@@ -486,11 +541,15 @@ const DICTS: Record<UiLanguage, Dict> = {
     errorSaveUnavailable:
       "Questo gioco non può essere salvato, quindi i suoi turni non possono essere modificati.",
     errorSessionEnded: "Questa partita è terminata e non può essere continuata.",
+    errorGameUnavailable: "Il gioco di questa partita non è più disponibile.",
     noSaveWarning: "Questo gioco non può essere salvato.",
     noSaveConfirm:
       "Questo gioco non può essere salvato: la partita non verrà conservata e, se la abbandoni, non potrai continuarla. Vuoi iniziare comunque?",
     noSaveNotice: "Questa partita non viene salvata. Se la abbandoni, non potrai continuarla.",
     lockedGame: "Partita terminata",
+    gameUnavailableMark: "Gioco non disponibile",
+    gameUnavailableBanner:
+      "Il gioco di questa partita non è più disponibile. Puoi leggere la cronologia ed eliminare la partita, ma non giocare.",
     settingsSectionInterface: "Interfaccia",
     settingsSectionLlm: "Modello di linguaggio (LLM)",
     settingsSectionAdvanced: "Avanzate",
@@ -524,6 +583,10 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Os teus jogos",
     newGame: "Novo jogo",
     noGames: "Ainda não tens jogos.",
+    moreGames: "Mais jogos…",
+    gamesFilter: "Filtrar por título",
+    sortAZ: "A–Z",
+    sortZA: "Z–A",
     loginNoMethods: "Nenhum método de início de sessão está configurado neste servidor.",
     loginDevLabel: "Nome (início de sessão de desenvolvimento)",
     loginDevSubmit: "Entrar",
@@ -558,6 +621,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     errorGeneric: "Algo correu mal. O teu texto foi mantido.",
     settings: "Definições",
     uiLanguage: "Idioma da interface",
+    settingsGamesDir: "Pasta de jogos",
+    settingsGamesDirHelp: "Subpasta dentro da pasta de jogos. Vazia usa a pasta inteira.",
     playerLanguage: "Idioma de escrita",
     gameLanguage: "Idioma do jogo",
     styling: "Estilização",
@@ -571,11 +636,15 @@ const DICTS: Record<UiLanguage, Dict> = {
     errorSaveUnavailable:
       "Este jogo não pode ser guardado, por isso os seus turnos não podem ser editados.",
     errorSessionEnded: "Esta partida acabou e não pode ser retomada.",
+    errorGameUnavailable: "O jogo desta partida já não está disponível.",
     noSaveWarning: "Este jogo não pode ser guardado.",
     noSaveConfirm:
       "Este jogo não pode ser guardado: a partida não será guardada e, se a abandonares, não poderás continuá-la. Queres começar na mesma?",
     noSaveNotice: "Esta partida não é guardada. Se a abandonares, não poderás continuá-la.",
     lockedGame: "Partida terminada",
+    gameUnavailableMark: "Jogo indisponível",
+    gameUnavailableBanner:
+      "O jogo desta partida já não está disponível. Podes ler o histórico e apagar a partida, mas não jogar.",
     settingsSectionInterface: "Interface",
     settingsSectionLlm: "Modelo de linguagem (LLM)",
     settingsSectionAdvanced: "Avançado",

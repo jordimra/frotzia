@@ -37,7 +37,7 @@ describe("docs/api.md (10.3)", () => {
     client: stub,
     repos: stub,
     pool: stub,
-    catalog: [],
+    catalogFor: async () => [],
     dfrotzPath: "/x",
     saveTmpDir: "/x",
     limits: { turnTimeoutMs: 1, turnQuiescenceMs: 1, maxOutputChars: 1 },
