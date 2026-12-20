@@ -528,67 +528,82 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                               editing ? "" : "cursor-pointer hover:bg-zinc-50"
                             }`}
                           >
-                            <td className="px-2 py-2 align-middle">
-                              <span className="text-sm font-medium text-zinc-900">{g.title}</span>
-                              {gamesSaved === g.id && (
-                                <span role="status" className="ml-2 text-xs text-zinc-600">
-                                  {dict.adminGameSaved}
-                                </span>
-                              )}
+                            <td className="px-2 py-2">
+                              {/* Cada celda envuelve su contenido en un bloque de altura fija
+                                  (h-6): sin caja de línea ni alineación por baseline, la fila
+                                  mide exactamente lo mismo en visualización y en edición. */}
+                              <div className="flex h-6 items-center">
+                                <span className="text-sm font-medium text-zinc-900">{g.title}</span>
+                                {gamesSaved === g.id && (
+                                  <span role="status" className="ml-2 text-xs text-zinc-600">
+                                    {dict.adminGameSaved}
+                                  </span>
+                                )}
+                              </div>
                             </td>
-                            <td className="px-2 py-2 align-middle">
+                            <td className="px-2 py-2">
                               {editing ? (
-                                <select
-                                  aria-label={dict.gameLanguage}
-                                  className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
-                                  value={form.language}
-                                  onClick={(e) => e.stopPropagation()}
-                                  onChange={(e) => setGameField(g.id, "language", e.target.value)}
-                                >
-                                  {g.gameLanguage === null && (
-                                    <option value="">{dict.adminGameNotSet}</option>
-                                  )}
-                                  {UI_LANGUAGES.map((l) => (
-                                    <option key={l} value={l}>
-                                      {l}
-                                    </option>
-                                  ))}
-                                </select>
+                                <div className="flex h-6 items-center">
+                                  <select
+                                    aria-label={dict.gameLanguage}
+                                    className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
+                                    value={form.language}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onChange={(e) => setGameField(g.id, "language", e.target.value)}
+                                  >
+                                    {g.gameLanguage === null && (
+                                      <option value="">{dict.adminGameNotSet}</option>
+                                    )}
+                                    {UI_LANGUAGES.map((l) => (
+                                      <option key={l} value={l}>
+                                        {l}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
                               ) : (
-                                <span className="inline-flex h-6 items-center text-zinc-700">
-                                  {g.gameLanguage ?? dict.adminGameNotSet}
-                                </span>
+                                <div className="flex h-6 items-center">
+                                  <span className="text-zinc-700">
+                                    {g.gameLanguage ?? dict.adminGameNotSet}
+                                  </span>
+                                </div>
                               )}
                             </td>
-                            <td className="px-2 py-2 align-middle">
+                            <td className="px-2 py-2">
                               {editing ? (
-                                <input
-                                  aria-label={dict.adminSaveVerb}
-                                  className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
-                                  type="text"
-                                  value={form.saveVerb}
-                                  onClick={(e) => e.stopPropagation()}
-                                  onChange={(e) => setGameField(g.id, "saveVerb", e.target.value)}
-                                />
+                                <div className="flex h-6 items-center">
+                                  <input
+                                    aria-label={dict.adminSaveVerb}
+                                    className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
+                                    type="text"
+                                    value={form.saveVerb}
+                                    onClick={(e) => e.stopPropagation()}
+                                    onChange={(e) => setGameField(g.id, "saveVerb", e.target.value)}
+                                  />
+                                </div>
                               ) : (
-                                <span className="inline-flex h-6 items-center text-zinc-700">{g.saveVerb}</span>
+                                <div className="flex h-6 items-center">
+                                  <span className="text-zinc-700">{g.saveVerb}</span>
+                                </div>
                               )}
                             </td>
-                            <td className="px-2 py-2 text-right align-middle">
+                            <td className="px-2 py-2">
                               {editing && (
-                                <button
-                                  type="button"
-                                  disabled={gamesBusy === g.id}
-                                  aria-busy={gamesBusy === g.id}
-                                  aria-label={dict.settingsSave}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    void saveGame(g);
-                                  }}
-                                  className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50"
-                                >
-                                  <SaveIcon />
-                                </button>
+                                <div className="flex h-6 items-center justify-end">
+                                  <button
+                                    type="button"
+                                    disabled={gamesBusy === g.id}
+                                    aria-busy={gamesBusy === g.id}
+                                    aria-label={dict.settingsSave}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      void saveGame(g);
+                                    }}
+                                    className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50"
+                                  >
+                                    <SaveIcon />
+                                  </button>
+                                </div>
                               )}
                             </td>
                           </tr>
