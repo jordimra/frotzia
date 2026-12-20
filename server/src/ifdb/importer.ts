@@ -55,7 +55,7 @@ export interface ImportDeps {
   /** Recarga el catálogo vivo tras importar (D5). */
   readonly reload: () => Promise<void>;
   /** Inyectable para pruebas; por defecto, `fetch` global. */
-  readonly fetch?: typeof fetch;
+  readonly fetch?: typeof fetch | undefined;
 }
 
 /** `gameId` estable derivado del TUID (D4). */
