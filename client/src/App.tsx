@@ -833,11 +833,22 @@ export function App() {
           </div>
         </div>
       </nav>
-      {/* Minisidebar del panel colapsado (escritorio): las acciones principales conservan su
-          posición —«Nueva partida» y «Biblioteca» arriba, usuario abajo— como botones de solo
-          icono. Bajo md el panel es una superposición y el riel no se muestra. */}
+      {/* Minisidebar del panel colapsado (escritorio): el toggle del panel encabeza el riel y,
+          debajo, las acciones principales conservan su posición —«Nueva partida» y «Biblioteca»
+          arriba, usuario abajo— como botones de solo icono. Bajo md el panel es una superposición
+          y el riel no se muestra. */}
       {!navOpen && (
         <div className="hidden w-12 shrink-0 flex-col items-center gap-1 border-r border-zinc-200 bg-zinc-50 p-2 md:flex">
+          <button
+            type="button"
+            aria-label={dict.games}
+            aria-expanded={false}
+            title={dict.games}
+            onClick={() => setNavOpen(true)}
+            className="rounded-md p-2 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
+          >
+            <PanelIcon />
+          </button>
           <button
             type="button"
             aria-label={dict.newGame}

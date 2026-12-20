@@ -244,7 +244,7 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     expect(within(header!).getByRole("button", { name: "Deine Spiele" })).toBeTruthy();
   });
 
-  it("al colapsar el panel, el minisidebar conserva Nueva partida, Biblioteca y Usuario", async () => {
+  it("al colapsar el panel, el minisidebar conserva el toggle, Nueva partida, Biblioteca y Usuario", async () => {
     vi.mocked(api.me).mockResolvedValue(me);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
     vi.mocked(api.listGames).mockResolvedValue({ games: [] });
@@ -258,6 +258,9 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     // Oculto bajo md (el panel es allí una superposición) y visible en escritorio.
     expect(rail.className).toContain("hidden");
     expect(rail.className).toContain("md:flex");
+    // El toggle del panel encabeza el riel: primer botón, encima de «Nueva partida».
+    const railButtons = within(rail).getAllByRole("button");
+    expect(railButtons[0]!.getAttribute("aria-label")).toBe("Deine Spiele");
     // «Nueva partida» del riel abre el diálogo de creación.
     fireEvent.click(within(rail).getByRole("button", { name: "Neues Spiel" }));
     expect(
@@ -275,6 +278,10 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     const menu = await screen.findByRole("menu");
     expect(within(menu).getByRole("menuitem", { name: "Einstellungen" })).toBeTruthy();
     expect(within(menu).getByRole("menuitem", { name: "Abmelden" })).toBeTruthy();
+    // El toggle del riel reabre el panel: el riel se desmonta y la cabecera colapsada también.
+    fireEvent.click(railButtons[0]!);
+    expect(screen.queryByRole("navigation")!.className).not.toContain("-translate-x-full");
+    expect(document.querySelector("header")).toBeNull();
   });
 
   it("con partida abierta la cabecera la renderiza la conversación (cabecera única)", async () => {
