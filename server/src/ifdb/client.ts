@@ -73,8 +73,10 @@ const searchSchema = z.object({
       z.object({
         tuid: z.string().min(1),
         title: z.string().min(1),
-        author: z.string().optional(),
-        devsys: z.string().optional(),
+        // IFDB declara «sin datos» como null (p. ej. devsys en juegos sin sistema
+        // conocido): los opcionales aceptan null y se normalizan a "" más abajo.
+        author: z.string().nullish(),
+        devsys: z.string().nullish(),
       }),
     )
     .default([]),
@@ -82,13 +84,13 @@ const searchSchema = z.object({
 
 const viewgameSchema = z.object({
   identification: z
-    .object({ format: z.string().min(1).optional() })
+    .object({ format: z.string().min(1).nullish() })
     .optional()
     .default({}),
   bibliographic: z.object({
     title: z.string().min(1),
-    author: z.string().optional(),
-    description: z.string().optional(),
+    author: z.string().nullish(),
+    description: z.string().nullish(),
   }),
   ifdb: z.object({
     tuid: z.string().min(1),
@@ -98,9 +100,9 @@ const viewgameSchema = z.object({
           .array(
             z.object({
               url: z.string().min(1),
-              title: z.string().optional(),
-              isGame: z.boolean().optional(),
-              format: z.string().optional(),
+              title: z.string().nullish(),
+              isGame: z.boolean().nullish(),
+              format: z.string().nullish(),
             }),
           )
           .optional(),
@@ -195,7 +197,8 @@ export async function getIfdbGame(tuid: string, opts: IfdbClientOptions): Promis
     title: d.bibliographic.title,
     author: d.bibliographic.author ?? "",
     format: d.identification.format ?? null,
-    description: d.bibliographic.description,
+    // nullish: IFDB declara «sin descripción» como null o ausente; el tipo usa undefined.
+    description: d.bibliographic.description ?? undefined,
     downloads: (d.ifdb.downloads.links ?? []).map((l) => ({
       title: l.title ?? null,
       format: l.format ?? null,

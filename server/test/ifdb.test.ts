@@ -95,6 +95,24 @@ describe("cliente IFDB", () => {
     expect(url).toContain("https://ifdb.org/search?json&game&searchfor=juego");
   });
 
+  it("searchIfdbGames tolera los null del contrato real de IFDB", async () => {
+    // IFDB declara «sin datos» como null (p. ej. devsys de «Zork 1»): un solo null en
+    // los resultados no debe invalidar toda la búsqueda (fix verificado contra la API real).
+    const doFetch = vi.fn(async () =>
+      jsonResponse({
+        games: [
+          { tuid: "t1", title: "Juego", author: null, devsys: null },
+          { tuid: "t2", title: "Otro", author: "Ana", devsys: "C" },
+        ],
+      }),
+    );
+    const res = await searchIfdbGames("juego", { ...opts, fetch: doFetch as typeof fetch });
+    expect(res).toEqual([
+      { tuid: "t1", title: "Juego", author: "", devsys: "" },
+      { tuid: "t2", title: "Otro", author: "Ana", devsys: "C" },
+    ]);
+  });
+
   it("una búsqueda sin coincidencias devuelve lista vacía", async () => {
     const doFetch = vi.fn(async () => jsonResponse({ games: [] }));
     await expect(
@@ -172,6 +190,28 @@ describe("cliente IFDB", () => {
     const doFetch = vi.fn(async () => jsonResponse(gameJson()));
     const game = await getIfdbGame("abc123", { ...opts, fetch: doFetch as typeof fetch });
     expect(game.description).toBeUndefined();
+  });
+
+  it("getIfdbGame tolera los null del contrato real de IFDB", async () => {
+    const doFetch = vi.fn(async () =>
+      jsonResponse({
+        identification: { format: null },
+        bibliographic: { title: "Mi juego", author: null, description: null },
+        ifdb: {
+          tuid: "abc123",
+          downloads: {
+            links: [{ url: "https://ifarchive.org/x", title: null, isGame: null, format: null }],
+          },
+        },
+      }),
+    );
+    const game = await getIfdbGame("abc123", { ...opts, fetch: doFetch as typeof fetch });
+    expect(game.format).toBeNull();
+    expect(game.author).toBe("");
+    expect(game.description).toBeUndefined();
+    expect(game.downloads).toEqual([
+      { title: null, format: null, isGame: false, url: "https://ifarchive.org/x" },
+    ]);
   });
 });
 
