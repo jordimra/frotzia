@@ -51,7 +51,9 @@ services:
       - "${HOST_PORT:-3000}:${PORT:-3000}"
     volumes:
       # dfrotz viene compilado en la imagen. Para usar otro binario, ver el override en README.md.
-      - "${STORIES_DIR:?Define STORIES_DIR en .env}:/srv/stories:ro"
+      # Con escritura: la curaduría de descripciones y la importación IFDB graban catalog.json
+      # (y descargas .z5) en el directorio de historias. El contenedor corre como usuario node.
+      - "${STORIES_DIR:?Define STORIES_DIR en .env}:/srv/stories:rw"
     healthcheck:
       test:
         - CMD

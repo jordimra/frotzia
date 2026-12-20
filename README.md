@@ -195,8 +195,10 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 - Usa el `.env` de producción. `NODE_ENV=production` se fuerza en el compose.
 - MongoDB no publica ningún puerto; solo es accesible desde la red interna de compose.
-- Los datos viven en el volumen `mongo-data`. Las historias se montan en solo lectura desde
-  `STORIES_DIR` (obligatoria). `dfrotz` va dentro de la imagen.
+- Los datos viven en el volumen `mongo-data`. Las historias se montan desde `STORIES_DIR`
+  (obligatoria) con escritura: la curaduría de descripciones y la importación IFDB graban
+  `catalog.json` (y descargas `.z5`) en él; el directorio del host debe permitir escribir al
+  usuario `node` (uid 1000) del contenedor. `dfrotz` va dentro de la imagen.
 - El primer usuario que inicie sesión en una instalación limpia queda como administrador.
 
 Comprobaciones tras el arranque:

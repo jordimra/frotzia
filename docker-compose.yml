@@ -50,8 +50,9 @@ services:
       - "${HOST_PORT:-3000}:${PORT:-3000}"
     volumes:
       # dfrotz viene compilado en la imagen. Para usar otro binario, ver el override en README.md.
-      # Carpeta de historias del host, solo lectura (por defecto, las de fixtures/ del repositorio)
-      - "${STORIES_DIR:-./fixtures/stories}:/srv/stories:ro"
+      # Carpeta de historias del host con escritura (por defecto, las de fixtures/ del repositorio):
+      # la curaduría de descripciones y la importación IFDB graban catalog.json en ella
+      - "${STORIES_DIR:-./fixtures/stories}:/srv/stories:rw"
 
 volumes:
   mongo-data:

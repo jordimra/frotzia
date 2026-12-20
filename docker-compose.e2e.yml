@@ -75,4 +75,5 @@ services:
     ports:
       - "${E2E_PORT:-3100}:3000"
     volumes:
-      - "${E2E_STORIES:-./fixtures/stories}:/srv/stories:ro"
+      # Con escritura: la curaduría y la importación IFDB graban catalog.json en el directorio.
+      - "${E2E_STORIES:-./fixtures/stories}:/srv/stories:rw"
