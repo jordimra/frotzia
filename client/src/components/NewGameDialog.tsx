@@ -24,11 +24,12 @@ interface Props {
 }
 
 /**
- * Diálogo modal de creación de partida (add-game-picker-to-new-game-dialog): lista de juegos con
- * filtro por título y orden conmutable A–Z/Z–A; elegir un juego revela sus opciones de
- * configuración (idioma de escritura, idioma del juego, estilización y streaming) y, si no admite
- * guardado, su aviso. Se renderiza en document.body mediante portal (mismo patrón que
- * ConfirmDialog) para cubrir toda la ventana aunque el panel lateral esté inert.
+ * Diálogo modal de creación de partida (fix-new-game-options-and-dialog-alignment): lista de juegos
+ * con filtro por título y orden conmutable A–Z/Z–A; las opciones de configuración (idioma de
+ * escritura, idioma del juego, estilización y streaming) están siempre visibles y alineadas en una
+ * columna de etiqueta fija. Elegir un juego lo marca en la lista y, si no admite guardado, muestra
+ * su aviso. Se renderiza en document.body mediante portal (mismo patrón que ConfirmDialog) para
+ * cubrir toda la ventana aunque el panel lateral esté inert.
  *
  * Los ajustes se recuerdan entre creaciones (última selección guardada en localStorage) y, mientras
  * `pending`, el diálogo queda bloqueado con un indicador de progreso: el POST de creación responde
@@ -109,17 +110,17 @@ export function NewGameDialog({ dict, games, pending = false, onCreate, onCancel
             </ul>
           </>
         )}
-        {selectedGame !== undefined && (
+        {selectedGame !== undefined && !selectedGame.savesSupported && (
+          <p className="notice notice-warning m-0 rounded-md border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            {dict.noSaveConfirm}
+          </p>
+        )}
+        {games.length > 0 && (
           <>
-            {!selectedGame.savesSupported && (
-              <p className="notice notice-warning m-0 rounded-md border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                {dict.noSaveConfirm}
-              </p>
-            )}
             <label className="flex items-center gap-2 text-sm text-zinc-700">
-              {dict.playerLanguage}
+              <span className="w-48 shrink-0">{dict.playerLanguage}</span>
               <select
-                className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
+                className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                 value={playerLanguage}
                 onChange={(e) => setPlayerLanguage(e.target.value)}
               >
@@ -131,9 +132,9 @@ export function NewGameDialog({ dict, games, pending = false, onCreate, onCancel
               </select>
             </label>
             <label className="flex items-center gap-2 text-sm text-zinc-700">
-              {dict.gameLanguage}
+              <span className="w-48 shrink-0">{dict.gameLanguage}</span>
               <select
-                className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
+                className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                 value={gameLanguage}
                 onChange={(e) => setGameLanguage(e.target.value)}
               >
@@ -145,20 +146,22 @@ export function NewGameDialog({ dict, games, pending = false, onCreate, onCancel
               </select>
             </label>
             <label className="flex items-center gap-2 text-sm text-zinc-700">
+              <span className="w-48 shrink-0">{dict.styling}</span>
               <input
                 type="checkbox"
+                className="shrink-0"
                 checked={stylingEnabled}
                 onChange={(e) => setStylingEnabled(e.target.checked)}
               />
-              {dict.styling}
             </label>
             <label className="flex items-center gap-2 text-sm text-zinc-700">
+              <span className="w-48 shrink-0">{dict.streaming}</span>
               <input
                 type="checkbox"
+                className="shrink-0"
                 checked={streaming}
                 onChange={(e) => setStreaming(e.target.checked)}
               />
-              {dict.streaming}
             </label>
           </>
         )}

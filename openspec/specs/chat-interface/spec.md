@@ -430,19 +430,24 @@ La interfaz SHALL mostrar un panel lateral con el listado de las partidas del us
 - **WHEN** el usuario no tiene ninguna partida
 - **THEN** el panel muestra el botón «Nueva partida» y un mensaje que indica que no hay partidas
 
-### Requirement: Diálogo de configuración inicial al crear partida
+### Requirement: Diálogo de nueva partida
 
-Al pulsar «Nueva partida» en el panel lateral, la interfaz SHALL mostrar un diálogo modal sobre toda la ventana con la lista de juegos del catálogo, con filtro por título y orden conmutable (A–Z/Z–A). Elegir un juego MUST revelar sus opciones: idioma de escritura, idioma del juego (`auto` por defecto), estilización y streaming; si no admite guardado, MUST incluir su aviso. Confirmar MUST estar deshabilitado hasta elegir juego y, al confirmarse, el diálogo MUST cerrarse de inmediato.
+Al pulsar «Nueva partida», la interfaz SHALL mostrar un diálogo modal con la lista de juegos del catálogo (filtro por título y orden A–Z/Z–A) y opciones de configuración siempre visibles y alineadas: idioma de escritura, idioma del juego (`auto` por defecto), estilización y streaming. Elegir un juego MUST marcarlo en la lista y, si no admite guardado, MUST incluir su aviso. Confirmar MUST estar deshabilitado hasta elegir juego y, al confirmarse, el diálogo MUST cerrarse de inmediato.
 
 #### Scenario: Lista de juegos con búsqueda y orden
 
 - **WHEN** el usuario abre el diálogo de configuración inicial
 - **THEN** la lista muestra todos los juegos del catálogo, con un filtro de texto que restringe por título sin distinguir mayúsculas y un conmutador de orden por título (A–Z/Z–A)
 
-#### Scenario: Elegir juego revela sus opciones
+#### Scenario: Opciones visibles sin elegir juego
+
+- **WHEN** el usuario abre el diálogo de configuración inicial
+- **THEN** las opciones de idioma de escritura, idioma del juego, estilización y streaming se muestran visibles y alineadas sin necesidad de elegir juego
+
+#### Scenario: Elegir juego marca la selección
 
 - **WHEN** el usuario elige un juego de la lista del diálogo
-- **THEN** aparecen sus opciones de configuración y, si el juego no admite guardado, su aviso; el juego elegido queda marcado en la lista
+- **THEN** el juego elegido queda marcado en la lista y, si no admite guardado, se muestra su aviso
 
 #### Scenario: Confirmar requiere juego elegido
 
@@ -456,7 +461,7 @@ Al pulsar «Nueva partida» en el panel lateral, la interfaz SHALL mostrar un di
 
 #### Scenario: El diálogo incluye el idioma del juego
 
-- **WHEN** el usuario abre el diálogo de configuración inicial y elige un juego
+- **WHEN** el usuario abre el diálogo de configuración inicial
 - **THEN** se muestra un selector de idioma del juego junto al de escritura, con `auto` preseleccionado por defecto
 
 #### Scenario: El diálogo no retiene la espera de creación

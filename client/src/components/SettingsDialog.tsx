@@ -143,7 +143,8 @@ type TestState =
  * Diálogo modal de ajustes runtime (add-runtime-settings-dialog, D8): secciones Interfaz, LLM y
  * Avanzados (plegable, oculta de primeras). Se inicializa con los valores efectivos de
  * `GET /me/settings`, guarda solo los campos sucios en un único `PATCH` y muestra los errores del
- * servidor sin cerrarse ni perder lo escrito (clave incluida).
+ * servidor sin cerrarse ni perder lo escrito (clave incluida). Las filas comparten una columna de
+ * etiqueta fija (`w-64`) para alinear todos los controles (fix-new-game-options-and-dialog-alignment).
  */
 export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
   const [settings, setSettings] = useState<MySettings | null>(null);
@@ -242,9 +243,9 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
                 {dict.settingsSectionInterface}
               </h3>
               <label className="flex items-center gap-2 text-sm text-zinc-700">
-                {dict.uiLanguage}
+                <span className="w-64 shrink-0">{dict.uiLanguage}</span>
                 <select
-                  className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
+                  className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                   value={form.uiLanguage}
                   onChange={(e) => set("uiLanguage", e.target.value)}
                 >
@@ -260,9 +261,9 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
             <section className="flex flex-col gap-2">
               <h3 className="m-0 text-sm font-medium text-zinc-800">{dict.settingsSectionLlm}</h3>
               <label className="flex items-center gap-2 text-sm text-zinc-700">
-                {dict.settingsLlmProvider}
+                <span className="w-64 shrink-0">{dict.settingsLlmProvider}</span>
                 <select
-                  className="rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
+                  className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                   value={form.provider}
                   onChange={(e) => set("provider", e.target.value as "openai" | "ollama")}
                 >
@@ -271,7 +272,7 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
                 </select>
               </label>
               <label className="flex items-center gap-2 text-sm text-zinc-700">
-                {dict.settingsLlmBaseUrl}
+                <span className="w-64 shrink-0">{dict.settingsLlmBaseUrl}</span>
                 <input
                   className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                   type="url"
@@ -280,7 +281,7 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
                 />
               </label>
               <label className="flex items-center gap-2 text-sm text-zinc-700">
-                {dict.settingsLlmModel}
+                <span className="w-64 shrink-0">{dict.settingsLlmModel}</span>
                 <input
                   className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                   type="text"
@@ -289,7 +290,7 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
                 />
               </label>
               <label className="flex items-center gap-2 text-sm text-zinc-700">
-                {dict.settingsLlmApiKey}
+                <span className="w-64 shrink-0">{dict.settingsLlmApiKey}</span>
                 <input
                   className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                   type="password"
@@ -303,7 +304,7 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
                 />
               </label>
               <label className="flex items-center gap-2 text-sm text-zinc-700">
-                {dict.settingsLlmTimeout}
+                <span className="w-64 shrink-0">{dict.settingsLlmTimeout}</span>
                 <input
                   className="w-28 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                   type="number"
@@ -337,7 +338,7 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
               </summary>
               <div className="mt-2 flex flex-col gap-2">
                 <label className="flex items-center gap-2 text-sm text-zinc-700">
-                  {dict.settingsGameLangMinText}
+                  <span className="w-64 shrink-0">{dict.settingsGameLangMinText}</span>
                   <input
                     className="w-28 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                     type="number"
@@ -347,7 +348,7 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
                   />
                 </label>
                 <label className="flex items-center gap-2 text-sm text-zinc-700">
-                  {dict.settingsGameLangConfidence}
+                  <span className="w-64 shrink-0">{dict.settingsGameLangConfidence}</span>
                   <input
                     className="w-28 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                     type="number"
@@ -359,7 +360,7 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
                   />
                 </label>
                 <label className="flex items-center gap-2 text-sm text-zinc-700">
-                  {dict.settingsInputConfidence}
+                  <span className="w-64 shrink-0">{dict.settingsInputConfidence}</span>
                   <input
                     className="w-28 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                     type="number"
@@ -371,7 +372,7 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
                   />
                 </label>
                 <label className="flex items-center gap-2 text-sm text-zinc-700">
-                  {dict.settingsRequestsPerMinute}
+                  <span className="w-64 shrink-0">{dict.settingsRequestsPerMinute}</span>
                   <input
                     className="w-28 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                     type="number"
@@ -381,7 +382,7 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
                   />
                 </label>
                 <label className="flex items-center gap-2 text-sm text-zinc-700">
-                  {dict.settingsDailyTokenBudget}
+                  <span className="w-64 shrink-0">{dict.settingsDailyTokenBudget}</span>
                   <input
                     className="w-28 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                     type="number"

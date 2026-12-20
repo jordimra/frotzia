@@ -56,21 +56,28 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
     expect(titles(dialog)).toEqual(["Advent"]);
   });
 
-  it("elegir un juego revela sus opciones y lo marca en la lista", () => {
+  it("las opciones de configuración están visibles sin elegir juego", () => {
     const { dialog } = renderDialog();
-    // Sin juego elegido no hay zona de opciones.
-    expect(within(dialog).queryByRole("combobox")).toBeNull();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
     expect(within(dialog).getAllByRole("combobox")).toHaveLength(2);
+    // Defaults de configuración: estilización activada y streaming desactivado.
+    expect(within(dialog).getByLabelText(dict.styling)).toHaveProperty("checked", true);
+    expect(within(dialog).getByLabelText(dict.streaming)).not.toHaveProperty("checked", true);
+    // Columna de etiqueta de ancho fijo: todos los controles empiezan en la misma X.
+    expect(within(dialog).getByText(dict.playerLanguage).className).toContain("w-48");
+    expect(within(dialog).getByText(dict.playerLanguage).className).toContain("shrink-0");
+  });
+
+  it("elegir un juego lo marca en la lista sin alterar las opciones", () => {
+    const { dialog } = renderDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
     expect(
       within(dialog).getByRole("button", { name: "Advent" }).getAttribute("aria-pressed"),
     ).toBe("true");
     expect(within(dialog).getByRole("button", { name: "Zoo" }).getAttribute("aria-pressed")).toBe(
       "false",
     );
-    // Defaults de configuración: estilización activada y streaming desactivado.
-    expect(within(dialog).getByLabelText(dict.styling)).toHaveProperty("checked", true);
-    expect(within(dialog).getByLabelText(dict.streaming)).not.toHaveProperty("checked", true);
+    // Las opciones siguen visibles y conservan sus valores.
+    expect(within(dialog).getAllByRole("combobox")).toHaveLength(2);
   });
 
   it("el aviso de no guardado aparece solo al elegir un juego sin guardado", () => {
