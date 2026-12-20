@@ -1227,8 +1227,8 @@ describe("App: versión y build junto al título", () => {
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
     vi.mocked(api.listGames).mockResolvedValue({ games: [] });
     render(<App />);
-    // Versión canónica (server/src/version.ts) y build UTC del bundle, ambos inyectados en
-    // tiempo de compilación por client/vite.config.ts.
+    // Versión canónica (server/src/version.ts) y build del bundle (epoch inyectado en tiempo de
+    // compilación, formateado en hora local), ambos por client/vite.config.ts.
     expect(await screen.findByText(/^v\d+\.\d+\.\d+ · build \d{8}\.\d{4}$/)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "frotzia" })).toBeTruthy();
   });

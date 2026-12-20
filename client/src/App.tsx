@@ -645,8 +645,9 @@ export function App() {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-baseline gap-1.5">
               <h1 className="text-lg font-semibold tracking-tight">frotzia</h1>
-              {/* Versión y build en tenue y letra pequeña: el build es la marca temporal UTC del
-                  bundle inyectada en tiempo de compilación (client/vite.config.ts). */}
+              {/* Versión y build en tenue y letra pequeña: el build es la marca temporal del
+                  bundle inyectada en tiempo de compilación (client/vite.config.ts) y se muestra
+                  en la zona horaria local (client/src/build-info.ts). */}
               <span className="text-xs font-normal text-zinc-400">
                 v{APP_VERSION}
                 {BUILD_ID !== null ? ` · build ${BUILD_ID}` : ""}

@@ -12,14 +12,12 @@ const versionSource = readFileSync(new URL("../server/src/version.ts", import.me
 const appVersion = /VERSION\s*=\s*"([^"]+)"/.exec(versionSource)?.[1] ?? "0.0.0";
 
 /**
- * Identificador de build: marca temporal UTC (aaaammdd.hhmm) del momento en que se compila el
- * cliente. Cada despliegue genera uno propio; en desarrollo refleja el arranque de Vite.
+ * Identificador de build: marca temporal absoluta (epoch en milisegundos) del momento en que se
+ * compila el cliente. Cada despliegue genera uno propio; en desarrollo refleja el arranque de
+ * Vite. Se inyecta como número y `build-info.ts` lo formatea en la zona horaria de quien mira,
+ * para que la hora mostrada coincida con su reloj (la marca UTC restante inducía a error).
  */
-const now = new Date();
-const pad = (n: number): string => String(n).padStart(2, "0");
-const buildId = `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(
-  now.getUTCDate(),
-)}.${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}`;
+const buildId = Date.now();
 
 export default defineConfig({
   define: {
