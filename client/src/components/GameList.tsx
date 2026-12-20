@@ -277,7 +277,7 @@ export function GameList({
         {!archived && (
           <span
             aria-hidden={!busy}
-            className={`row-indicator pointer-events-none absolute right-1 top-2 flex h-5 items-center group-hover:opacity-0 ${
+            className={`row-indicator pointer-events-none absolute right-1 top-2 flex h-5 items-center group-hover:opacity-0 no-hover:hidden ${
               busy ? "text-zinc-400" : ""
             }`}
           >
@@ -292,7 +292,9 @@ export function GameList({
         )}
         <span
           className={`row-actions absolute right-1 top-2 flex h-5 items-center gap-0.5 ${
-            menuOpen ? "" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+            menuOpen
+              ? ""
+              : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 no-hover:opacity-100"
           }`}
         >
           {!archived && (

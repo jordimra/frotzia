@@ -533,7 +533,7 @@ export function Conversation({
                           onClick={() =>
                             setEditing({ turn: t.number, text: originalInput(t.number) })
                           }
-                          className="rounded p-1 text-zinc-400 opacity-0 hover:text-zinc-800 focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-0"
+                          className="rounded p-1 text-zinc-400 opacity-0 hover:text-zinc-800 focus-visible:opacity-100 group-hover:opacity-100 no-hover:opacity-100 disabled:opacity-0"
                         >
                           <PencilIcon />
                         </button>

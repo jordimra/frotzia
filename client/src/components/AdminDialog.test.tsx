@@ -346,7 +346,10 @@ describe("AdminDialog: juegos", () => {
   it("el icono de editar también abre el panel de detalle", async () => {
     const dialog = await openDialog();
     clickTab(dialog, dict.adminTabGames);
-    fireEvent.click(within(dialog).getByRole("button", { name: dict.adminGameEdit }));
+    // El lápiz es visible en dispositivos sin hover (fix-touch-action-visibility).
+    const pencil = within(dialog).getByRole("button", { name: dict.adminGameEdit });
+    expect(pencil.className).toContain("no-hover:opacity-100");
+    fireEvent.click(pencil);
     expect(within(dialog).getByRole("combobox")).toBeTruthy();
     expect(within(dialog).getAllByRole("textbox")).toHaveLength(2);
   });

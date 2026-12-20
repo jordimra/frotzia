@@ -211,6 +211,8 @@ describe("LibraryDialog: listado del catálogo (add-game-library)", () => {
     expect(actions.className).toContain("opacity-0");
     expect(actions.className).toContain("group-hover:opacity-100");
     expect(actions.className).toContain("group-focus-within:opacity-100");
+    // En dispositivos sin hover la acción permanece visible (fix-touch-action-visibility).
+    expect(actions.className).toContain("no-hover:opacity-100");
     // Iconos SVG sin texto: el nombre accesible vive en el aria-label del botón (jugar; la
     // selección de la fila es el clic/Enter de la propia fila).
     expect(actions.querySelectorAll("button > svg")).toHaveLength(1);

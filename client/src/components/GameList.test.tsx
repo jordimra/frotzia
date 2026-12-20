@@ -696,6 +696,10 @@ describe("GameList: fila de partida (redesign-main-layout, D7)", () => {
     expect(actions?.className).toContain("opacity-0");
     expect(actions?.className).toContain("group-hover:opacity-100");
     expect(actions?.className).toContain("group-focus-within:opacity-100");
+    // En dispositivos sin hover (táctil) el revelado no existe: las acciones permanecen
+    // visibles y el indicador cede la ranura (fix-touch-action-visibility).
+    expect(actions?.className).toContain("no-hover:opacity-100");
+    expect(indicator?.className).toContain("no-hover:hidden");
   });
 
   it("alinea el mando y la ranura derecha con la línea del título (arriba de la fila)", () => {

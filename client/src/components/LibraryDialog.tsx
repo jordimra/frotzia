@@ -190,7 +190,7 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
                         desplazar el listado) y revelado al pasar el ratón o enfocar la acción;
                         mismo patrón que las filas del sidebar. Jugar no selecciona la fila: el
                         clic se detiene. */}
-                    <span className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+                    <span className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 no-hover:opacity-100">
                       <button
                         type="button"
                         aria-label={`${dict.playGame}: ${g.title}`}

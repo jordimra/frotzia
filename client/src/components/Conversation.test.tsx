@@ -929,7 +929,11 @@ describe("Conversation: partida archivada en solo lectura (add-session-archive, 
     await open();
     expect(screen.getByRole("textbox", { name: dict.inputPlaceholder })).toBeTruthy();
     // Un botón de edición por turno con entrada (el fixture base tiene dos).
-    expect(screen.getAllByRole("button", { name: dict.edit }).length).toBe(2);
+    const editButtons = screen.getAllByRole("button", { name: dict.edit });
+    expect(editButtons.length).toBe(2);
+    // En dispositivos sin hover el icono de edición permanece visible
+    // (fix-touch-action-visibility).
+    expect(editButtons[0]!.className).toContain("no-hover:opacity-100");
     expect(screen.queryByText(dict.archivedReadOnly)).toBeNull();
   });
 });

@@ -157,10 +157,11 @@ function DemoteIcon() {
 
 /**
  * Clases de los botones de acción que solo se ven al pasar el cursor por su fila
- * (o al recibir foco, para navegación por teclado).
+ * (o al recibir foco, para navegación por teclado). En dispositivos sin soporte de
+ * hover el revelado no existe, así que permanecen visibles (fix-touch-action-visibility).
  */
 const HOVER_ACTION_CLASSES =
-  "opacity-0 transition-opacity hover:bg-zinc-100 hover:text-zinc-900 focus-visible:opacity-100 group-hover:opacity-100";
+  "opacity-0 transition-opacity hover:bg-zinc-100 hover:text-zinc-900 focus-visible:opacity-100 group-hover:opacity-100 no-hover:opacity-100";
 
 export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
   const [tab, setTab] = useState<Tab>("users");

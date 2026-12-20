@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/* Variante para dispositivos sin soporte de hover (táctil): los controles de fila que la
+   interfaz revela al pasar el ratón deben permanecer visibles allí, porque el hover no
+   existe (fix-touch-action-visibility, D1). */
+@custom-variant no-hover {
+  @media (hover: none) {
+    @slot;
+  }
+}
+
 /* Tema claro (rediseno-interfaz-chat, D2). Los estilos por componente van en utilidades. */
 @layer base {
   html,
