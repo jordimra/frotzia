@@ -95,6 +95,15 @@ export function registerIfdbRoutes(app: FastifyInstance, deps: IfdbRouteDeps): v
           format: game.format,
           // La descripción bibliográfica solo viaja cuando IFDB la declara (admin-game-curation).
           ...(game.description !== undefined ? { description: game.description } : {}),
+          // Metadatos enriquecidos (enrich-ifdb-data): null explícito cuando IFDB no los declara.
+          series: game.series,
+          firstPublished: game.firstPublished,
+          genre: game.genre,
+          language: game.language,
+          tags: game.tags,
+          coverArtUrl: game.coverArtUrl,
+          rating: game.rating,
+          ratingCount: game.ratingCount,
           downloads: game.downloads.map((d) => ({
             title: d.title,
             format: d.format,

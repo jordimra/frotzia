@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, type GameItem } from "../api.js";
-import { LibraryDialog } from "./LibraryDialog.js";
+import { LibraryDialog, ifdbDescriptionToText } from "./LibraryDialog.js";
 import { GAME_ROW_BASE_CLASS, GAME_ROW_COLS_CLASS } from "./game-row-grid.js";
 import { dictFor } from "../i18n.js";
 
@@ -309,6 +309,14 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
     title: "Mi juego",
     author: "Ana",
     format: "z-code",
+    series: "Mi serie",
+    firstPublished: "2022-05-11",
+    genre: "Ciencia ficción",
+    language: "en",
+    tags: ["gamebook", "clásico"],
+    coverArtUrl: "https://ifdb.org/coverart?id=abc123&version=1",
+    rating: 3,
+    ratingCount: 1,
     downloads: [
       {
         title: "mi.z5",
@@ -352,7 +360,9 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
 
   it("la búsqueda tiene debounce de 300 ms y lista título, autor y sistema", async () => {
     vi.mocked(api.searchIfdb).mockResolvedValue({
-      results: [{ tuid: "t1", title: "Juego", author: "Ana", devsys: "TADS 2" }],
+      results: [
+        { tuid: "t1", title: "Juego", author: "Ana", devsys: "TADS 2", year: null, rating: null },
+      ],
     });
     const { dialog } = renderDialog();
     openIfdbTab(dialog);
@@ -388,7 +398,16 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
 
   it("la ficha muestra autor, sistema, descarga y referencia externa", async () => {
     vi.mocked(api.searchIfdb).mockResolvedValue({
-      results: [{ tuid: "abc123", title: "Mi juego", author: "Ana", devsys: "Z-machine" }],
+      results: [
+        {
+          tuid: "abc123",
+          title: "Mi juego",
+          author: "Ana",
+          devsys: "Z-machine",
+          year: null,
+          rating: null,
+        },
+      ],
     });
     vi.mocked(api.getIfdbGame).mockResolvedValue(ifdbGame);
     const { dialog } = renderDialog();
@@ -417,7 +436,16 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
     openIfdbTab(dialog);
     // Se entra directo a la ficha simulando el estado previo vía resultados.
     vi.mocked(api.searchIfdb).mockResolvedValue({
-      results: [{ tuid: "abc123", title: "Mi juego", author: "Ana", devsys: "Z-machine" }],
+      results: [
+        {
+          tuid: "abc123",
+          title: "Mi juego",
+          author: "Ana",
+          devsys: "Z-machine",
+          year: null,
+          rating: null,
+        },
+      ],
     });
     fireEvent.change(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
       target: { value: "juego" },
@@ -437,7 +465,16 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
 
   it("una descarga fallida informa sin salir de la vista IFDB", async () => {
     vi.mocked(api.searchIfdb).mockResolvedValue({
-      results: [{ tuid: "abc123", title: "Mi juego", author: "Ana", devsys: "Z-machine" }],
+      results: [
+        {
+          tuid: "abc123",
+          title: "Mi juego",
+          author: "Ana",
+          devsys: "Z-machine",
+          year: null,
+          rating: null,
+        },
+      ],
     });
     vi.mocked(api.getIfdbGame).mockResolvedValue(ifdbGame);
     vi.mocked(api.downloadIfdbGame).mockRejectedValue(new Error("422"));
@@ -461,7 +498,16 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
 
   it("el enlace a la página del juego en IFDB abre en pestaña nueva sin seleccionar la fila", async () => {
     vi.mocked(api.searchIfdb).mockResolvedValue({
-      results: [{ tuid: "abc123", title: "Mi juego", author: "Ana", devsys: "Z-machine" }],
+      results: [
+        {
+          tuid: "abc123",
+          title: "Mi juego",
+          author: "Ana",
+          devsys: "Z-machine",
+          year: null,
+          rating: null,
+        },
+      ],
     });
     const { dialog } = renderDialog();
     openIfdbTab(dialog);
@@ -481,7 +527,16 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
 
   it("la «x» de la ficha y volver a pulsar la fila la deseleccionan", async () => {
     vi.mocked(api.searchIfdb).mockResolvedValue({
-      results: [{ tuid: "abc123", title: "Mi juego", author: "Ana", devsys: "Z-machine" }],
+      results: [
+        {
+          tuid: "abc123",
+          title: "Mi juego",
+          author: "Ana",
+          devsys: "Z-machine",
+          year: null,
+          rating: null,
+        },
+      ],
     });
     vi.mocked(api.getIfdbGame).mockResolvedValue(ifdbGame);
     const { dialog } = renderDialog();
@@ -504,6 +559,91 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
     ).toBeTruthy();
     fireEvent.click(row);
     expect(within(dialog).queryByRole("button", { name: `${dict.close}: Mi juego` })).toBeNull();
+  });
+
+  it("la fila muestra año y valoración cuando IFDB los declara", async () => {
+    vi.mocked(api.searchIfdb).mockResolvedValue({
+      results: [
+        {
+          tuid: "t1",
+          title: "Con datos",
+          author: "Ana",
+          devsys: "TADS",
+          year: "2022",
+          rating: 2.5,
+        },
+        { tuid: "t2", title: "Sin datos", author: "Bea", devsys: "", year: null, rating: null },
+      ],
+    });
+    const { dialog } = renderDialog();
+    openIfdbTab(dialog);
+    fireEvent.change(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
+      target: { value: "juego" },
+    });
+    // La sublínea encadena lo declarado y omite lo no declarado.
+    expect(await within(dialog).findByText("Ana · TADS · 2022 · ★ 2.5")).toBeTruthy();
+    expect(await within(dialog).findByText("Bea")).toBeTruthy();
+  });
+
+  it("la ficha enriquecida muestra metadatos, valoración, portada y descripción saneada", async () => {
+    vi.mocked(api.searchIfdb).mockResolvedValue({
+      results: [
+        {
+          tuid: "abc123",
+          title: "Mi juego",
+          author: "Ana",
+          devsys: "Z-machine",
+          year: null,
+          rating: null,
+        },
+      ],
+    });
+    vi.mocked(api.getIfdbGame).mockResolvedValue({
+      ...ifdbGame,
+      description: "Primera parte.<br><br>Segunda <b>parte</b> &amp; más.",
+    });
+    const { dialog } = renderDialog();
+    openIfdbTab(dialog);
+    fireEvent.change(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
+      target: { value: "juego" },
+    });
+    await clickResultRow(dialog, "Mi juego");
+    await waitFor(() => expect(api.getIfdbGame).toHaveBeenCalledWith("abc123"));
+    // Metadatos declarados, cada uno con su etiqueta.
+    expect(within(dialog).getByText(dict.ifdbSeries)).toBeTruthy();
+    expect(within(dialog).getByText("Mi serie")).toBeTruthy();
+    expect(within(dialog).getByText(dict.ifdbYear)).toBeTruthy();
+    expect(within(dialog).getByText("2022")).toBeTruthy();
+    expect(within(dialog).getByText(dict.ifdbGenre)).toBeTruthy();
+    expect(within(dialog).getByText("Ciencia ficción")).toBeTruthy();
+    expect(within(dialog).getByText(dict.ifdbLanguage)).toBeTruthy();
+    expect(within(dialog).getByText(dict.ifdbTags)).toBeTruthy();
+    expect(within(dialog).getByText("gamebook, clásico")).toBeTruthy();
+    expect(within(dialog).getByText(dict.ifdbRating)).toBeTruthy();
+    expect(dialog.textContent).toContain("★ 3/5 (1)");
+    // Portada (alt decorativo: se consulta el DOM directamente).
+    expect(dialog.querySelector("img")?.getAttribute("src")).toBe(
+      "https://ifdb.org/coverart?id=abc123&version=1",
+    );
+    // Descripción como texto plano: párrafos en saltos, sin etiquetas visibles.
+    expect(within(dialog).getByText(dict.ifdbAbout)).toBeTruthy();
+    const about = dialog.querySelector(".whitespace-pre-line");
+    expect(about?.textContent).toBe("Primera parte.\n\nSegunda parte & más.");
+    expect(dialog.textContent).not.toContain("<br>");
+  });
+});
+
+describe("ifdbDescriptionToText (enrich-ifdb-data)", () => {
+  it("convierte los saltos de IFDB en saltos de línea y elimina etiquetas", () => {
+    expect(ifdbDescriptionToText("Una.<br> Dos <b>tres</b><br><br><br>Cuatro &amp; cinco.")).toBe(
+      "Una.\nDos tres\n\nCuatro & cinco.",
+    );
+  });
+
+  it("decodifica entidades después de quitar etiquetas, sin re-procesar HTML", () => {
+    expect(ifdbDescriptionToText("&lt;script&gt;alert(1)&lt;/script&gt;")).toBe(
+      "<script>alert(1)</script>",
+    );
   });
 });
 

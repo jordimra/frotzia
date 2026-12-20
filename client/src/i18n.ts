@@ -88,6 +88,14 @@ export interface Dict {
   readonly ifdbDownloadError: string;
   readonly ifdbExternalLink: string;
   readonly ifdbViewOnIfdb: string;
+  readonly ifdbSeries: string;
+  readonly ifdbYear: string;
+  readonly ifdbGenre: string;
+  readonly ifdbLanguage: string;
+  readonly ifdbTags: string;
+  readonly ifdbRating: string;
+  readonly ifdbAbout: string;
+  readonly ifdbRatingsCount: string;
   readonly languageFilterAll: string;
   readonly sidebarPinned: string;
   readonly sidebarGames: string;
@@ -266,6 +274,14 @@ const EN: Dict = {
   ifdbDownloadError: "The download could not be completed.",
   ifdbExternalLink: "External link",
   ifdbViewOnIfdb: "View on IFDB",
+  ifdbSeries: "Series",
+  ifdbYear: "Year",
+  ifdbGenre: "Genre",
+  ifdbLanguage: "Language",
+  ifdbTags: "Tags",
+  ifdbRating: "Rating",
+  ifdbAbout: "About the Story",
+  ifdbRatingsCount: "Number of ratings",
   languageFilterAll: "All languages",
   sidebarPinned: "Pinned",
   sidebarGames: "Ongoing games",
@@ -445,6 +461,14 @@ const DICTS: Record<UiLanguage, Dict> = {
     ifdbDownloadError: "La descarga no se pudo completar.",
     ifdbExternalLink: "Enlace externo",
     ifdbViewOnIfdb: "Ver en IFDB",
+    ifdbSeries: "Serie",
+    ifdbYear: "Año",
+    ifdbGenre: "Género",
+    ifdbLanguage: "Idioma",
+    ifdbTags: "Etiquetas",
+    ifdbRating: "Valoración",
+    ifdbAbout: "Sobre la historia",
+    ifdbRatingsCount: "Número de valoraciones",
     languageFilterAll: "Todos los idiomas",
     sidebarPinned: "Fijados",
     sidebarGames: "Partidas en curso",
@@ -623,6 +647,14 @@ const DICTS: Record<UiLanguage, Dict> = {
     ifdbDownloadError: "Der Download konnte nicht abgeschlossen werden.",
     ifdbExternalLink: "Externer Link",
     ifdbViewOnIfdb: "Auf IFDB ansehen",
+    ifdbSeries: "Serie",
+    ifdbYear: "Jahr",
+    ifdbGenre: "Genre",
+    ifdbLanguage: "Sprache",
+    ifdbTags: "Tags",
+    ifdbRating: "Bewertung",
+    ifdbAbout: "Über die Geschichte",
+    ifdbRatingsCount: "Anzahl der Bewertungen",
     languageFilterAll: "Alle Sprachen",
     sidebarPinned: "Angepinnt",
     sidebarGames: "Laufende Partien",
@@ -801,6 +833,14 @@ const DICTS: Record<UiLanguage, Dict> = {
     ifdbDownloadError: "Le téléchargement n'a pas pu aboutir.",
     ifdbExternalLink: "Lien externe",
     ifdbViewOnIfdb: "Voir sur IFDB",
+    ifdbSeries: "Série",
+    ifdbYear: "Année",
+    ifdbGenre: "Genre",
+    ifdbLanguage: "Langue",
+    ifdbTags: "Étiquettes",
+    ifdbRating: "Note",
+    ifdbAbout: "À propos de l'histoire",
+    ifdbRatingsCount: "Nombre de notes",
     languageFilterAll: "Toutes les langues",
     sidebarPinned: "Épinglés",
     sidebarGames: "Parties en cours",
@@ -981,6 +1021,14 @@ const DICTS: Record<UiLanguage, Dict> = {
     ifdbDownloadError: "Il download non è riuscito.",
     ifdbExternalLink: "Collegamento esterno",
     ifdbViewOnIfdb: "Vedi su IFDB",
+    ifdbSeries: "Serie",
+    ifdbYear: "Anno",
+    ifdbGenre: "Genere",
+    ifdbLanguage: "Lingua",
+    ifdbTags: "Tag",
+    ifdbRating: "Valutazione",
+    ifdbAbout: "Trama",
+    ifdbRatingsCount: "Numero di valutazioni",
     languageFilterAll: "Tutte le lingue",
     sidebarPinned: "Fissati",
     sidebarGames: "Partite in corso",
@@ -1159,6 +1207,14 @@ const DICTS: Record<UiLanguage, Dict> = {
     ifdbDownloadError: "O download não foi concluído.",
     ifdbExternalLink: "Link externo",
     ifdbViewOnIfdb: "Ver no IFDB",
+    ifdbSeries: "Série",
+    ifdbYear: "Ano",
+    ifdbGenre: "Género",
+    ifdbLanguage: "Idioma",
+    ifdbTags: "Tags",
+    ifdbRating: "Avaliação",
+    ifdbAbout: "Sobre a história",
+    ifdbRatingsCount: "Número de avaliações",
     languageFilterAll: "Todos os idiomas",
     sidebarPinned: "Fixados",
     sidebarGames: "Partidas em curso",

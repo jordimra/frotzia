@@ -591,7 +591,7 @@ describe("AdminDialog: juegos", () => {
     const dialog = await openDialog();
     clickTab(dialog, dict.adminTabGames);
     vi.mocked(api.searchIfdb).mockResolvedValue({
-      results: [{ tuid: "t1", title: "Advent", author: "", devsys: "" }],
+      results: [{ tuid: "t1", title: "Advent", author: "", devsys: "", year: null, rating: null }],
     });
     vi.mocked(api.getIfdbGame).mockResolvedValue({
       tuid: "t1",
@@ -599,6 +599,14 @@ describe("AdminDialog: juegos", () => {
       author: "",
       format: null,
       description: "De IFDB.",
+      series: null,
+      firstPublished: null,
+      genre: null,
+      language: null,
+      tags: [],
+      coverArtUrl: null,
+      rating: null,
+      ratingCount: 0,
       downloads: [],
     });
     clickRow(dialog, "Advent");

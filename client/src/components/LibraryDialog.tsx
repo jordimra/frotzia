@@ -401,6 +401,16 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
       <ul className="m-0 flex min-h-0 flex-1 list-none flex-col gap-1 overflow-y-auto p-0">
         {results.map((r) => {
           const selected = selectedTuid === r.tuid;
+          // Sublínea: solo lo declarado (author/sistema siempre string; año y valoración
+          // pueden ser null y se omiten, sin dejar separadores huérfanos).
+          const subline = [
+            r.author,
+            r.devsys,
+            r.year,
+            r.rating !== null ? `★ ${formatStars(r.rating)}` : null,
+          ]
+            .filter((s): s is string => s !== null && s !== "")
+            .join(" · ");
           return (
             <li
               key={r.tuid}
@@ -418,9 +428,7 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
             >
               <span className="flex min-w-0 flex-1 flex-col px-2 py-1.5">
                 <span className="truncate text-sm text-zinc-800">{r.title}</span>
-                <span className="truncate text-xs text-zinc-500">
-                  {[r.author, r.devsys].filter((s) => s !== "").join(" · ")}
-                </span>
+                <span className="truncate text-xs text-zinc-500">{subline}</span>
               </span>
               {/* Enlace a la página del juego en IFDB (pestaña nueva); no selecciona la fila. */}
               <a
@@ -455,21 +463,87 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
           >
             <CloseIcon />
           </button>
-          <p className="m-0 pr-7 text-sm font-medium text-zinc-900">{game.title}</p>
-          <dl className="m-0 mt-1 flex flex-col gap-1 text-sm">
-            {game.author !== "" && (
-              <div className="flex gap-2">
-                <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbAuthor}</dt>
-                <dd className="m-0 text-zinc-900">{game.author}</dd>
-              </div>
+          <div className="flex gap-3">
+            {game.coverArtUrl !== null && (
+              <img
+                src={game.coverArtUrl}
+                alt=""
+                width={48}
+                height={64}
+                loading="lazy"
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                }}
+                className="h-16 w-12 shrink-0 rounded object-cover"
+              />
             )}
-            {game.format !== null && (
-              <div className="flex gap-2">
-                <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbSystem}</dt>
-                <dd className="m-0 text-zinc-900">{game.format}</dd>
+            <div className="min-w-0 flex-1">
+              <p className="m-0 pr-7 text-sm font-medium text-zinc-900">{game.title}</p>
+              <dl className="m-0 mt-1 flex flex-col gap-1 text-sm">
+                {game.author !== "" && (
+                  <div className="flex gap-2">
+                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbAuthor}</dt>
+                    <dd className="m-0 text-zinc-900">{game.author}</dd>
+                  </div>
+                )}
+                {game.format !== null && (
+                  <div className="flex gap-2">
+                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbSystem}</dt>
+                    <dd className="m-0 text-zinc-900">{game.format}</dd>
+                  </div>
+                )}
+                {game.series !== null && (
+                  <div className="flex gap-2">
+                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbSeries}</dt>
+                    <dd className="m-0 text-zinc-900">{game.series}</dd>
+                  </div>
+                )}
+                {yearOf(game.firstPublished) !== null && (
+                  <div className="flex gap-2">
+                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbYear}</dt>
+                    <dd className="m-0 text-zinc-900">{yearOf(game.firstPublished)}</dd>
+                  </div>
+                )}
+                {game.genre !== null && (
+                  <div className="flex gap-2">
+                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbGenre}</dt>
+                    <dd className="m-0 text-zinc-900">{game.genre}</dd>
+                  </div>
+                )}
+                {game.language !== null && (
+                  <div className="flex gap-2">
+                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbLanguage}</dt>
+                    <dd className="m-0 text-zinc-900">{languageName(game.language)}</dd>
+                  </div>
+                )}
+                {game.tags.length > 0 && (
+                  <div className="flex gap-2">
+                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbTags}</dt>
+                    <dd className="m-0 text-zinc-900">{game.tags.join(", ")}</dd>
+                  </div>
+                )}
+                {game.rating !== null && (
+                  <div className="flex gap-2">
+                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbRating}</dt>
+                    <dd className="m-0 text-zinc-900" title={dict.ifdbRatingsCount}>
+                      ★ {formatStars(game.rating)}/5
+                      {game.ratingCount > 0 ? ` (${String(game.ratingCount)})` : ""}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </div>
+          </div>
+          {game.description !== undefined && (
+            <div className="mt-2">
+              <p className="m-0 text-xs font-medium uppercase tracking-wide text-zinc-500">
+                {dict.ifdbAbout}
+              </p>
+              <div className="mt-1 max-h-36 overflow-y-auto whitespace-pre-line text-sm text-zinc-800">
+                {ifdbDescriptionToText(game.description)}
               </div>
-            )}
-          </dl>
+            </div>
+          )}
           {game.downloads.length > 0 && (
             <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
               {game.downloads.map((d, i) => (
@@ -510,6 +584,48 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
       )}
     </div>
   );
+}
+
+/** Deriva el año de una fecha de IFDB («2022-05-11» o «2001»); null si no empieza por año. */
+function yearOf(date: string | null): string | null {
+  return date?.match(/^\d{4}/)?.[0] ?? null;
+}
+
+/** Formatea una valoración (escala 0–5) con como máximo un decimal: «4», «2.5». */
+function formatStars(rating: number): string {
+  return String(Math.round(rating * 10) / 10);
+}
+
+/** Nombre del idioma a partir de su código (locale del navegador); reserva al código crudo. */
+function languageName(code: string): string {
+  try {
+    return new Intl.DisplayNames(undefined, { type: "language" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/**
+ * Convierte la descripción HTML de IFDB en texto plano: los saltos (`<br>` y cierres de bloque)
+ * se conservan como saltos de línea y el resto de etiquetas se elimina. Las entidades se
+ * decodifican DESPUÉS de quitar las etiquetas, de modo que ningún HTML vuelve a procesarse.
+ */
+export function ifdbDescriptionToText(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:p|div|li|ul|ol|h[1-6]|table|tr|blockquote)\s*>/gi, "\n")
+    .replace(/<li[^>]*>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n[ \t]+/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 /** Icono de cerrar (x): cierra la ficha del juego seleccionado (deselecciona la fila). */

@@ -144,7 +144,7 @@ describe("rutas IFDB (integración)", () => {
     });
     expect(ok.statusCode).toBe(200);
     expect(ok.json()).toEqual({
-      results: [{ tuid: "t1", title: "Juego", author: "", devsys: "" }],
+      results: [{ tuid: "t1", title: "Juego", author: "", devsys: "", year: null, rating: null }],
     });
   });
 

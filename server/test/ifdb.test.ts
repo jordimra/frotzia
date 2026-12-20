@@ -90,7 +90,9 @@ describe("cliente IFDB", () => {
       jsonResponse({ games: [{ tuid: "t1", title: "Juego", author: "Ana" }] }),
     );
     const res = await searchIfdbGames("juego", { ...opts, fetch: doFetch as typeof fetch });
-    expect(res).toEqual([{ tuid: "t1", title: "Juego", author: "Ana", devsys: "" }]);
+    expect(res).toEqual([
+      { tuid: "t1", title: "Juego", author: "Ana", devsys: "", year: null, rating: null },
+    ]);
     const url = String(doFetch.mock.calls[0]?.[0]);
     expect(url).toContain("https://ifdb.org/search?json&game&searchfor=juego");
   });
@@ -108,8 +110,28 @@ describe("cliente IFDB", () => {
     );
     const res = await searchIfdbGames("juego", { ...opts, fetch: doFetch as typeof fetch });
     expect(res).toEqual([
-      { tuid: "t1", title: "Juego", author: "", devsys: "" },
-      { tuid: "t2", title: "Otro", author: "Ana", devsys: "C" },
+      { tuid: "t1", title: "Juego", author: "", devsys: "", year: null, rating: null },
+      { tuid: "t2", title: "Otro", author: "Ana", devsys: "C", year: null, rating: null },
+    ]);
+  });
+
+  it("searchIfdbGames deriva el año y la valoración cuando IFDB los declara", async () => {
+    // Forma real de la API (2026-12-21): published.machine admite fecha ISO o año suelto;
+    // starRating es entero o medio y falta por completo en juegos sin valoraciones.
+    const doFetch = vi.fn(async () =>
+      jsonResponse({
+        games: [
+          { tuid: "t1", title: "Fecha", published: { machine: "2022-05-11" }, starRating: 2.5 },
+          { tuid: "t2", title: "Año suelto", published: { machine: "2001" }, starRating: 4 },
+          { tuid: "t3", title: "Sin valorar", published: { machine: null }, starRating: null },
+        ],
+      }),
+    );
+    const res = await searchIfdbGames("juego", { ...opts, fetch: doFetch as typeof fetch });
+    expect(res).toEqual([
+      { tuid: "t1", title: "Fecha", author: "", devsys: "", year: "2022", rating: 2.5 },
+      { tuid: "t2", title: "Año suelto", author: "", devsys: "", year: "2001", rating: 4 },
+      { tuid: "t3", title: "Sin valorar", author: "", devsys: "", year: null, rating: null },
     ]);
   });
 
@@ -212,6 +234,51 @@ describe("cliente IFDB", () => {
     expect(game.downloads).toEqual([
       { title: null, format: null, isGame: false, url: "https://ifarchive.org/x" },
     ]);
+    // Metadatos enriquecidos ausentes: null/0 por defecto (contrato real, 2026-12-21).
+    expect(game.series).toBeNull();
+    expect(game.firstPublished).toBeNull();
+    expect(game.genre).toBeNull();
+    expect(game.language).toBeNull();
+    expect(game.tags).toEqual([]);
+    expect(game.coverArtUrl).toBeNull();
+    expect(game.rating).toBeNull();
+    expect(game.ratingCount).toBe(0);
+  });
+
+  it("getIfdbGame mapea los metadatos enriquecidos de la ficha", async () => {
+    // Forma real de viewgame?json para «Freeway Fighter» (TUID kx7ml554rmxm60pz).
+    const doFetch = vi.fn(async () =>
+      jsonResponse({
+        bibliographic: {
+          title: "Freeway Fighter",
+          author: "Ian Livingstone",
+          description: "Una sinopsis.<br><br>Otro párrafo.",
+          series: "Fighting Fantasy series",
+          firstpublished: "2022-05-11",
+          genre: "Science Fiction",
+          language: "en",
+        },
+        ifdb: {
+          tuid: "kx7ml554rmxm60pz",
+          coverart: { url: "https://ifdb.org/coverart?id=kx7ml554rmxm60pz&version=1" },
+          starRating: 3,
+          ratingCountTot: 1,
+          tags: [
+            { name: "adaptation", tagcnt: 1, gamecnt: 167 },
+            { name: "gamebook", tagcnt: 1, gamecnt: 98 },
+          ],
+        },
+      }),
+    );
+    const game = await getIfdbGame("kx7ml554rmxm60pz", { ...opts, fetch: doFetch as typeof fetch });
+    expect(game.series).toBe("Fighting Fantasy series");
+    expect(game.firstPublished).toBe("2022-05-11");
+    expect(game.genre).toBe("Science Fiction");
+    expect(game.language).toBe("en");
+    expect(game.tags).toEqual(["adaptation", "gamebook"]);
+    expect(game.coverArtUrl).toBe("https://ifdb.org/coverart?id=kx7ml554rmxm60pz&version=1");
+    expect(game.rating).toBe(3);
+    expect(game.ratingCount).toBe(1);
   });
 });
 

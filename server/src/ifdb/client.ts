@@ -35,6 +35,10 @@ export interface IfdbSearchResult {
   readonly title: string;
   readonly author: string;
   readonly devsys: string;
+  /** Año de publicación derivado de `published.machine`; nulo si no está declarado. */
+  readonly year: string | null;
+  /** Valoración en estrellas (escala 0–5, enteros o medios); nula si el juego no tiene valoraciones. */
+  readonly rating: number | null;
 }
 
 /** Una opción de descarga de la ficha (`viewgame?json&id=TUID`, `ifdb.downloads.links[]`). */
@@ -57,6 +61,22 @@ export interface IfdbGame {
   readonly format: string | null;
   /** Descripción bibliográfica (admin-game-curation); ausente si IFDB no la declara. */
   readonly description?: string | undefined;
+  /** Serie a la que pertenece el juego; nula si IFDB no la declara. */
+  readonly series: string | null;
+  /** Primera publicación tal como la declara IFDB (fecha ISO o año suelto); nula si no la declara. */
+  readonly firstPublished: string | null;
+  /** Género declarado por IFDB; nulo si no lo declara. */
+  readonly genre: string | null;
+  /** Código de idioma (p. ej. "en"); nulo si IFDB no lo declara. */
+  readonly language: string | null;
+  /** Etiquetas del listado; vacía si no hay ninguna. */
+  readonly tags: readonly string[];
+  /** URL de la portada; nula si el juego no tiene portada. */
+  readonly coverArtUrl: string | null;
+  /** Valoración en estrellas (escala 0–5, enteros o medios); nula sin valoraciones. */
+  readonly rating: number | null;
+  /** Número total de valoraciones; 0 si ninguna. */
+  readonly ratingCount: number;
   readonly downloads: readonly IfdbDownloadOption[];
 }
 
@@ -77,6 +97,10 @@ const searchSchema = z.object({
         // conocido): los opcionales aceptan null y se normalizan a "" más abajo.
         author: z.string().nullish(),
         devsys: z.string().nullish(),
+        // Año/valoración: ausentes o null cuando el juego no los declara (sin
+        // valoraciones IFDB omite starRating y deja averageRating en null).
+        published: z.object({ machine: z.string().nullish() }).nullish(),
+        starRating: z.number().nullish(),
       }),
     )
     .default([]),
@@ -91,9 +115,18 @@ const viewgameSchema = z.object({
     title: z.string().min(1),
     author: z.string().nullish(),
     description: z.string().nullish(),
+    series: z.string().nullish(),
+    // firstpublished admite fecha ISO («2022-05-11») o año suelto («2001»).
+    firstpublished: z.string().nullish(),
+    genre: z.string().nullish(),
+    language: z.string().nullish(),
   }),
   ifdb: z.object({
     tuid: z.string().min(1),
+    coverart: z.object({ url: z.string().min(1) }).nullish(),
+    starRating: z.number().nullish(),
+    ratingCountTot: z.number().nullish(),
+    tags: z.array(z.object({ name: z.string().min(1) })).optional(),
     downloads: z
       .object({
         links: z
@@ -113,6 +146,11 @@ const viewgameSchema = z.object({
 });
 
 type IfdbJson = Record<string, unknown>;
+
+/** Deriva el año de una fecha de IFDB («2022-05-11» o «2001»); null si no empieza por año. */
+function yearOf(date: string | null | undefined): string | null {
+  return date?.match(/^\d{4}/)?.[0] ?? null;
+}
 
 /** GET a IFDB con timeout y User-Agent propio; errores de red o HTTP no-2xx son `upstream_unavailable`. */
 async function getJson(url: string, opts: IfdbClientOptions): Promise<IfdbJson> {
@@ -180,6 +218,8 @@ export async function searchIfdbGames(
     title: g.title,
     author: g.author ?? "",
     devsys: g.devsys ?? "",
+    year: yearOf(g.published?.machine),
+    rating: g.starRating ?? null,
   }));
 }
 
@@ -199,6 +239,14 @@ export async function getIfdbGame(tuid: string, opts: IfdbClientOptions): Promis
     format: d.identification.format ?? null,
     // nullish: IFDB declara «sin descripción» como null o ausente; el tipo usa undefined.
     description: d.bibliographic.description ?? undefined,
+    series: d.bibliographic.series ?? null,
+    firstPublished: d.bibliographic.firstpublished ?? null,
+    genre: d.bibliographic.genre ?? null,
+    language: d.bibliographic.language ?? null,
+    tags: (d.ifdb.tags ?? []).map((t) => t.name),
+    coverArtUrl: d.ifdb.coverart?.url ?? null,
+    rating: d.ifdb.starRating ?? null,
+    ratingCount: d.ifdb.ratingCountTot ?? 0,
     downloads: (d.ifdb.downloads.links ?? []).map((l) => ({
       title: l.title ?? null,
       format: l.format ?? null,

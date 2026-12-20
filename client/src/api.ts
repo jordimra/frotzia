@@ -267,6 +267,10 @@ export interface IfdbSearchResult {
   readonly title: string;
   readonly author: string;
   readonly devsys: string;
+  /** Año de publicación; null si IFDB no lo declara (enrich-ifdb-data). */
+  readonly year: string | null;
+  /** Valoración en estrellas (0–5, enteros o medios); null sin valoraciones. */
+  readonly rating: number | null;
 }
 
 /** Opción de descarga de una ficha de IFDB; `downloadable` lo decide la política del servidor. */
@@ -286,6 +290,19 @@ export interface IfdbGame {
   readonly format: string | null;
   /** Descripción bibliográfica; solo existe si IFDB la declara (admin-game-curation). */
   readonly description?: string | undefined;
+  /** Serie, año de primera publicación, género e idioma; null si IFDB no los declara. */
+  readonly series: string | null;
+  readonly firstPublished: string | null;
+  readonly genre: string | null;
+  readonly language: string | null;
+  /** Etiquetas del listado; vacía si no hay ninguna. */
+  readonly tags: readonly string[];
+  /** URL de la portada; null si el juego no tiene portada. */
+  readonly coverArtUrl: string | null;
+  /** Valoración en estrellas (0–5, enteros o medios); null sin valoraciones. */
+  readonly rating: number | null;
+  /** Número total de valoraciones; 0 si ninguna. */
+  readonly ratingCount: number;
   readonly downloads: readonly IfdbDownloadOption[];
 }
 
