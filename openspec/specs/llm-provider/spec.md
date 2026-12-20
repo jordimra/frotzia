@@ -51,7 +51,7 @@ Cada llamada de traducción o estilización al proveedor Ollama SHALL enviar el 
 #### Scenario: Contenido fuera de esquema
 
 - **WHEN** Ollama devuelve `message.content` con JSON que no cumple el esquema de estilización
-- **THEN** la estilización falla por respuesta inválida y el usuario recibe la salida cruda con aviso RAW
+- **THEN** la estilización falla por respuesta inválida y el usuario recibe la salida cruda con aviso RAW solo si el idioma efectivo del juego difiere del `uiLanguage`
 
 ### Requirement: Streaming de tokens en Ollama
 
@@ -83,7 +83,7 @@ El proveedor SHALL aplicar por petición el timeout efectivo del usuario —`LLM
 #### Scenario: Ollama detenido
 
 - **WHEN** no hay nada escuchando en `LLM_BASE_URL`
-- **THEN** la llamada falla con error de red y el turno continúa con salida cruda y aviso RAW
+- **THEN** la llamada falla con error de red y el turno continúa con salida cruda y aviso RAW solo si el idioma efectivo del juego difiere del `uiLanguage`
 
 #### Scenario: Modelo no encontrado
 

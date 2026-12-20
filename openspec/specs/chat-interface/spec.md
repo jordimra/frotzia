@@ -27,7 +27,7 @@ El sistema SHALL presentar cada partida como una conversación. El usuario SHALL
 
 ### Requirement: Historial de la conversación
 
-Al abrir una partida, el sistema SHALL mostrar sus turnos en orden: la entrada original del usuario y la salida entregada, mostrando un aviso de salida RAW cuando una salida es cruda por fallback.
+Al abrir una partida, el sistema SHALL mostrar sus turnos en orden: la entrada original del usuario y la salida entregada. El aviso de salida RAW MUST mostrarse solo cuando la salida es cruda por fallback y el idioma efectivo del juego difiere del `uiLanguage` del usuario; si coinciden, la salida cruda MUST mostrarse como salida normal del turno, sin aviso.
 
 #### Scenario: Reabrir una partida
 
@@ -36,8 +36,13 @@ Al abrir una partida, el sistema SHALL mostrar sus turnos en orden: la entrada o
 
 #### Scenario: Turno con fallback
 
-- **WHEN** el historial incluye un turno cuya salida estilizada es nula
+- **WHEN** el historial incluye un turno cuya salida estilizada es nula y el idioma efectivo del juego difiere del `uiLanguage` del usuario
 - **THEN** la interfaz muestra la salida cruda con el aviso de salida RAW
+
+#### Scenario: Turno con fallback en mismo idioma
+
+- **WHEN** el historial incluye un turno cuya salida estilizada es nula y el idioma efectivo del juego coincide con el `uiLanguage` del usuario
+- **THEN** la interfaz muestra la salida cruda como salida normal del turno, sin aviso
 
 ### Requirement: Envío de entradas
 
@@ -79,8 +84,13 @@ El sistema SHALL permitir recibir la salida estilizada en streaming mediante Ser
 
 #### Scenario: Streaming con fallback
 
-- **WHEN** el texto transmitido no supera la validación al completarse
+- **WHEN** el texto transmitido no supera la validación al completarse y el idioma efectivo del juego difiere del `uiLanguage` del usuario
 - **THEN** la interfaz reemplaza el texto provisional por la salida cruda con el aviso de salida RAW
+
+#### Scenario: Streaming con fallback en mismo idioma
+
+- **WHEN** el texto transmitido no supera la validación al completarse y el idioma efectivo del juego coincide con el `uiLanguage` del usuario
+- **THEN** la interfaz reemplaza el texto provisional por la salida cruda sin aviso
 
 #### Scenario: Sin streaming
 
