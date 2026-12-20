@@ -6,7 +6,6 @@ import {
   type GameItem,
   type Me,
   type MySettings,
-  type SessionSearchResult,
   type SessionSummary,
 } from "./api.js";
 import { Conversation, messageFor } from "./components/Conversation.js";
@@ -15,6 +14,7 @@ import { GameList } from "./components/GameList.js";
 import { Login } from "./components/Login.js";
 import { NewGameDialog, type NewGameOptions } from "./components/NewGameDialog.js";
 import { LibraryDialog } from "./components/LibraryDialog.js";
+import { SearchDialog } from "./components/SearchDialog.js";
 import { MenuPopover } from "./components/MenuPopover.js";
 import { SettingsDialog } from "./components/SettingsDialog.js";
 import {
@@ -225,16 +225,10 @@ export function App() {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const userBtnRef = useRef<HTMLButtonElement>(null);
   /**
-   * Búsqueda global del panel (add-global-search, D1/D3): campo activo, consulta vigente y
-   * filtro de resultados [Todo, Juegos, Partidas].
+   * Modal de búsqueda global abierto (move-search-to-modal): el campo, los filtros y los
+   * resultados viven dentro de SearchDialog; aquí solo se conoce si está abierto.
    */
   const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchFilter, setSearchFilter] = useState<"all" | "games" | "sessions">("all");
-  /** Partidas coincidentes devueltas por el endpoint de búsqueda (D2). */
-  const [searchResults, setSearchResults] = useState<readonly SessionSearchResult[]>([]);
-  /** La búsqueda de partidas está en curso (debounce pendiente o petición en vuelo). */
-  const [searchLoading, setSearchLoading] = useState(false);
   /**
    * «Nueva partida» abierto desde el panel: sin preselección desde un resultado de búsqueda
    * (add-global-search, D4) o con el juego elegido en la biblioteca (add-game-library, D3).
@@ -292,39 +286,6 @@ export function App() {
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [me, loadList]);
-
-  // Búsqueda de partidas con debounce de 300 ms (add-global-search, D3): solo con el panel
-  // abierto, consulta activa y un filtro que no excluya juegos. Alternar «Todo» y «Partidas»
-  // no vuelve a consultar (la consulta es la misma). Las respuestas obsoletas se descartan por
-  // secuencia: el usuario puede seguir escribiendo mientras la petición anterior vuela.
-  const searchSeq = useRef(0);
-  const searchExcludesGames = searchFilter === "games";
-  useEffect(() => {
-    const q = searchQuery.trim();
-    if (!searchOpen || q === "" || searchExcludesGames) {
-      searchSeq.current += 1;
-      setSearchResults([]);
-      setSearchLoading(false);
-      return;
-    }
-    const seq = ++searchSeq.current;
-    setSearchLoading(true);
-    const timer = setTimeout(() => {
-      api
-        .searchSessions(q)
-        .then((res) => {
-          if (searchSeq.current !== seq) return;
-          setSearchResults(res.results);
-          setSearchLoading(false);
-        })
-        .catch(() => {
-          if (searchSeq.current !== seq) return;
-          setSearchResults([]);
-          setSearchLoading(false);
-        });
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [searchOpen, searchQuery, searchExcludesGames]);
 
   if (me === undefined) {
     return serverDown ? (
@@ -445,35 +406,11 @@ export function App() {
     if (window.innerWidth < 768) setNavOpen(false);
   }
 
-  /** Cierra la búsqueda y limpia su consulta (Escape o re-clic en «Buscar», add-global-search D1). */
-  function closeSearch(): void {
-    setSearchOpen(false);
-    setSearchQuery("");
-    setSearchFilter("all");
-  }
-
   /** Abre la biblioteca (add-game-library, D9): en pantallas estrechas cierra el panel. */
   function openLibrary(): void {
     setLibraryOpen(true);
     if (window.innerWidth < 768) setNavOpen(false);
   }
-
-  /** Consulta activa de búsqueda en minúsculas (base del filtrado de juegos, patrón de NewGameDialog). */
-  const searchNeedle = searchQuery.trim().toLowerCase();
-  /** Juegos del catálogo cuyo título contiene la consulta (filtrado en cliente, D3). */
-  const matchingGames =
-    searchNeedle === "" ? [] : games.filter((g) => g.title.toLowerCase().includes(searchNeedle));
-  /** Mientras el filtro incluye partidas y la búsqueda vuela, no se anuncia «sin resultados». */
-  const searchSessionsPending = searchFilter !== "games" && searchLoading;
-  /** Aviso de «sin resultados» para el filtro activo (add-global-search, tarea 3.3). */
-  const searchNoResults =
-    searchNeedle !== "" &&
-    !searchSessionsPending &&
-    (searchFilter === "games"
-      ? matchingGames.length === 0
-      : searchFilter === "sessions"
-        ? searchResults.length === 0
-        : matchingGames.length === 0 && searchResults.length === 0);
 
   /** Estado ocupado de la conversación: marca la fila con spinner y refresca al terminar (D5). */
   function handleBusyChange(busy: boolean): void {
@@ -499,7 +436,7 @@ export function App() {
         <div className="flex h-full w-[340px] flex-col gap-4 p-3">
           <div className="flex items-center justify-between gap-2">
             <h1 className="text-lg font-semibold tracking-tight">frotzia</h1>
-            {/* Acceso rápido (add-global-search: «Buscar» activo con campo en el panel) junto al
+            {/* Acceso rápido (move-search-to-modal: «Buscar» abre el modal de búsqueda) junto al
                 control del panel; «Biblioteca» se renderiza debajo de «Nueva partida». */}
             <div className="flex items-center gap-1">
               <button
@@ -507,7 +444,7 @@ export function App() {
                 aria-label={dict.search}
                 aria-expanded={searchOpen}
                 title={dict.search}
-                onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
+                onClick={() => setSearchOpen((v) => !v)}
                 className={`rounded-md p-1.5 ${
                   searchOpen
                     ? "bg-zinc-100 text-zinc-800"
@@ -529,134 +466,30 @@ export function App() {
             </div>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {searchOpen ? (
-              /* Vista de búsqueda del panel (add-global-search, D1): sustituye al listado con la
-                 consulta activa; Escape o re-clic en «Buscar» restauran el listado. */
-              <div className="flex flex-col gap-2">
-                <input
-                  type="search"
-                  aria-label={dict.search}
-                  placeholder={dict.searchPlaceholder}
-                  value={searchQuery}
-                  autoFocus
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape") closeSearch();
-                  }}
-                  className="w-full rounded-md border border-zinc-300 bg-white px-2 py-1.5 text-sm text-zinc-900 focus:outline-none"
-                />
-                {searchNeedle !== "" && (
-                  <>
-                    {/* Filtros de resultados [Todo, Juegos, Partidas] (D3). */}
-                    <div className="flex gap-1" role="group" aria-label={dict.search}>
-                      {(
-                        [
-                          ["all", dict.searchTabAll],
-                          ["games", dict.searchTabGames],
-                          ["sessions", dict.searchTabSessions],
-                        ] as const
-                      ).map(([value, label]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          aria-pressed={searchFilter === value}
-                          onClick={() => setSearchFilter(value)}
-                          className={`rounded-md px-2 py-1 text-xs font-medium ${
-                            searchFilter === value
-                              ? "bg-zinc-200 text-zinc-900"
-                              : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
-                          }`}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="flex flex-col gap-3">
-                      {searchFilter !== "sessions" && matchingGames.length > 0 && (
-                        <section className="flex flex-col gap-1">
-                          <h2 className="m-0 px-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">
-                            {dict.searchTabGames}
-                          </h2>
-                          <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                            {matchingGames.map((g) => (
-                              <li key={g.id}>
-                                <button
-                                  type="button"
-                                  onClick={() => setNewGameOpts({})}
-                                  className="w-full truncate rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
-                                >
-                                  {g.title}
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        </section>
-                      )}
-                      {searchFilter !== "games" &&
-                        (searchLoading ? (
-                          <p role="status" className="m-0 px-2 text-sm text-zinc-500">
-                            …
-                          </p>
-                        ) : searchResults.length > 0 ? (
-                          <section className="flex flex-col gap-1">
-                            <h2 className="m-0 px-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">
-                              {dict.searchTabSessions}
-                            </h2>
-                            <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                              {searchResults.map((r) => (
-                                <li key={r.id}>
-                                  <button
-                                    type="button"
-                                    onClick={() => openSession(r.id, r.title)}
-                                    className="flex w-full flex-col gap-0.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-zinc-100"
-                                  >
-                                    <span className="truncate font-medium text-zinc-800">
-                                      {r.title}
-                                    </span>
-                                    {r.excerpt !== undefined && (
-                                      <span className="truncate text-xs text-zinc-500">
-                                        {r.excerpt}
-                                      </span>
-                                    )}
-                                  </button>
-                                </li>
-                              ))}
-                            </ul>
-                          </section>
-                        ) : null)}
-                      {searchNoResults && (
-                        <p className="m-0 px-2 text-sm text-zinc-500">{dict.searchNoResults}</p>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            ) : (
-              <GameList
-                dict={dict}
-                sessions={sessions}
-                games={games}
-                activeId={view.kind === "conversation" ? view.id : null}
-                busyId={busyId}
-                onOpen={(id) => openSession(id)}
-                onCreate={createGame}
-                onDelete={(id) => void deleteGame(id)}
-                onTogglePin={(id, pinned) => void togglePin(id, pinned)}
-                onRename={(id, title) => renameSession(id, title)}
-                onError={setError}
-                belowNewGameAction={
-                  <button
-                    type="button"
-                    title={dict.library}
-                    onClick={openLibrary}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
-                  >
-                    <LibraryIcon />
-                    {dict.library}
-                  </button>
-                }
-              />
-            )}
+            <GameList
+              dict={dict}
+              sessions={sessions}
+              games={games}
+              activeId={view.kind === "conversation" ? view.id : null}
+              busyId={busyId}
+              onOpen={(id) => openSession(id)}
+              onCreate={createGame}
+              onDelete={(id) => void deleteGame(id)}
+              onTogglePin={(id, pinned) => void togglePin(id, pinned)}
+              onRename={(id, title) => renameSession(id, title)}
+              onError={setError}
+              belowNewGameAction={
+                <button
+                  type="button"
+                  title={dict.library}
+                  onClick={openLibrary}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+                >
+                  <LibraryIcon />
+                  {dict.library}
+                </button>
+              }
+            />
           </div>
           {/* Sección de usuario (redesign-main-layout, D6): avatar, nombre y etiqueta de
               administrador; el menú con las acciones se abre sobre ella. */}
@@ -805,6 +638,22 @@ export function App() {
             setNewGameOpts({ initialGameId: gameId });
           }}
           onCancel={() => setLibraryOpen(false)}
+        />
+      )}
+      {/* Modal de búsqueda global (move-search-to-modal): el panel conserva el listado detrás. */}
+      {searchOpen && (
+        <SearchDialog
+          dict={dict}
+          games={games}
+          onOpenSession={(id, title) => {
+            setSearchOpen(false);
+            openSession(id, title);
+          }}
+          onPlayGame={() => {
+            setSearchOpen(false);
+            setNewGameOpts({});
+          }}
+          onClose={() => setSearchOpen(false)}
         />
       )}
     </div>

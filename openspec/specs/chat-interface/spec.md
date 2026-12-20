@@ -495,14 +495,14 @@ La interfaz SHALL mostrar un panel lateral con el listado de partidas en subsecc
 - **WHEN** el usuario pulsa «Nueva partida» en el panel lateral, elige un juego en el diálogo de configuración inicial y pulsa confirmar
 - **THEN** se crea la partida con los ajustes seleccionados, se abre su conversación y aparece en el panel como la más reciente
 
-### Requirement: Búsqueda global en el panel lateral
+### Requirement: Búsqueda global en un modal
 
-Al pulsar «Buscar», la interfaz SHALL mostrar un campo de búsqueda en el panel lateral. Con una consulta activa, los resultados MUST presentarse con filtros «Todo», «Juegos» y «Partidas»: «Juegos» filtra el catálogo por título; «Partidas» devuelve las partidas del usuario cuyo título vigente o el contenido de sus turnos contiene la consulta, con un extracto del primer turno coincidente. Pulsar un resultado MUST abrir la conversación de la partida o el diálogo «Nueva partida» según su tipo.
+Al pulsar «Buscar», la interfaz SHALL abrir un diálogo modal con un campo de búsqueda y los resultados, con filtros «Todo», «Juegos» y «Partidas». «Juegos» filtra el catálogo por título; «Partidas» devuelve las partidas del usuario cuyo título o el contenido de sus turnos contiene la consulta, con un extracto del primer turno coincidente. Pulsar un resultado MUST abrir la conversación de la partida o el diálogo «Nueva partida» según su tipo, cerrando el modal.
 
 #### Scenario: Activar la búsqueda
 
 - **WHEN** el usuario pulsa «Buscar»
-- **THEN** el panel muestra un campo de texto de búsqueda
+- **THEN** se abre un modal con un campo de texto de búsqueda enfocado
 
 #### Scenario: Filtrar juegos
 
@@ -522,17 +522,17 @@ Al pulsar «Buscar», la interfaz SHALL mostrar un campo de búsqueda en el pane
 #### Scenario: Abrir un resultado
 
 - **WHEN** el usuario pulsa un resultado de partida
-- **THEN** se abre su conversación; si pulsa un resultado de juego, se abre el diálogo «Nueva partida»
+- **THEN** se abre su conversación; si pulsa un resultado de juego, se abre el diálogo «Nueva partida»; en ambos casos el modal de búsqueda se cierra
 
 #### Scenario: Sin resultados
 
 - **WHEN** la consulta no arroja coincidencias en el filtro activo
-- **THEN** el panel informa de que no hay resultados
+- **THEN** el modal informa de que no hay resultados
 
 #### Scenario: Cerrar la búsqueda
 
-- **WHEN** el usuario pulsa Escape en el campo o vuelve a pulsar «Buscar»
-- **THEN** el campo se cierra, se limpia y el panel vuelve al listado de partidas
+- **WHEN** el usuario pulsa Escape en el campo, «Cancelar» o vuelve a pulsar «Buscar»
+- **THEN** el modal se cierra, la consulta se limpia y el panel lateral vuelve a mostrarse con su listado
 
 ### Requirement: Biblioteca de juegos
 

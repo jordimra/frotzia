@@ -260,7 +260,7 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
   });
 });
 
-describe("App: búsqueda global del panel (add-global-search)", () => {
+describe("App: búsqueda global en un modal (move-search-to-modal)", () => {
   /** Juego del catálogo que coincide con la consulta «lamp». */
   const lampGame = {
     id: "lampworld",
@@ -299,117 +299,75 @@ describe("App: búsqueda global del panel (add-global-search)", () => {
     vi.mocked(api.listGames).mockResolvedValue({ games });
   }
 
-  it("«Buscar» abre el campo con foco y Escape o re-clic cierran y limpian", async () => {
+  it("«Buscar» abre un modal con el campo enfocado; Escape o re-clic cierran y limpian", async () => {
     mockLoggedIn([]);
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Suchen" }));
-    const input = screen.getByRole("searchbox", { name: "Suchen" });
+    const dialog = screen.getByRole("dialog");
+    const input = within(dialog).getByRole("searchbox", { name: "Suchen" });
     expect(screen.getByRole("button", { name: "Suchen" }).getAttribute("aria-expanded")).toBe(
       "true",
     );
-    // El campo se abre con el foco puesto (autoFocus).
+    // El campo se abre con el foco puesto (autoFocus) y el panel conserva su listado detrás.
     expect(document.activeElement).toBe(input);
+    expect(screen.getByText("Du hast noch keine Spiele.")).toBeTruthy();
     fireEvent.change(input, { target: { value: "lamp" } });
-    // Escape cierra y limpia.
+    // Escape cierra el modal.
     fireEvent.keyDown(input, { key: "Escape" });
-    expect(screen.queryByRole("searchbox", { name: "Suchen" })).toBeNull();
-    // Al reabrir, el campo vuelve vacío.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // Al reabrir, el campo vuelve vacío: la consulta vive en el modal y se descarta al montar.
     fireEvent.click(screen.getByRole("button", { name: "Suchen" }));
-    expect(screen.getByRole("searchbox", { name: "Suchen" })).toHaveProperty("value", "");
+    expect(
+      within(screen.getByRole("dialog")).getByRole("searchbox", { name: "Suchen" }),
+    ).toHaveProperty("value", "");
     // Re-clic en «Buscar» también cierra.
     fireEvent.click(screen.getByRole("button", { name: "Suchen" }));
-    expect(screen.queryByRole("searchbox", { name: "Suchen" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
     // Sin consulta activa no se consulta el endpoint.
     expect(api.searchSessions).not.toHaveBeenCalled();
   });
 
-  it("los filtros [Todo, Juegos, Partidas] acotan juegos y partidas coincidentes", async () => {
-    mockLoggedIn([lampGame]);
-    vi.mocked(api.searchSessions).mockResolvedValue({ results: [lampHit] });
-    render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Suchen" }));
-    const input = screen.getByRole("searchbox", { name: "Suchen" });
-    // El debounce agrupa las tecleos: una sola consulta con la cadena final.
-    fireEvent.change(input, { target: { value: "l" } });
-    fireEvent.change(input, { target: { value: "la" } });
-    fireEvent.change(input, { target: { value: "lamp" } });
-    // Mientras carga, el estado se informa con role="status".
-    expect(screen.getByRole("status")).toBeTruthy();
-    await waitFor(() => expect(api.searchSessions).toHaveBeenCalledTimes(1));
-    expect(api.searchSessions).toHaveBeenCalledWith("lamp");
-    // «Todo»: los dos grupos coincidentes, cada uno con su etiqueta.
-    expect(await screen.findByRole("button", { name: "Lamp World" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /La lámpara/ })).toBeTruthy();
-    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(headings).toContain("Spiele");
-    expect(headings).toContain("Partien");
-    // El extracto del primer turno coincidente se muestra bajo el título.
-    expect(screen.getByText("…la lámpara brilla en la cueva…")).toBeTruthy();
-    // Filtro «Partien»: solo la partida.
-    fireEvent.click(screen.getByRole("button", { name: "Partien" }));
-    expect(screen.getByRole("button", { name: /La lámpara/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Lamp World" })).toBeNull();
-    // Filtro «Spiele»: solo el juego.
-    fireEvent.click(screen.getByRole("button", { name: "Spiele" }));
-    expect(screen.getByRole("button", { name: "Lamp World" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /La lámpara/ })).toBeNull();
-    // aria-pressed refleja el filtro activo.
-    expect(screen.getByRole("button", { name: "Spiele" }).getAttribute("aria-pressed")).toBe(
-      "true",
-    );
-    expect(screen.getByRole("button", { name: "Partien" }).getAttribute("aria-pressed")).toBe(
-      "false",
-    );
-    expect(screen.getByRole("button", { name: "Alle" }).getAttribute("aria-pressed")).toBe("false");
-  });
-
-  it("abre la conversación de una partida y «Nueva partida» desde un resultado de juego", async () => {
+  it("un resultado de partida abre su conversación y cierra el modal", async () => {
     mockLoggedIn([lampGame]);
     vi.mocked(api.searchSessions).mockResolvedValue({ results: [lampHit] });
     vi.mocked(api.getSession).mockResolvedValue(sessionDetail);
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Suchen" }));
-    fireEvent.change(screen.getByRole("searchbox", { name: "Suchen" }), {
-      target: { value: "lamp" },
-    });
-    // Resultado de partida: abre su conversación con su título.
-    fireEvent.click(await screen.findByRole("button", { name: /La lámpara/ }));
+    fireEvent.change(
+      within(screen.getByRole("dialog")).getByRole("searchbox", { name: "Suchen" }),
+      {
+        target: { value: "lamp" },
+      },
+    );
+    fireEvent.click(
+      await within(screen.getByRole("dialog")).findByRole("button", { name: /La lámpara/ }),
+    );
+    // El modal se cierra y la conversación se abre con su título.
+    expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(api.getSession).toHaveBeenCalledWith("s1"));
     expect(document.querySelector(".app-title")?.textContent).toBe("La lámpara");
-    // Re-clic cierra la búsqueda; al reabrirla el campo vuelve vacío (limpia).
-    fireEvent.click(screen.getByRole("button", { name: "Suchen" }));
-    expect(screen.queryByRole("searchbox", { name: "Suchen" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Suchen" }));
-    expect(screen.getByRole("searchbox", { name: "Suchen" })).toHaveProperty("value", "");
-    // Resultado de juego: abre «Nueva partida» sin preselección (D4).
-    fireEvent.change(screen.getByRole("searchbox", { name: "Suchen" }), {
-      target: { value: "lamp" },
-    });
-    fireEvent.click(await screen.findByRole("button", { name: "Lamp World" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Neues Spiel")).toBeTruthy();
-    expect(
-      within(dialog).getByRole("button", { name: "Lamp World" }).getAttribute("aria-pressed"),
-    ).toBe("false");
   });
 
-  it("avisa de que no hay resultados según el filtro activo", async () => {
+  it("un resultado de juego abre «Nueva partida» sin preselección", async () => {
     mockLoggedIn([lampGame]);
     vi.mocked(api.searchSessions).mockResolvedValue({ results: [] });
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "Suchen" }));
-    fireEvent.change(screen.getByRole("searchbox", { name: "Suchen" }), {
-      target: { value: "lamp" },
-    });
-    // «Todo»: el juego coincide, aunque la búsqueda de partidas no devuelva nada.
-    expect(await screen.findByRole("button", { name: "Lamp World" })).toBeTruthy();
-    expect(screen.queryByText("Keine Ergebnisse")).toBeNull();
-    // «Partidas» sin coincidencias: aviso.
-    fireEvent.click(screen.getByRole("button", { name: "Partien" }));
-    expect(await screen.findByText("Keine Ergebnisse")).toBeTruthy();
-    // «Juegos»: el juego coincide y el aviso desaparece.
-    fireEvent.click(screen.getByRole("button", { name: "Spiele" }));
-    expect(screen.queryByText("Keine Ergebnisse")).toBeNull();
+    fireEvent.change(
+      within(screen.getByRole("dialog")).getByRole("searchbox", { name: "Suchen" }),
+      {
+        target: { value: "lamp" },
+      },
+    );
+    fireEvent.click(
+      await within(screen.getByRole("dialog")).findByRole("button", { name: "Lamp World" }),
+    );
+    // El modal de búsqueda se cierra y se abre «Nueva partida» sin preselección.
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Neues Spiel" })).toBeTruthy();
+    expect(
+      within(dialog).getByRole("button", { name: "Lamp World" }).getAttribute("aria-pressed"),
+    ).toBe("false");
   });
 });
 
