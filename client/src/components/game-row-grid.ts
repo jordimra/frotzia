@@ -10,12 +10,22 @@
  * valores arbitrarios.
  */
 
-/** Columnas de biblioteca y nueva partida: base + columna final (acción/marca de selección). */
-export const GAME_ROW_COLS_CLASS = "grid-cols-[minmax(0,1.4fr)_9rem_minmax(0,2fr)_1.5rem]";
+/**
+ * Columnas de biblioteca y nueva partida: base + columna final (acción/marca de selección).
+ * En pantallas estrechas la fila se condensa a juego + columna final (la versión y la
+ * descripción se ocultan con `hidden md:block` en las celdas de cada listado); en `md+` la
+ * rejilla completa (add-responsive-ui, D3).
+ */
+export const GAME_ROW_COLS_CLASS =
+  "grid-cols-[minmax(0,1fr)_1.5rem] md:grid-cols-[minmax(0,1.4fr)_9rem_minmax(0,2fr)_1.5rem]";
 
-/** Columnas de administración: base + idioma, verbo y acciones. */
+/**
+ * Columnas de administración: base + idioma, verbo y acciones. Bajo `md` se condensa a juego
+ * + acciones (versión, descripción, idioma y verbo se ocultan con `hidden md:block`); en
+ * `md+` la rejilla completa de seis columnas.
+ */
 export const GAME_ROW_COLS_ADMIN_CLASS =
-  "grid-cols-[minmax(0,1.4fr)_9rem_minmax(0,2fr)_7rem_7rem_6rem]";
+  "grid-cols-[minmax(0,1fr)_6rem] md:grid-cols-[minmax(0,1.4fr)_9rem_minmax(0,2fr)_7rem_7rem_6rem]";
 
 /** Decoración común a todas las filas de los tres listados. */
 export const GAME_ROW_BASE_CLASS = "grid min-h-9 items-center gap-3 rounded-md px-2 py-1.5";

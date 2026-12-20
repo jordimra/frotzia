@@ -722,11 +722,11 @@ export function App() {
       <nav
         aria-label={dict.games}
         inert={!navOpen}
-        className={`fixed inset-y-0 left-0 z-30 flex w-[340px] shrink-0 flex-col overflow-hidden border-r border-zinc-200 bg-zinc-50 transition-[transform,width] duration-300 ease-in-out md:static md:z-auto md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-30 flex w-[min(85vw,340px)] shrink-0 flex-col overflow-hidden border-r border-zinc-200 bg-zinc-50 transition-[transform,width] duration-300 ease-in-out md:static md:z-auto md:translate-x-0 ${
           navOpen ? "translate-x-0 md:w-[340px]" : "-translate-x-full md:w-0 md:border-r-0"
         }`}
       >
-        <div className="flex h-full w-[340px] flex-col gap-4 p-3">
+        <div className="flex h-full w-full flex-col gap-4 p-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-baseline gap-1.5">
               <h1 className="text-lg font-semibold tracking-tight">frotzia</h1>

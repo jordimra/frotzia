@@ -319,6 +319,30 @@ describe("AdminDialog: juegos", () => {
     expect(within(dialog).queryByRole("textbox")).toBeNull();
   });
 
+  it("en pantallas estrechas la tabla se condensa a juego y acciones (add-responsive-ui)", async () => {
+    const dialog = await openDialog();
+    // La tira de pestañas se ajusta en varias líneas si no cabe.
+    const tablist = within(dialog).getByRole("tablist") as HTMLElement;
+    expect(tablist.className).toContain("flex-wrap");
+    clickTab(dialog, dict.adminTabGames);
+    // Versión, descripción, idioma y verbo ocultos bajo md: celdas 2 a 5 de la fila con
+    // `hidden` + `md:block` (las visibles se recolocan en la plantilla de dos columnas).
+    const rows = within(dialog).getAllByRole("listitem");
+    for (const row of rows) {
+      const cells = Array.from(row.children) as HTMLElement[];
+      for (const cell of cells.slice(1, 5)) {
+        expect(cell.className).toContain("hidden");
+        expect(cell.className).toContain("md:block");
+      }
+    }
+    // La cabecera de columnas sigue la misma geometría que las filas.
+    const header = within(dialog).getByText(dict.gameListColGame).parentElement as HTMLElement;
+    const headerCells = Array.from(header.children) as HTMLElement[];
+    for (const cell of headerCells.slice(1, 5)) {
+      expect(cell.className).toContain("hidden md:block");
+    }
+  });
+
   it("el icono de editar también abre el panel de detalle", async () => {
     const dialog = await openDialog();
     clickTab(dialog, dict.adminTabGames);

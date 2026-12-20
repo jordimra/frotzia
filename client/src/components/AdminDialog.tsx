@@ -489,7 +489,9 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
       )}
       {loadError === null && (
         <>
-          <div role="tablist" className="flex shrink-0 gap-1 border-b border-zinc-200">
+          {/* La tira de pestañas se ajusta en varias líneas si no cabe (pantallas estrechas,
+                add-responsive-ui, D6). */}
+          <div role="tablist" className="flex shrink-0 flex-wrap gap-1 border-b border-zinc-200">
             {tabs.map((t) => (
               <button
                 key={t.id}
@@ -676,14 +678,17 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
               <div className="flex flex-col">
                 {/* Geometría compartida con la biblioteca y nueva partida (mismas columnas
                       base —juego | versión | descripción— más las de administración: idioma y
-                      verbo). Las filas son de solo visualización: pulsar una fila (o su lápiz)
-                      abre el panel de detalle inferior (admin-game-intro-inputs, D4). */}
+                      verbo). Bajo `md` la fila se condensa a juego + acciones: las celdas
+                      intermedias se ocultan con `hidden md:block` y se recolocan en la
+                      plantilla de dos columnas (add-responsive-ui, D3). Las filas son de solo
+                      visualización: pulsar una fila (o su lápiz) abre el panel de detalle
+                      inferior (admin-game-intro-inputs, D4). */}
                 <div className={`${GAME_LIST_HEADER_CLASS} ${GAME_ROW_COLS_ADMIN_CLASS}`}>
                   <span>{dict.gameListColGame}</span>
-                  <span>{dict.gameListColVersion}</span>
-                  <span>{dict.libraryDescription}</span>
-                  <span>{dict.gameLanguage}</span>
-                  <span>{dict.adminSaveVerb}</span>
+                  <span className="hidden md:block">{dict.gameListColVersion}</span>
+                  <span className="hidden md:block">{dict.libraryDescription}</span>
+                  <span className="hidden md:block">{dict.gameLanguage}</span>
+                  <span className="hidden md:block">{dict.adminSaveVerb}</span>
                   <span className="text-right">{dict.adminGamesColActions}</span>
                 </div>
                 <ul className="m-0 flex list-none flex-col gap-1 p-0">
@@ -707,16 +712,18 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                         <span className="min-w-0 truncate text-sm font-medium text-zinc-900">
                           {g.title}
                         </span>
-                        <span className="text-xs text-zinc-500">
+                        <span className="hidden text-xs text-zinc-500 md:block">
                           v{g.version} · {dict.libraryRelease} {g.release}
                         </span>
-                        <span className="min-w-0 truncate text-zinc-700">
+                        <span className="hidden min-w-0 truncate text-zinc-700 md:block">
                           {g.description ?? dict.adminGameNotSet}
                         </span>
-                        <span className="min-w-0 truncate text-zinc-700">
+                        <span className="hidden min-w-0 truncate text-zinc-700 md:block">
                           {g.gameLanguage ?? dict.adminGameNotSet}
                         </span>
-                        <span className="min-w-0 truncate text-zinc-700">{g.saveVerb}</span>
+                        <span className="hidden min-w-0 truncate text-zinc-700 md:block">
+                          {g.saveVerb}
+                        </span>
                         {/* El lápiz selecciona la fila (igual que pulsarla): se ve al hover/foco. */}
                         <span className="flex items-center justify-end gap-0.5">
                           <button

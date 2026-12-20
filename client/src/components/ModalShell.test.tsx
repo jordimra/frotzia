@@ -37,10 +37,22 @@ describe("ModalShell: armazón común de los diálogos modales", () => {
 
   it("la geometría compartida es de alto fijo y ancho único para todos los modales", () => {
     // Contrato de uniformidad: todos los diálogos usan MODAL_PANEL_CLASS, así que basta con
-    // fijar aquí el alto fijo (75vh, independiente del contenido) y el ancho único (intermedio
+    // fijar aquí el alto fijo (75dvh —unidades dinámicas del viewport, adaptadas a las barras
+    // de los navegadores móviles—, independiente del contenido), el ancho único (intermedio
     // entre max-w-xl y max-w-6xl, a petición del usuario: las tablas del panel de
-    // administración necesitaban más que el ancho original, pero el doble resultaba excesivo).
-    expect(MODAL_PANEL_CLASS).toContain("h-[75vh]");
+    // administración necesitaban más que el ancho original, pero el doble resultaba excesivo)
+    // y el padding reducido en pantallas estrechas (add-responsive-ui).
+    expect(MODAL_PANEL_CLASS).toContain("h-[75dvh]");
     expect(MODAL_PANEL_CLASS).toContain("max-w-4xl");
+    expect(MODAL_PANEL_CLASS).toContain("p-4");
+    expect(MODAL_PANEL_CLASS).toContain("md:p-5");
+    // La capa de fondo también reduce su padding en pantallas estrechas.
+    render(
+      <ModalShell titleId="t" title="T">
+        C
+      </ModalShell>,
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.parentElement?.className).toContain("p-2 md:p-4");
   });
 });

@@ -89,7 +89,7 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
     >
       {/* Filtro fijo fuera del scroll de la lista: solo en la pestaña del catálogo con juegos. */}
       {tab === "catalog" && games.length > 0 && (
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <label className="min-w-0 flex-1">
             <span className="sr-only">{dict.gamesFilter}</span>
             <input
@@ -142,8 +142,8 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
                   del scroll de la lista. */}
             <div className={`${GAME_LIST_HEADER_CLASS} ${GAME_ROW_COLS_CLASS}`}>
               <span>{dict.gameListColGame}</span>
-              <span>{dict.gameListColVersion}</span>
-              <span>{dict.libraryDescription}</span>
+              <span className="hidden md:block">{dict.gameListColVersion}</span>
+              <span className="hidden md:block">{dict.libraryDescription}</span>
               <span aria-hidden="true" />
             </div>
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
@@ -180,10 +180,10 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
                         </span>
                       )}
                     </span>
-                    <span className="text-xs text-zinc-500">
+                    <span className="hidden text-xs text-zinc-500 md:block">
                       v{g.version} · {dict.libraryRelease} {g.release}
                     </span>
-                    <span className="min-w-0 truncate text-xs text-zinc-500">
+                    <span className="hidden min-w-0 truncate text-xs text-zinc-500 md:block">
                       {g.description ?? ""}
                     </span>
                     {/* Acción de fila: icono SVG oculto por opacidad (sigue en el flow, sin

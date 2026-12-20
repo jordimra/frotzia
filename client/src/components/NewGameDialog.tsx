@@ -131,8 +131,8 @@ export function NewGameDialog({
                   del scroll de la lista. */}
             <div className={`${GAME_LIST_HEADER_CLASS} ${GAME_ROW_COLS_CLASS}`}>
               <span>{dict.gameListColGame}</span>
-              <span>{dict.gameListColVersion}</span>
-              <span>{dict.libraryDescription}</span>
+              <span className="hidden md:block">{dict.gameListColVersion}</span>
+              <span className="hidden md:block">{dict.libraryDescription}</span>
               <span aria-hidden="true" />
             </div>
             <ul className="m-0 flex list-none flex-col gap-1 p-0">
@@ -153,10 +153,10 @@ export function NewGameDialog({
                       Biblioteca): título, versión y release de la cabecera Z, descripción del
                       manifiesto y marca de selección en la columna final. */}
                     <span className="min-w-0 truncate">{g.title}</span>
-                    <span className="text-xs font-normal text-zinc-500">
+                    <span className="hidden text-xs font-normal text-zinc-500 md:block">
                       v{g.version} · {dict.libraryRelease} {g.release}
                     </span>
-                    <span className="min-w-0 truncate text-xs font-normal text-zinc-500">
+                    <span className="hidden min-w-0 truncate text-xs font-normal text-zinc-500 md:block">
                       {g.description ?? ""}
                     </span>
                     <span className="flex items-center justify-end">
@@ -178,11 +178,11 @@ export function NewGameDialog({
           </p>
         )}
         {games.length > 0 && (
-          /* Rejilla 2×2 (4 columnas: etiqueta | control | etiqueta | control): los dos idiomas a
-             la izquierda con sus desplegables —etiquetas de ancho fijo para que los dos select
-             midan lo mismo— y estilización y streaming a la derecha con sus casillas alineadas a
-             la derecha de su celda. */
-          <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+          /* Rejilla de opciones: dos columnas en pantallas anchas (4 celdas: idioma de
+             escritura | estilización / idioma del juego | streaming, con los dos idiomas a
+             la izquierda y sus desplegables —etiquetas de ancho fijo para que los dos select
+             midan lo mismo—) y una columna en pantallas estrechas (add-responsive-ui, D4). */
+          <div className="grid grid-cols-1 gap-x-4 gap-y-2 md:grid-cols-2">
             <label className="flex min-w-0 items-center gap-2 text-sm text-zinc-700">
               <span className="w-36 shrink-0">{dict.playerLanguage}</span>
               <select

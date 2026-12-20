@@ -251,6 +251,24 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     expect(document.querySelector("header")).toBeNull();
   });
 
+  it("el panel superpuesto se ajusta al viewport y su contenido es fluido", async () => {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+    const nav = screen.getByRole("navigation");
+    // Abierto: el panel ocupa min(85vw, 340px) —nunca más que el viewport— y 340 px en
+    // escritorio; su contenido interno es fluido (w-full), no una anchura fija (add-responsive-ui).
+    expect(nav.className).toContain("w-[min(85vw,340px)]");
+    expect(nav.className).toContain("md:w-[340px]");
+    expect((nav.firstElementChild as HTMLElement).className).toContain("w-full");
+    // Colapsado: desplazado fuera de la pantalla y, en escritorio, ancho cero.
+    fireEvent.click(screen.getByRole("button", { name: "Deine Spiele" }));
+    expect(nav.className).toContain("-translate-x-full");
+    expect(nav.className).toContain("md:w-0");
+  });
+
   it("al colapsar el panel, el minisidebar conserva el toggle, Nueva partida, Biblioteca y Usuario", async () => {
     vi.mocked(api.me).mockResolvedValue(me);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });

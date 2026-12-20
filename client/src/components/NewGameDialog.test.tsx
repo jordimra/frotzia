@@ -87,15 +87,36 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
     expect(titles(dialog)).toEqual(["Advent"]);
   });
 
+  it("en pantallas estrechas las filas se condensa a juego y marca de selección (add-responsive-ui)", () => {
+    const { dialog } = renderDialog();
+    // Versión y descripción ocultas bajo md (celdas 2 y 3 de la fila): `hidden` + `md:block`.
+    for (const row of within(dialog).getAllByRole("listitem")) {
+      const button = row.querySelector("button") as HTMLElement;
+      const cells = Array.from(button.children) as HTMLElement[];
+      expect(cells[1]?.className).toContain("hidden");
+      expect(cells[1]?.className).toContain("md:block");
+      expect(cells[2]?.className).toContain("hidden");
+      expect(cells[2]?.className).toContain("md:block");
+    }
+    // La cabecera de columnas sigue la misma geometría que las filas.
+    const header = within(dialog).getByText(dict.gameListColGame).parentElement as HTMLElement;
+    const headerCells = Array.from(header.children) as HTMLElement[];
+    expect(headerCells[1]?.className).toContain("hidden md:block");
+    expect(headerCells[2]?.className).toContain("hidden md:block");
+  });
+
   it("las opciones de configuración están visibles sin elegir juego", () => {
     const { dialog } = renderDialog();
     expect(within(dialog).getAllByRole("combobox")).toHaveLength(2);
     // Defaults de configuración: estilización activada y streaming desactivado.
     expect(within(dialog).getByLabelText(dict.styling)).toHaveProperty("checked", true);
     expect(within(dialog).getByLabelText(dict.streaming)).not.toHaveProperty("checked", true);
-    // Rejilla 2×2: los cuatro ajustes son celdas de la misma rejilla de dos columnas.
+    // Rejilla responsiva: los cuatro ajustes son celdas de una rejilla de una columna bajo md
+    // y de dos columnas en pantallas anchas (add-responsive-ui, D4).
     const grid = within(dialog).getByText(dict.playerLanguage).parentElement!.parentElement!;
     expect(grid.className).toContain("grid-cols-2");
+    expect(grid.className).toContain("grid-cols-1");
+    expect(grid.className).toContain("md:grid-cols-2");
     expect(grid.children).toHaveLength(4);
     expect(within(grid).getAllByRole("checkbox")).toHaveLength(2);
     // Los dos select miden lo mismo: sus etiquetas comparten clase de ancho fijo.

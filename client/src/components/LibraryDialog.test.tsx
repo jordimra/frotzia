@@ -111,6 +111,28 @@ describe("LibraryDialog: listado del catálogo (add-game-library)", () => {
     }
   });
 
+  it("en pantallas estrechas las filas se condensa a juego y acción (add-responsive-ui)", () => {
+    const { dialog } = renderDialog();
+    const items = within(dialog).getAllByRole("listitem");
+    // La versión y la descripción se ocultan bajo md: sus celdas llevan `hidden` y `md:block`
+    // (las columnas visibles se recolocan en la plantilla de dos columnas de la rejilla).
+    for (const item of items) {
+      const cells = Array.from(item.children) as HTMLElement[];
+      expect(cells[1]?.className).toContain("hidden");
+      expect(cells[1]?.className).toContain("md:block");
+      expect(cells[2]?.className).toContain("hidden");
+      expect(cells[2]?.className).toContain("md:block");
+    }
+    // La cabecera de columnas sigue la misma geometría que las filas.
+    const header = within(dialog).getByText(dict.gameListColGame).parentElement as HTMLElement;
+    const headerCells = Array.from(header.children) as HTMLElement[];
+    expect(headerCells[1]?.className).toContain("hidden md:block");
+    expect(headerCells[2]?.className).toContain("hidden md:block");
+    // La fila de filtros se ajusta en varias líneas en pantallas estrechas.
+    const filter = within(dialog).getByPlaceholderText(dict.gamesFilter);
+    expect(filter.closest("div")?.className).toContain("flex-wrap");
+  });
+
   it("la cabecera de columnas es fija y el filtro queda fuera del scroll de la lista", () => {
     const { dialog } = renderDialog();
     // Cabecera con las mismas columnas que las filas (rejilla compartida): juego, versión y

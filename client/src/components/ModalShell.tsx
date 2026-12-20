@@ -4,9 +4,11 @@ import { createPortal } from "react-dom";
 /**
  * Geometría compartida de los diálogos modales: todos los modales tienen el mismo ancho y el
  * mismo alto, fijo e independiente del contenido; el contenido se desplaza dentro del panel.
+ * El alto usa unidades dinámicas del viewport (`dvh`) para no exceder la ventana visible con
+ * las barras de los navegadores móviles, y el padding se reduce en pantallas estrechas.
  */
 export const MODAL_PANEL_CLASS =
-  "dialog flex h-[75vh] w-full max-w-4xl flex-col gap-4 rounded-xl border border-zinc-300 bg-white p-5 shadow-2xl";
+  "dialog flex h-[75dvh] w-full max-w-4xl flex-col gap-4 rounded-xl border border-zinc-300 bg-white p-4 shadow-2xl md:p-5";
 
 interface Props {
   readonly titleId: string;
@@ -34,7 +36,7 @@ interface Props {
 export function ModalShell({ titleId, title, titleAccessory, onEscape, children }: Props) {
   return createPortal(
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-2 md:p-4"
       onKeyDown={(e) => {
         // El keydown burbuja desde cualquier punto del panel hasta la superposición.
         if (e.key === "Escape") onEscape?.();
