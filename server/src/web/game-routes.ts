@@ -52,9 +52,13 @@ import {
   sessionGameLanguage,
   sessionStatus,
   sessionTitle,
+  VersionConflictError,
   type PlaySessionDoc,
   type Repositories,
 } from "../store/repositories.js";
+import { runInTransaction } from "../store/transaction.js";
+import { checkSaveForStory } from "../save/quetzal.js";
+import { uniqueSaveName } from "../save/save-cycle.js";
 import { authenticate, requireAdmin, type AuthContext } from "./auth-routes.js";
 import {
   IntroStreamRegistry,
@@ -100,6 +104,8 @@ export interface GameRouteDeps {
 }
 
 const SAVE_VERB = "save";
+/** Tamaño máximo de un save importado (add-save-export-import, D2): holgado para CMem completo. */
+const MAX_SAVE_BYTES = 16 * 1024 * 1024;
 const idSchema = z.string().uuid();
 const languageOrAuto = z.union([
   z.literal("auto"),
@@ -521,6 +527,101 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     await deps.repos.playSessions.setCustomTitle(session._id, title);
     return reply.send({ title });
   });
+
+  // El import de saves sube bytes Quetzal crudos (add-save-export-import, D2): el cuerpo llega
+  // como Buffer sin parsing JSON. El límite de tamaño se aplica por ruta (413 al excederlo).
+  app.addContentTypeParser(
+    "application/octet-stream",
+    { parseAs: "buffer" },
+    (_req, body, done) => {
+      done(null, body);
+    },
+  );
+
+  /**
+   * Exporta el último save de la partida (add-save-export-import, D1): dueño únicamente (las
+   * ajenas caen en 404 vía ownedSession) y 404 si la partida no tiene ningún save persistido.
+   */
+  app.get("/sessions/:id/save", { preHandler: auth }, async (req, reply) => {
+    const session = await ownedSession(req, reply);
+    if (!session) return reply;
+    const save = await deps.repos.saves.findLatest(session._id);
+    if (!save)
+      return reply.code(404).send({ error: "not_found", message: "la partida no tiene save" });
+    const bytes = new Uint8Array(save.data.buffer.subarray(0, save.data.length()));
+    return reply
+      .header("content-type", "application/octet-stream")
+      .header(
+        "content-disposition",
+        `attachment; filename="${uniqueSaveName(session._id, save.turnNumber)}"`,
+      )
+      .send(Buffer.from(bytes));
+  });
+
+  /**
+   * Importa un save externo (add-save-export-import, D2/D3): los bytes crudos se validan contra
+   * la cabecera de la historia antes de tocar nada (400 si no son un save válido de esa
+   * historia). En éxito, el historial se reemplaza atómicamente por el save importado como base
+   * (turno 0) y se reinicia el proceso con -L vía la rehidratación existente.
+   */
+  app.post<{ Params: { id: string }; Body: Buffer }>(
+    "/sessions/:id/save",
+    { preHandler: auth, bodyLimit: MAX_SAVE_BYTES },
+    async (req, reply) => {
+      const session = await ownedSession(req, reply);
+      if (!session) return reply;
+      const game = await routeGame(session.gameId);
+      if (!game)
+        return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      // Un juego sin soporte de guardado no admite importación (el cliente oculta la acción).
+      if (game.saves === false)
+        return reply
+          .code(422)
+          .send({ error: SAVE_UNAVAILABLE, message: "esta partida no admite guardado" });
+      const body = req.body;
+      if (!Buffer.isBuffer(body) || body.length === 0)
+        return reply.code(400).send({ error: "invalid_save", message: "save no válido" });
+      // La validación IFhd precede a cualquier escritura: un save inválido deja la partida intacta.
+      const check = checkSaveForStory(new Uint8Array(body), game.header);
+      if (!check.ok)
+        return reply
+          .code(400)
+          .send({ error: "invalid_save", message: "save no válido para esta historia" });
+      // El lock se toma retirando el proceso vivo (409 si hay una operación en curso). Si la
+      // transacción falla, la partida queda como estaba; el proceso se reconstruirá en la
+      // próxima operación desde el save que tuviera.
+      try {
+        await deps.pool.remove(session._id, session.userId);
+      } catch (err) {
+        const mapped = mapError(err);
+        if (mapped) return reply.code(mapped.status).send(mapped.body);
+        throw err;
+      }
+      try {
+        await runInTransaction(deps.client, (tx) =>
+          deps.repos.saves.replaceHistoryWithBase(
+            session._id,
+            new Uint8Array(body),
+            session.version,
+            tx,
+          ),
+        );
+      } catch (err) {
+        if (err instanceof VersionConflictError)
+          return reply.code(409).send({ error: "busy", message: err.message });
+        console.error(`[importación] partida ${session._id}:`, err);
+        return reply.code(500).send({ error: "internal", message: "no se pudo importar el save" });
+      }
+      // Arranque en caliente desde el save base: si falla, el reemplazo ya persistió y el
+      // proceso se rehidratará en la próxima operación (con -L desde el save del turno 0).
+      try {
+        await withSlot(deps, session, game, async () => undefined);
+      } catch (err) {
+        console.error(`[importación] arranque tras importar (partida ${session._id}):`, err);
+      }
+      return reply.send({ restored: true });
+    },
+  );
 
   app.post("/sessions/:id/turns", { preHandler: auth }, async (req, reply) => {
     const session = await ownedSession(req, reply);

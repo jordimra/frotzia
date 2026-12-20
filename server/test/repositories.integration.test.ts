@@ -116,6 +116,102 @@ describe("repositorios y transacciones (integración)", () => {
     );
   });
 
+  // Exportación e importación de saves (add-save-export-import).
+
+  /** Partida con tres turnos (0 a 2), cada uno con su save de bytes distinguibles. */
+  async function seedGameWithSaves(playSessionId: string, version = 0) {
+    await repos.playSessions.create({
+      _id: playSessionId,
+      userId: "u-save-test",
+      gameId: "advent",
+      playerLanguage: "en",
+      stylingEnabled: false,
+      activeTurn: 2,
+      version,
+      createdAt: new Date(),
+      lastActivityAt: new Date(),
+    });
+    for (let n = 0; n <= 2; n++) {
+      const saveId = await repos.saves.insert({
+        playSessionId,
+        turnNumber: n,
+        data: new Uint8Array([n, n, n]),
+        createdAt: new Date(),
+      });
+      await repos.turns.insert({
+        playSessionId,
+        number: n,
+        input: n === 0 ? "" : `cmd${n}`,
+        command: n === 0 ? "" : `cmd${n}`,
+        rawOutput: `salida ${n}`,
+        saveId,
+        createdAt: new Date(),
+      });
+    }
+  }
+
+  it("findLatest devuelve el save de mayor número de turno", async () => {
+    await seedGameWithSaves("ps-latest");
+    const latest = await repos.saves.findLatest("ps-latest");
+    expect(latest?.turnNumber).toBe(2);
+    expect(Buffer.from(latest!.data.buffer.subarray(0, latest!.data.length()))).toEqual(
+      Buffer.from([2, 2, 2]),
+    );
+    expect(await repos.saves.findLatest("ps-inexistente")).toBeNull();
+  });
+
+  it("replaceHistoryWithBase deja solo el turno 0 con el save base importado", async () => {
+    await seedGameWithSaves("ps-replace");
+    const imported = new Uint8Array([255, 254, 253]);
+    await runInTransaction(conn.client, async (tx) => {
+      await repos.saves.replaceHistoryWithBase("ps-replace", imported, 0, tx);
+    });
+
+    const turns = await repos.turns.listBySession("ps-replace");
+    expect(turns).toHaveLength(1);
+    expect(turns[0]).toMatchObject({ number: 0, input: "", rawOutput: "" });
+    expect(turns[0]?.saveId).toBeDefined();
+    expect(await repos.saves.count()).toBe(1);
+    const base = await repos.saves.findByTurn("ps-replace", 0);
+    expect(base).not.toBeNull();
+    expect(Buffer.from(base!.data.buffer.subarray(0, base!.data.length()))).toEqual(
+      Buffer.from(imported),
+    );
+    const session = await repos.playSessions.findById("ps-replace");
+    expect(session).toMatchObject({ activeTurn: 0, version: 1 });
+  });
+
+  it("replaceHistoryWithBase con versión en conflicto lanza y no cambia nada", async () => {
+    await seedGameWithSaves("ps-conflict");
+    await expect(
+      runInTransaction(conn.client, async (tx) =>
+        repos.saves.replaceHistoryWithBase("ps-conflict", new Uint8Array([1]), 7, tx),
+      ),
+    ).rejects.toBeInstanceOf(VersionConflictError);
+    expect((await repos.turns.listBySession("ps-conflict")).map((t) => t.number)).toEqual([
+      0, 1, 2,
+    ]);
+    expect(await repos.saves.count()).toBe(3);
+    expect(await repos.playSessions.findById("ps-conflict")).toMatchObject({
+      activeTurn: 2,
+      version: 0,
+    });
+  });
+
+  it("un abort de la transacción del replaceHistoryWithBase no deja cambios parciales", async () => {
+    await seedGameWithSaves("ps-abort-replace");
+    await expect(
+      runInTransaction(conn.client, async (tx) => {
+        await repos.saves.replaceHistoryWithBase("ps-abort-replace", new Uint8Array([1, 2]), 0, tx);
+        throw new Error("fallo simulado tras el reemplazo");
+      }),
+    ).rejects.toThrow("fallo simulado");
+    expect((await repos.turns.listBySession("ps-abort-replace")).map((t) => t.number)).toEqual([
+      0, 1, 2,
+    ]);
+    expect(await repos.saves.count()).toBe(3);
+  });
+
   it("un state de OAuth solo se consume una vez", async () => {
     await repos.oauthStates.insert({
       state: "st-1",

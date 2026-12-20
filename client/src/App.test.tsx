@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, setCsrfToken, type GameItem } from "./api.js";
 import { App } from "./App.js";
+import { dictFor } from "./i18n.js";
 import {
   getLastNewGameOptions,
   getSessionStreaming,
@@ -27,6 +28,8 @@ vi.mock("./api.js", async () => {
       createSession: vi.fn(),
       deleteSession: vi.fn(),
       renameSession: vi.fn(),
+      exportSessionSave: vi.fn(),
+      importSessionSave: vi.fn(),
       getSession: vi.fn(),
       updateSettings: vi.fn(),
       setSessionArchived: vi.fn(),
@@ -967,5 +970,127 @@ describe("App: archivo de partidas (add-session-archive)", () => {
     );
     expect(api.setSessionArchived).toHaveBeenCalledWith("s1", false);
     expect(screen.queryByText("Diese Partie ist archiviert und nur lesbar.")).toBeNull();
+  });
+});
+
+describe("App: exportación e importación de saves (add-save-export-import)", () => {
+  const dict = dictFor("de");
+  const summary = {
+    id: "s1",
+    gameId: "advent",
+    title: "Partida",
+    activeTurn: 1,
+    lastActivityAt: "2026-01-02T10:00:00.000Z",
+    pinned: false,
+    archived: false,
+    continuable: true,
+  };
+
+  /** App con una partida de juego con guardado; devuelve el botón del menú de la fila. */
+  async function renderWithSession(): Promise<HTMLElement> {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [summary] });
+    vi.mocked(api.listGames).mockResolvedValue({
+      games: [
+        {
+          id: "advent",
+          title: "Advent",
+          savesSupported: true,
+          gameLanguage: null,
+          languageStatus: "pending",
+          saveVerb: "save",
+        },
+      ],
+    });
+    render(<App />);
+    return screen.findByRole("button", { name: "Partimenü" });
+  }
+
+  /** El selector de fichero oculto del flujo de restauración. */
+  function fileInput(): HTMLInputElement {
+    const el = document.querySelector('input[type="file"]');
+    expect(el).toBeTruthy();
+    return el as HTMLInputElement;
+  }
+
+  /** Elige un fichero en el selector oculto (dispara la lectura de bytes). */
+  function chooseFile(bytes: number[]): void {
+    const file = new File([new Uint8Array(bytes)], "partida.qzl", {
+      type: "application/octet-stream",
+    });
+    // jsdom no implementa Blob.arrayBuffer: se sustituye por una lectura directa de los bytes.
+    file.arrayBuffer = async () => new Uint8Array(bytes).buffer as ArrayBuffer;
+    fireEvent.change(fileInput(), { target: { files: [file] } });
+  }
+
+  it("«Export save» descarga el último save de la partida como fichero", async () => {
+    vi.mocked(api.exportSessionSave).mockResolvedValue({
+      bytes: new Uint8Array([1, 2, 3]),
+      filename: "s1-1.qzl",
+    });
+    // jsdom no implementa createObjectURL/revokeObjectURL: se sustituyen directamente.
+    const urlWithStubs = URL as unknown as {
+      createObjectURL?: unknown;
+      revokeObjectURL?: unknown;
+    };
+    const createObjectURL = vi.fn(() => "blob:fake");
+    const revokeObjectURL = vi.fn();
+    urlWithStubs.createObjectURL = createObjectURL;
+    urlWithStubs.revokeObjectURL = revokeObjectURL;
+    const anchorClick = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    try {
+      const menuBtn = await renderWithSession();
+      fireEvent.click(menuBtn);
+      fireEvent.click(screen.getByRole("menuitem", { name: dict.exportSave }));
+      await waitFor(() => expect(api.exportSessionSave).toHaveBeenCalledWith("s1"));
+      expect(createObjectURL).toHaveBeenCalled();
+      expect(anchorClick).toHaveBeenCalled();
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:fake");
+    } finally {
+      delete urlWithStubs.createObjectURL;
+      delete urlWithStubs.revokeObjectURL;
+      anchorClick.mockRestore();
+    }
+  });
+
+  it("«Restaurar save» pide confirmación, importa y avisa de la restauración", async () => {
+    vi.mocked(api.importSessionSave).mockResolvedValue(undefined);
+    const menuBtn = await renderWithSession();
+    fireEvent.click(menuBtn);
+    fireEvent.click(screen.getByRole("menuitem", { name: dict.restoreSave }));
+    chooseFile([9, 8, 7]);
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(dict.restoreSaveWarning)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.confirm }));
+    await waitFor(() => expect(api.importSessionSave).toHaveBeenCalled());
+    const [id, sent] = vi.mocked(api.importSessionSave).mock.calls[0]!;
+    expect(id).toBe("s1");
+    expect([...sent]).toEqual([9, 8, 7]);
+    expect(await screen.findByText(dict.restoredNotice)).toBeTruthy();
+  });
+
+  it("cancelar la confirmación no envía nada al servidor", async () => {
+    const menuBtn = await renderWithSession();
+    fireEvent.click(menuBtn);
+    fireEvent.click(screen.getByRole("menuitem", { name: dict.restoreSave }));
+    chooseFile([1, 2]);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.cancel }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.importSessionSave).not.toHaveBeenCalled();
+  });
+
+  it("un fichero que no es un save válido (400) se comunica con restoreSaveInvalid", async () => {
+    vi.mocked(api.importSessionSave).mockRejectedValue(new ApiError(400, "invalid_save"));
+    const menuBtn = await renderWithSession();
+    fireEvent.click(menuBtn);
+    fireEvent.click(screen.getByRole("menuitem", { name: dict.restoreSave }));
+    chooseFile([1, 2]);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.confirm }));
+    expect(await screen.findByText(dict.restoreSaveInvalid)).toBeTruthy();
+    expect(screen.queryByText(dict.restoredNotice)).toBeNull();
   });
 });

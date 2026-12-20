@@ -1036,3 +1036,48 @@ describe("GameList: archivo de partidas (add-session-archive, D2)", () => {
     expect(onUnarchive).toHaveBeenCalledWith("arc");
   });
 });
+
+describe("GameList: exportación e importación de saves (add-save-export-import, D4)", () => {
+  const noSavesGames = [{ ...games[0]!, savesSupported: false }];
+
+  function renderList(extra?: { readonly games?: typeof games }) {
+    const onExportSave = vi.fn();
+    const onRestoreSave = vi.fn();
+    render(
+      <GameList
+        dict={dict}
+        sessions={sessions}
+        games={extra?.games ?? games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+        onExportSave={onExportSave}
+        onRestoreSave={onRestoreSave}
+      />,
+    );
+    return { onExportSave, onRestoreSave };
+  }
+
+  it("el menú de una partida con guardado ofrece exportar y restaurar el save", () => {
+    const { onExportSave, onRestoreSave } = renderList();
+    fireEvent.click(screen.getAllByRole("button", { name: dict.gameMenu })[0]!);
+    fireEvent.click(screen.getByRole("menuitem", { name: dict.exportSave }));
+    expect(onExportSave).toHaveBeenCalledWith("new");
+    fireEvent.click(screen.getAllByRole("button", { name: dict.gameMenu })[0]!);
+    fireEvent.click(screen.getByRole("menuitem", { name: dict.restoreSave }));
+    expect(onRestoreSave).toHaveBeenCalledWith("new");
+  });
+
+  it("un juego sin soporte de guardado no ofrece las acciones de save", () => {
+    renderList({ games: noSavesGames });
+    fireEvent.click(screen.getAllByRole("button", { name: dict.gameMenu })[0]!);
+    expect(screen.queryByRole("menuitem", { name: dict.exportSave })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: dict.restoreSave })).toBeNull();
+    // El resto del menú se conserva.
+    expect(screen.getByRole("menuitem", { name: dict.renameTitle })).toBeTruthy();
+  });
+});

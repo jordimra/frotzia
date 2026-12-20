@@ -95,6 +95,12 @@ export interface Dict {
   readonly unpin: string;
   readonly renameTitle: string;
   readonly gameMenu: string;
+  /** Exportación e importación de saves (add-save-export-import). */
+  readonly exportSave: string;
+  readonly restoreSave: string;
+  readonly restoreSaveWarning: string;
+  readonly restoreSaveInvalid: string;
+  readonly restoredNotice: string;
   readonly elapsedSeconds: string;
   readonly logout: string;
   readonly inputPlaceholder: string;
@@ -252,6 +258,12 @@ const EN: Dict = {
   unpin: "Unpin",
   renameTitle: "Rename",
   gameMenu: "Game menu",
+  exportSave: "Export save",
+  restoreSave: "Restore save…",
+  restoreSaveWarning:
+    "The game will continue from the state of the imported save and its previous history (turns and saves) will be replaced. This action cannot be undone. Continue?",
+  restoreSaveInvalid: "The chosen file is not a valid save for this story.",
+  restoredNotice: "The game has been restored from the imported save.",
   elapsedSeconds: "Elapsed",
   logout: "Sign out",
   inputPlaceholder: "Type a command",
@@ -412,6 +424,12 @@ const DICTS: Record<UiLanguage, Dict> = {
     unpin: "Desfijar",
     renameTitle: "Cambiar título",
     gameMenu: "Menú de la partida",
+    exportSave: "Exportar save",
+    restoreSave: "Restaurar save…",
+    restoreSaveWarning:
+      "La partida continúa desde el estado del save importado y su historial anterior (turnos y saves) se reemplaza. Esta acción no se puede deshacer. ¿Continuar?",
+    restoreSaveInvalid: "El fichero elegido no es un save válido de esta historia.",
+    restoredNotice: "La partida se ha restaurado desde el save importado.",
     elapsedSeconds: "Transcurrido",
     logout: "Cerrar sesión",
     inputPlaceholder: "Escribe un comando",
@@ -571,6 +589,12 @@ const DICTS: Record<UiLanguage, Dict> = {
     unpin: "Lösen",
     renameTitle: "Titel ändern",
     gameMenu: "Partimenü",
+    exportSave: "Spielstand exportieren",
+    restoreSave: "Spielstand wiederherstellen…",
+    restoreSaveWarning:
+      "Das Spiel wird vom Zustand des importierten Spielstands fortgesetzt und sein bisheriger Verlauf (Züge und Speicherstände) wird ersetzt. Dieser Schritt kann nicht rückgängig gemacht werden. Fortfahren?",
+    restoreSaveInvalid: "Die gewählte Datei ist kein gültiger Spielstand für diese Geschichte.",
+    restoredNotice: "Das Spiel wurde vom importierten Spielstand wiederhergestellt.",
     elapsedSeconds: "Vergangen",
     logout: "Abmelden",
     inputPlaceholder: "Befehl eingeben",
@@ -730,6 +754,12 @@ const DICTS: Record<UiLanguage, Dict> = {
     unpin: "Détacher",
     renameTitle: "Renommer",
     gameMenu: "Menu de la partie",
+    exportSave: "Exporter la sauvegarde",
+    restoreSave: "Restaurer une sauvegarde…",
+    restoreSaveWarning:
+      "La partie reprendra depuis l'état de la sauvegarde importée et son historique précédent (tours et sauvegardes) sera remplacé. Cette action est irréversible. Continuer ?",
+    restoreSaveInvalid: "Le fichier choisi n'est pas une sauvegarde valide de cette histoire.",
+    restoredNotice: "La partie a été restaurée depuis la sauvegarde importée.",
     elapsedSeconds: "Écoulé",
     logout: "Se déconnecter",
     inputPlaceholder: "Tape une commande",
@@ -891,6 +921,12 @@ const DICTS: Record<UiLanguage, Dict> = {
     unpin: "Rimuovi dai fissati",
     renameTitle: "Rinomina",
     gameMenu: "Menu della partita",
+    exportSave: "Esporta il salvataggio",
+    restoreSave: "Ripristina il salvataggio…",
+    restoreSaveWarning:
+      "La partita proseguirà dallo stato del salvataggio importato e il suo storico precedente (turni e salvataggi) verrà sostituito. L'azione non può essere annullata. Continuare?",
+    restoreSaveInvalid: "Il file scelto non è un salvataggio valido per questa storia.",
+    restoredNotice: "La partita è stata ripristinata dal salvataggio importato.",
     elapsedSeconds: "Trascorso",
     logout: "Esci",
     inputPlaceholder: "Scrivi un comando",
@@ -1050,6 +1086,12 @@ const DICTS: Record<UiLanguage, Dict> = {
     unpin: "Desafixar",
     renameTitle: "Alterar título",
     gameMenu: "Menu da partida",
+    exportSave: "Exportar save",
+    restoreSave: "Restaurar save…",
+    restoreSaveWarning:
+      "A partida continuará a partir do estado do save importado e o seu histórico anterior (turnos e saves) será substituído. Esta ação não pode ser desfeita. Continuar?",
+    restoreSaveInvalid: "O ficheiro escolhido não é um save válido desta história.",
+    restoredNotice: "A partida foi restaurada a partir do save importado.",
     elapsedSeconds: "Decorrido",
     logout: "Terminar sessão",
     inputPlaceholder: "Escreve um comando",

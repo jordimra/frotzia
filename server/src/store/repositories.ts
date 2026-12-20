@@ -568,6 +568,55 @@ export function createRepositories(db: Db) {
       async findByTurn(playSessionId: string, turnNumber: number, session?: ClientSession) {
         return saves.findOne({ playSessionId, turnNumber }, sess(session));
       },
+      /** Save de mayor número de turno (exportación, add-save-export-import, D1). */
+      async findLatest(playSessionId: string, session?: ClientSession) {
+        return saves
+          .find({ playSessionId }, sess(session))
+          .sort({ turnNumber: -1 })
+          .limit(1)
+          .toArray()
+          .then((rows) => rows[0] ?? null);
+      },
+      /**
+       * Reemplazo atómico del historial por el save base importado (add-save-export-import,
+       * D3/D6): borra todos los turnos y saves de la partida, inserta el save importado como
+       * turno 0 con su turno (sin entrada) y avanza `activeTurn` a 0. Debe ejecutarse dentro de
+       * una transacción (`session` obligatoria): si algo falla, la partida queda sin cambios.
+       */
+      async replaceHistoryWithBase(
+        playSessionId: string,
+        data: Uint8Array,
+        expectedVersion: number,
+        session: ClientSession,
+      ): Promise<string> {
+        await turns.deleteMany({ playSessionId }, sess(session));
+        await saves.deleteMany({ playSessionId }, sess(session));
+        const now = new Date();
+        const _id = randomUUID();
+        await saves.insertOne(
+          { _id, playSessionId, turnNumber: 0, data: new Binary(data), createdAt: now },
+          sess(session),
+        );
+        await turns.insertOne(
+          {
+            playSessionId,
+            number: 0,
+            input: "",
+            command: "",
+            rawOutput: "",
+            saveId: _id,
+            createdAt: now,
+          },
+          sess(session),
+        );
+        const up = await playSessions.updateOne(
+          { _id: playSessionId, version: expectedVersion },
+          { $set: { activeTurn: 0, lastActivityAt: now }, $inc: { version: 1 } },
+          sess(session),
+        );
+        if (up.matchedCount === 0) throw new VersionConflictError(playSessionId, expectedVersion);
+        return _id;
+      },
       /** Borra los saves de la partida con número de turno mayor que `afterNumber`. */
       async deleteAfter(playSessionId: string, afterNumber: number, session?: ClientSession) {
         const res = await saves.deleteMany(

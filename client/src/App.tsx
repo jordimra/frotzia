@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
 import {
   api,
   ApiError,
@@ -10,6 +10,7 @@ import {
 } from "./api.js";
 import { Conversation, messageFor } from "./components/Conversation.js";
 import { AdminDialog } from "./components/AdminDialog.js";
+import { ConfirmDialog } from "./components/ConfirmDialog.js";
 import { GameList } from "./components/GameList.js";
 import { Login } from "./components/Login.js";
 import { NewGameDialog, type NewGameOptions } from "./components/NewGameDialog.js";
@@ -236,6 +237,19 @@ export function App() {
   const [newGameOpts, setNewGameOpts] = useState<{ initialGameId?: string } | null>(null);
   /** Diálogo de la biblioteca de juegos abierto (add-game-library). */
   const [libraryOpen, setLibraryOpen] = useState(false);
+  /** Aviso informativo (no error) mostrado bajo la cabecera, p. ej. la restauración de un save. */
+  const [info, setInfo] = useState<string | null>(null);
+  /** Save externo elegido para importar: partida destino y bytes (add-save-export-import, D4). */
+  const [pendingRestore, setPendingRestore] = useState<{
+    id: string;
+    bytes: Uint8Array<ArrayBuffer>;
+  } | null>(null);
+  /** Partida a la que pertenece el selector de fichero abierto para restaurar. */
+  const restoreTargetRef = useRef<string | null>(null);
+  /** Selector de fichero oculto del flujo de restauración (add-save-export-import, D4). */
+  const restoreFileRef = useRef<HTMLInputElement>(null);
+  /** Nonce de recarga de la conversación abierta: un import sustituye su historial y la recarga. */
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   const dict = dictFor(me?.uiLanguage ?? "en");
 
@@ -409,6 +423,62 @@ export function App() {
     await loadList();
   }
 
+  /** Descarga el último save de la partida como fichero (add-save-export-import, D4). */
+  async function exportSave(id: string): Promise<void> {
+    setInfo(null);
+    try {
+      const { bytes, filename } = await api.exportSessionSave(id);
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError(dict.errorGeneric);
+    }
+  }
+
+  /** Abre el selector de fichero del flujo de restauración para la partida indicada (D4). */
+  function pickRestoreSave(id: string): void {
+    restoreTargetRef.current = id;
+    restoreFileRef.current?.click();
+  }
+
+  /** El fichero elegido pasa a la confirmación explícita; cancelar el selector no hace nada. */
+  async function onRestoreFileChosen(e: ChangeEvent<HTMLInputElement>): Promise<void> {
+    const target = restoreTargetRef.current;
+    const file = e.currentTarget.files?.[0];
+    e.currentTarget.value = "";
+    if (target === null || file === undefined) return;
+    setPendingRestore({ id: target, bytes: new Uint8Array(await file.arrayBuffer()) });
+  }
+
+  /**
+   * Confirma la importación: el servidor reemplaza el historial por el save base y la partida
+   * continúa desde él (D3). En éxito se avisa y, si es la partida abierta, se recarga la
+   * conversación; un save inválido de la historia se comunica con `restoreSaveInvalid`.
+   */
+  async function confirmRestore(): Promise<void> {
+    const pending = pendingRestore;
+    setPendingRestore(null);
+    if (pending === null) return;
+    try {
+      await api.importSessionSave(pending.id, pending.bytes);
+      setInfo(dict.restoredNotice);
+      await loadList();
+      if (view.kind === "conversation" && view.id === pending.id) {
+        setReloadNonce((n) => n + 1);
+      }
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 400 ? dict.restoreSaveInvalid : dict.errorGeneric,
+      );
+    }
+  }
+
   /** Abre una partida (panel lateral o búsqueda): la marca visitada y refresca el listado (D5). */
   function openSession(id: string, title?: string): void {
     setView({ kind: "conversation", id });
@@ -493,6 +563,8 @@ export function App() {
               onArchive={(id) => void setArchived(id, true)}
               onUnarchive={(id) => void setArchived(id, false)}
               onRename={(id, title) => renameSession(id, title)}
+              onExportSave={(id) => void exportSave(id)}
+              onRestoreSave={pickRestoreSave}
               onError={setError}
               belowNewGameAction={
                 <button
@@ -605,12 +677,19 @@ export function App() {
             {error}
           </p>
         )}
+        {info !== null && (
+          <p role="status" className="m-0 bg-zinc-50 px-4 py-2 text-sm text-zinc-700">
+            {info}
+          </p>
+        )}
         <main className="flex min-h-0 flex-1 flex-col">
           {view.kind === "list" ? (
             <p className="m-auto text-sm text-zinc-500">{dict.chooseGame}</p>
           ) : (
             <Conversation
-              key={view.id}
+              // El nonce fuerza la remontura tras importar un save: el historial se reemplaza
+              // (add-save-export-import, D3) y la conversación debe releerse del servidor.
+              key={`${view.id}:${reloadNonce}`}
               dict={dict}
               sessionId={view.id}
               title={activeTitle}
@@ -675,6 +754,25 @@ export function App() {
             setNewGameOpts({});
           }}
           onClose={() => setSearchOpen(false)}
+        />
+      )}
+      {/* Selector de fichero oculto de la restauración (add-save-export-import, D4): lo abre
+          pickRestoreSave y su elección pasa por la confirmación explícita. */}
+      <input
+        ref={restoreFileRef}
+        type="file"
+        aria-hidden="true"
+        tabIndex={-1}
+        className="hidden"
+        onChange={(e) => void onRestoreFileChosen(e)}
+      />
+      {pendingRestore !== null && (
+        <ConfirmDialog
+          dict={dict}
+          title={dict.restoreSave}
+          message={dict.restoreSaveWarning}
+          onConfirm={() => void confirmRestore()}
+          onCancel={() => setPendingRestore(null)}
         />
       )}
     </div>

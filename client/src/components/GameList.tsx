@@ -31,6 +31,10 @@ interface Props {
   readonly onUnarchive: (id: string) => void;
   /** Renombra la partida; si la promesa se rechaza se conserva el título y se avisa. */
   readonly onRename: (id: string, title: string) => Promise<void>;
+  /** Exporta el último save de la partida (add-save-export-import, D4). */
+  readonly onExportSave?: (id: string) => void;
+  /** Abre el flujo de restauración de un save externo (add-save-export-import, D4). */
+  readonly onRestoreSave?: (id: string) => void;
   /** Informa de un fallo (p. ej. al renombrar) para mostrarlo en la app. */
   readonly onError?: (message: string) => void;
   /** Acción adicional justo debajo de «Nueva partida» (p. ej. «Biblioteca», placeholder). */
@@ -65,6 +69,8 @@ export function GameList({
   onArchive,
   onUnarchive,
   onRename,
+  onExportSave,
+  onRestoreSave,
   onError,
   belowNewGameAction,
 }: Props) {
@@ -85,6 +91,16 @@ export function GameList({
   const pinnedSessions = sortSessions(sessions.filter((s) => s.pinned && !s.archived));
   const regularSessions = sortSessions(sessions.filter((s) => !s.pinned && !s.archived));
   const archivedSessions = sortSessions(sessions.filter((s) => s.archived));
+
+  /**
+   * El juego de la partida admite guardado: las acciones de exportación e importación de saves
+   * solo se ofrecen en ese caso (add-save-export-import, D4).
+   */
+  function gameSupportsSaves(id: string): boolean {
+    const s = sessions.find((x) => x.id === id);
+    if (!s) return false;
+    return games.find((g) => g.id === s.gameId)?.savesSupported === true;
+  }
 
   /** Punto de actividad no vista: otra partida con actividad posterior a la última visita (D5). */
   function isUnread(s: SessionSummary): boolean {
@@ -328,6 +344,36 @@ export function GameList({
                 <ArchiveIcon />
                 {dict.archiveSession}
               </button>
+              {/* Saves: exportación e importación, solo en juegos con soporte de guardado
+                  (add-save-export-import, D4). */}
+              {gameSupportsSaves(rowMenu.id) && onExportSave !== undefined && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setRowMenu(null);
+                    onExportSave(rowMenu.id);
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+                >
+                  <DownloadIcon />
+                  {dict.exportSave}
+                </button>
+              )}
+              {gameSupportsSaves(rowMenu.id) && onRestoreSave !== undefined && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setRowMenu(null);
+                    onRestoreSave(rowMenu.id);
+                  }}
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+                >
+                  <UploadIcon />
+                  {dict.restoreSave}
+                </button>
+              )}
             </>
           )}
           <button
@@ -537,7 +583,47 @@ function PencilIcon() {
   );
 }
 
-/** Icono de archivar (caja; menú de la fila en curso, add-session-archive D2). */
+/** Icono de exportar save (flecha hacia abajo; menú de la fila, add-save-export-import D4). */
+function DownloadIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="M7 10l5 5 5-5" />
+      <path d="M12 15V3" />
+    </svg>
+  );
+}
+
+/** Icono de restaurar save (flecha hacia arriba; menú de la fila, add-save-export-import D4). */
+function UploadIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="M17 8l-5-5-5 5" />
+      <path d="M12 3v12" />
+    </svg>
+  );
+}
 function ArchiveIcon() {
   return (
     <svg

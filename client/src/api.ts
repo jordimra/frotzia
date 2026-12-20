@@ -386,6 +386,44 @@ export const api = {
   /** Cambia el título personalizado de la partida (redesign-main-layout, D4). */
   renameSession: (id: string, title: string) =>
     request<{ title: string }>("PATCH", `/sessions/${encodeURIComponent(id)}/title`, { title }),
+  /**
+   * Descarga el último save de la partida (add-save-export-import, D1): bytes crudos y el nombre
+   * de fichero derivado de la Cabecera Content-Disposition.
+   */
+  exportSessionSave: async (
+    id: string,
+  ): Promise<{ bytes: Uint8Array<ArrayBuffer>; filename: string }> => {
+    const res = await fetch(`/sessions/${encodeURIComponent(id)}/save`, {
+      credentials: "same-origin",
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new ApiError(res.status, data.error ?? "http_error");
+    }
+    const disposition = res.headers.get("content-disposition") ?? "";
+    const match = /filename="?([^";]+)"?/i.exec(disposition);
+    return {
+      bytes: new Uint8Array(await res.arrayBuffer()),
+      filename: match?.[1] ?? `${id}.qzl`,
+    };
+  },
+  /**
+   * Sube un save externo para la partida (add-save-export-import, D2): cuerpo crudo
+   * application/octet-stream con las cabeceras de mutación habituales. Un save inválido de la
+   * historia responde 400 con `invalid_save` y la partida no se modifica.
+   */
+  importSessionSave: async (id: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> => {
+    const res = await fetch(`/sessions/${encodeURIComponent(id)}/save`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/octet-stream", "x-csrf-token": csrfToken },
+      body: bytes,
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new ApiError(res.status, data.error ?? "http_error");
+    }
+  },
   /** `resolved`: la entrada ya es un comando en el idioma del juego (elección de alternativa). */
   postTurn: (id: string, input: string, confirmed = false, resolved = false) =>
     request<InputResult>("POST", `/sessions/${encodeURIComponent(id)}/turns`, {

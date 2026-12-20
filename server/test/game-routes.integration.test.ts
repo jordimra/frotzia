@@ -383,6 +383,188 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect(res.statusCode).toBe(404);
   });
 
+  // Exportación e importación de saves (add-save-export-import).
+
+  /** Construye un save IFZS mínimo con IFhd coherente con la cabecera de Advent. */
+  function buildAdventSave(
+    opts: { release?: number; serial?: string; checksum?: number } = {},
+  ): Buffer {
+    const chunk = (id: string, data: Buffer): Buffer => {
+      const head = Buffer.alloc(8);
+      head.write(id, 0, "latin1");
+      head.writeUInt32BE(data.length, 4);
+      const pad = data.length % 2 === 1 ? Buffer.alloc(1) : Buffer.alloc(0);
+      return Buffer.concat([head, data, pad]);
+    };
+    const ifhdData = Buffer.alloc(13);
+    ifhdData.writeUInt16BE(opts.release ?? story.release, 0);
+    ifhdData.write(opts.serial ?? story.serial, 2, "latin1");
+    ifhdData.writeUInt16BE(opts.checksum ?? story.checksum, 8);
+    ifhdData.writeUIntBE(0x4000, 10, 3);
+    const body = Buffer.concat([
+      Buffer.from("IFZS", "latin1"),
+      chunk("IFhd", ifhdData),
+      chunk("Stks", Buffer.from([1, 2, 3])),
+    ]);
+    const form = Buffer.alloc(8);
+    form.write("FORM", 0, "latin1");
+    form.writeUInt32BE(body.length, 4);
+    return Buffer.concat([form, body]);
+  }
+
+  /** Partida con tres turnos (0 a 2) y un save distinguible por turno. */
+  async function seedGameWithSaves(userId: string): Promise<string> {
+    const id = await seedSession(userId, { turns: 3 });
+    for (let n = 0; n <= 2; n++) {
+      await repos.saves.insert({
+        playSessionId: id,
+        turnNumber: n,
+        data: new Uint8Array([n + 10, n + 20, n + 30]),
+        createdAt: new Date(),
+      });
+    }
+    return id;
+  }
+
+  const postSave = (
+    app: FastifyInstance,
+    url: string,
+    u: { cookie: string; csrf: string },
+    payload: Buffer,
+  ) =>
+    app.inject({
+      method: "POST",
+      url,
+      headers: {
+        cookie: u.cookie,
+        origin: ORIGIN,
+        "x-csrf-token": u.csrf,
+        "content-type": "application/octet-stream",
+      },
+      payload,
+    });
+
+  it("GET /sessions/:id/save sin sesión responde 401", async () => {
+    const app = buildApp();
+    const res = await app.inject({ method: "GET", url: `/sessions/${randomUUID()}/save` });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("GET /sessions/:id/save sin save persistido responde 404", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const id = await seedSession(u.id);
+    const res = await app.inject({
+      method: "GET",
+      url: `/sessions/${id}/save`,
+      headers: { cookie: u.cookie },
+    });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("GET /sessions/:id/save de una partida ajena responde 404", async () => {
+    const app = buildApp();
+    const owner = await userWithSession("a");
+    const other = await userWithSession("b");
+    const id = await seedGameWithSaves(owner.id);
+    const res = await app.inject({
+      method: "GET",
+      url: `/sessions/${id}/save`,
+      headers: { cookie: other.cookie },
+    });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("GET /sessions/:id/save descarga el último save con bytes idénticos y nombre derivado", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const id = await seedGameWithSaves(u.id);
+    const res = await app.inject({
+      method: "GET",
+      url: `/sessions/${id}/save`,
+      headers: { cookie: u.cookie },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toContain("application/octet-stream");
+    expect(res.headers["content-disposition"]).toBe(`attachment; filename="${id}-2.qzl"`);
+    // Save del turno 2: bytes [2+10, 2+20, 2+30].
+    expect([...res.rawPayload]).toEqual([12, 22, 32]);
+  });
+
+  it("POST /sessions/:id/save sin sesión responde 401", async () => {
+    const app = buildApp();
+    const res = await postSave(
+      app,
+      `/sessions/${randomUUID()}/save`,
+      { cookie: "", csrf: "" },
+      buildAdventSave(),
+    );
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("POST /sessions/:id/save de una partida ajena responde 404 y no la modifica", async () => {
+    const app = buildApp();
+    const owner = await userWithSession("a");
+    const other = await userWithSession("b");
+    const id = await seedGameWithSaves(owner.id);
+    const res = postSave(app, `/sessions/${id}/save`, other, buildAdventSave());
+    expect((await res).statusCode).toBe(404);
+    expect((await repos.turns.listBySession(id)).map((t) => t.number)).toEqual([0, 1, 2]);
+  });
+
+  it("POST /sessions/:id/save con fichero corrupto responde 400 y no modifica la partida", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const id = await seedGameWithSaves(u.id);
+    const res = await postSave(app, `/sessions/${id}/save`, u, Buffer.from("esto no es un save"));
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ error: "invalid_save" });
+    expect((await repos.turns.listBySession(id)).map((t) => t.number)).toEqual([0, 1, 2]);
+    expect(await repos.saves.count()).toBe(3);
+  });
+
+  it("POST /sessions/:id/save con un save de otra historia responde 400", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const id = await seedGameWithSaves(u.id);
+    const res = await postSave(
+      app,
+      `/sessions/${id}/save`,
+      u,
+      buildAdventSave({ serial: "999999" }),
+    );
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ error: "invalid_save" });
+    expect((await repos.turns.listBySession(id)).map((t) => t.number)).toEqual([0, 1, 2]);
+  });
+
+  it("POST /sessions/:id/save que excede el tamaño máximo responde 413", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const id = await seedGameWithSaves(u.id);
+    const res = await postSave(app, `/sessions/${id}/save`, u, Buffer.alloc(16 * 1024 * 1024 + 1));
+    expect(res.statusCode).toBe(413);
+    expect((await repos.turns.listBySession(id)).map((t) => t.number)).toEqual([0, 1, 2]);
+  });
+
+  it("POST /sessions/:id/save válido reemplaza el historial por el save base del turno 0", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const id = await seedGameWithSaves(u.id);
+    const imported = buildAdventSave();
+    const res = await postSave(app, `/sessions/${id}/save`, u, imported);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ restored: true });
+    const turns = await repos.turns.listBySession(id);
+    expect(turns).toHaveLength(1);
+    expect(turns[0]).toMatchObject({ number: 0, input: "" });
+    expect(await repos.saves.count()).toBe(1);
+    const base = await repos.saves.findByTurn(id, 0);
+    expect(base).not.toBeNull();
+    expect(Buffer.from(base!.data.buffer.subarray(0, base!.data.length()))).toEqual(imported);
+    expect(await repos.playSessions.findById(id)).toMatchObject({ activeTurn: 0, version: 1 });
+  });
+
   it("crear partida con juego desconocido o idioma no soportado responde 404 / 400", async () => {
     const app = buildApp();
     const u = await userWithSession("a");
