@@ -714,6 +714,16 @@ Al pulsar «Nueva partida», la interfaz SHALL mostrar un diálogo modal con la 
 - **WHEN** el usuario pulsa «Nueva partida» y elige en el diálogo un juego que no admite guardado
 - **THEN** el diálogo de configuración inicial muestra también el aviso de que el juego no se puede guardar y solo crea la partida si el usuario confirma
 
+#### Scenario: El filtro y las opciones quedan fuera del scroll
+
+- **WHEN** el usuario abre el diálogo de nueva partida
+- **THEN** el filtro de la lista queda fijo en la parte superior y las opciones de configuración en la inferior, ambas fuera del área con scroll de la lista
+
+#### Scenario: La selección se ve al abrir con juego preseleccionado
+
+- **WHEN** el diálogo se abre con un juego preseleccionado desde la biblioteca o la búsqueda
+- **THEN** la lista se desplaza hasta el juego elegido para que su marca quede visible
+
 ### Requirement: Diseño responsivo
 
 En pantallas estrechas la interfaz SHALL ocultar el panel lateral de partidas por defecto y ofrecer un control de cabecera para mostrarlo como superposición, de forma que la conversación ocupe el ancho completo. En pantallas anchas el mismo control SHALL ocultar y mostrar el panel. La entrada de comandos MUST permanecer accesible sin desplazarse por el historial.

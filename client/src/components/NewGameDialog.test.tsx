@@ -178,6 +178,42 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
       false,
     );
   });
+
+  it("el filtro queda fijo arriba y las opciones fijas abajo, fuera del scroll de la lista", () => {
+    const { dialog } = renderDialog();
+    const scroller = within(dialog).getByRole("list").parentElement as HTMLElement;
+    expect(scroller.className).toContain("overflow-y-auto");
+    // El filtro (arriba) y las opciones (abajo) son hermanos del contenedor con scroll.
+    expect(scroller.contains(within(dialog).getByPlaceholderText(dict.gamesFilter))).toBe(false);
+    expect(scroller.contains(within(dialog).getAllByRole("combobox")[0]!)).toBe(false);
+  });
+
+  it("la selección desplaza la lista hasta el juego elegido al abrir", () => {
+    // jsdom no implementa scrollIntoView: se instala un spy para la prueba.
+    const spy = vi.fn();
+    const proto = Element.prototype as unknown as { scrollIntoView?: unknown };
+    const original = proto.scrollIntoView;
+    proto.scrollIntoView = spy;
+    try {
+      render(
+        <NewGameDialog
+          dict={dict}
+          games={games}
+          initialGameId="advent"
+          onCreate={vi.fn()}
+          onCancel={vi.fn()}
+        />,
+      );
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy).toHaveBeenCalledWith({ block: "nearest" });
+      // El desplazamiento recae sobre la entrada del juego elegido.
+      expect(spy.mock.contexts[0]).toBe(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Advent" }),
+      );
+    } finally {
+      proto.scrollIntoView = original;
+    }
+  });
 });
 
 describe("NewGameDialog: Escape (add-keyboard-shortcuts)", () => {

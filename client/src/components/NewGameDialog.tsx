@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GameItem } from "../api.js";
 import { getLastNewGameOptions } from "../session-prefs.js";
 import { PLAYER_LANGUAGES, type Dict } from "../i18n.js";
@@ -29,11 +29,13 @@ interface Props {
 }
 
 /**
- * Diálogo modal de creación de partida (fix-new-game-options-and-dialog-alignment): lista de juegos
- * con filtro por título y orden conmutable A–Z/Z–A; las opciones de configuración (idioma de
- * escritura, idioma del juego, estilización y streaming) están siempre visibles y alineadas en una
- * columna de etiqueta fija. Elegir un juego lo marca en la lista y, si no admite guardado, muestra
- * su aviso. El panel de tamaño fijo y el portal proceden de ModalShell.
+ * Diálogo modal de creación de partida (fix-new-game-options-and-dialog-alignment): la lista de
+ * juegos con filtro por título y orden conmutable A–Z/Z–A ocupa la zona intermedia con scroll; el
+ * filtro queda fijo arriba y las opciones de configuración (idioma de escritura, idioma del juego,
+ * estilización y streaming) fijas abajo, ambas fuera del scroll y siempre visibles. Al abrir con
+ * un juego preseleccionado (biblioteca o búsqueda) la lista se desplaza hasta él para que su marca
+ * sea visible. Elegir un juego lo marca en la lista y, si no admite guardado, muestra su aviso. El
+ * panel de tamaño fijo y el portal proceden de ModalShell.
  *
  * Los ajustes se recuerdan entre creaciones (última selección guardada en localStorage) y, mientras
  * `pending`, el diálogo queda bloqueado con un indicador de progreso: el POST de creación responde
@@ -68,6 +70,21 @@ export function NewGameDialog({
     .sort((a, b) => (sortAZ ? a.title.localeCompare(b.title) : b.title.localeCompare(a.title)));
   const selectedGame = games.find((g) => g.id === selectedGameId);
 
+  /** Zona con scroll de la lista; sirve para llevar el juego seleccionado a la vista. */
+  const listRef = useRef<HTMLDivElement>(null);
+  // Al abrir con preselección (biblioteca o búsqueda, add-game-library D3) o al cambiar la
+  // selección, la lista se desplaza hasta el juego elegido para que su marca se vea (con
+  // «nearest» no se mueve si ya es visible). jsdom no implementa scrollIntoView, de ahí la
+  // llamada opcional.
+  useEffect(() => {
+    if (selectedGameId === "") return;
+    // Búsqueda por atributo (sin selectores escapados: los ids del catálogo son slugs, pero se
+    // evita depender de CSS.escape, no disponible en todos los entornos).
+    const entries = Array.from(listRef.current?.querySelectorAll("[data-game-id]") ?? []);
+    const el = entries.find((b) => b.getAttribute("data-game-id") === selectedGameId);
+    el?.scrollIntoView?.({ block: "nearest" });
+  }, [initialGameId, selectedGameId]);
+
   return (
     <ModalShell
       titleId="new-game-title"
@@ -75,50 +92,57 @@ export function NewGameDialog({
       // En creación el diálogo está bloqueado (como el botón de cancelación): Escape no cancela.
       onEscape={pending ? undefined : onCancel}
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+      {/* Filtro fijo arriba: siempre visible, fuera del scroll de la lista. */}
+      {games.length > 0 && (
+        <div className="flex shrink-0 items-center gap-2">
+          <label className="min-w-0 flex-1">
+            <span className="sr-only">{dict.gamesFilter}</span>
+            <input
+              type="search"
+              placeholder={dict.gamesFilter}
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+              className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1.5 text-sm text-zinc-900"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => setSortAZ((v) => !v)}
+            className="shrink-0 rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
+          >
+            {sortAZ ? dict.sortAZ : dict.sortZA}
+          </button>
+        </div>
+      )}
+      {/* La lista de juegos es la única zona con scroll del diálogo. */}
+      <div ref={listRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {games.length === 0 ? (
           <p className="m-0 text-sm text-zinc-500">{dict.noStoriesAvailable}</p>
         ) : (
-          <>
-            <div className="flex items-center gap-2">
-              <label className="min-w-0 flex-1">
-                <span className="sr-only">{dict.gamesFilter}</span>
-                <input
-                  type="search"
-                  placeholder={dict.gamesFilter}
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                  className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1.5 text-sm text-zinc-900"
-                />
-              </label>
-              <button
-                type="button"
-                onClick={() => setSortAZ((v) => !v)}
-                className="shrink-0 rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
-              >
-                {sortAZ ? dict.sortAZ : dict.sortZA}
-              </button>
-            </div>
-            <ul className="m-0 flex list-none flex-col gap-1 p-0">
-              {visible.map((g) => (
-                <li key={g.id}>
-                  <button
-                    type="button"
-                    aria-pressed={g.id === selectedGameId}
-                    onClick={() => setSelectedGameId(g.id)}
-                    className={`w-full rounded-md px-2 py-1.5 text-left text-sm ${
-                      g.id === selectedGameId
-                        ? "bg-zinc-100 font-medium text-zinc-900"
-                        : "text-zinc-700 hover:bg-zinc-100"
-                    }`}
-                  >
-                    {g.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0">
+            {visible.map((g) => (
+              <li key={g.id}>
+                <button
+                  type="button"
+                  data-game-id={g.id}
+                  aria-pressed={g.id === selectedGameId}
+                  onClick={() => setSelectedGameId(g.id)}
+                  className={`w-full rounded-md px-2 py-1.5 text-left text-sm ${
+                    g.id === selectedGameId
+                      ? "bg-zinc-100 font-medium text-zinc-900"
+                      : "text-zinc-700 hover:bg-zinc-100"
+                  }`}
+                >
+                  {g.title}
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
+      </div>
+      {/* Opciones fijas abajo (junto al aviso de no guardado y al progreso): siempre visibles,
+          fuera del scroll de la lista. */}
+      <div className="flex shrink-0 flex-col gap-2">
         {selectedGame !== undefined && !selectedGame.savesSupported && (
           <p className="notice notice-warning m-0 rounded-md border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900">
             {dict.noSaveConfirm}
