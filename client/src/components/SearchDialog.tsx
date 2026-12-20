@@ -172,7 +172,7 @@ export function SearchDialog({ dict, games, onOpenSession, onPlayGame, onClose }
           onClick={onClose}
           className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 hover:bg-zinc-100"
         >
-          {dict.cancel}
+          {dict.close}
         </button>
       </div>
     </ModalShell>

@@ -565,7 +565,7 @@ Al pulsar «Buscar», la interfaz SHALL abrir un diálogo modal con un campo de 
 
 #### Scenario: Cerrar la búsqueda
 
-- **WHEN** el usuario pulsa Escape en el campo, «Cancelar» o vuelve a pulsar «Buscar»
+- **WHEN** el usuario pulsa Escape en el campo, «Cerrar» o vuelve a pulsar «Buscar»
 - **THEN** el modal se cierra, la consulta se limpia y el panel lateral vuelve a mostrarse con su listado
 
 ### Requirement: Biblioteca de juegos

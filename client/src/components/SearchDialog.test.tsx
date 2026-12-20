@@ -51,13 +51,13 @@ function renderDialog(games: readonly GameItem[] = [lampGame]) {
 }
 
 describe("SearchDialog: modal de búsqueda global (move-search-to-modal)", () => {
-  it("el campo se abre enfocado; Escape y «Cancelar» cierran", () => {
+  it("el campo se abre enfocado; Escape y «Cerrar» cierran", () => {
     const { onClose, dialog } = renderDialog();
     const input = within(dialog).getByRole("searchbox", { name: "Suchen" });
     expect(document.activeElement).toBe(input);
     fireEvent.keyDown(input, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Schließen" }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 

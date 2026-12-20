@@ -35,6 +35,7 @@ export interface Dict {
   readonly deleteWarning: string;
   readonly confirm: string;
   readonly cancel: string;
+  readonly close: string;
   readonly creatingGame: string;
   readonly settingsNotSaved: string;
   readonly send: string;
@@ -203,6 +204,7 @@ const EN: Dict = {
   deleteWarning: "All turns and saves of this game will be deleted. This cannot be undone.",
   confirm: "Confirm",
   cancel: "Cancel",
+  close: "Close",
   creatingGame: "Creating game…",
   settingsNotSaved: "The game was created, but its settings could not be saved.",
   send: "Send",
@@ -370,6 +372,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     deleteWarning: "Se eliminarán de forma irreversible todos los turnos y saves de esta partida.",
     confirm: "Confirmar",
     cancel: "Cancelar",
+    close: "Cerrar",
     creatingGame: "Creando partida…",
     settingsNotSaved: "La partida se creó, pero no se pudieron guardar sus ajustes.",
     send: "Enviar",
@@ -535,6 +538,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     deleteWarning: "Alle Züge und Speicherstände dieses Spiels werden unwiderruflich gelöscht.",
     confirm: "Bestätigen",
     cancel: "Abbrechen",
+    close: "Schließen",
     creatingGame: "Spiel wird erstellt…",
     settingsNotSaved:
       "Das Spiel wurde erstellt, aber die Einstellungen konnten nicht gespeichert werden.",
@@ -702,6 +706,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     deleteWarning: "Tous les tours et sauvegardes de cette partie seront supprimés définitivement.",
     confirm: "Confirmer",
     cancel: "Annuler",
+    close: "Fermer",
     creatingGame: "Création de la partie…",
     settingsNotSaved: "La partie a été créée, mais ses paramètres n'ont pas pu être enregistrés.",
     send: "Envoyer",
@@ -869,6 +874,7 @@ const DICTS: Record<UiLanguage, Dict> = {
       "Tutti i turni e i salvataggi di questa partita verranno eliminati in modo irreversibile.",
     confirm: "Conferma",
     cancel: "Annulla",
+    close: "Chiudi",
     creatingGame: "Creazione della partita…",
     settingsNotSaved:
       "La partita è stata creata, ma non è stato possibile salvare le impostazioni.",
@@ -1036,6 +1042,7 @@ const DICTS: Record<UiLanguage, Dict> = {
       "Todos os turnos e gravações desta partida serão apagados de forma irreversível.",
     confirm: "Confirmar",
     cancel: "Cancelar",
+    close: "Fechar",
     creatingGame: "A criar o jogo…",
     settingsNotSaved: "O jogo foi criado, mas não foi possível guardar as suas definições.",
     send: "Enviar",

@@ -427,7 +427,7 @@ describe("App: biblioteca de juegos (add-game-library)", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: "Bibliothek" })).toBeTruthy();
     expect(within(dialog).getByText("Advent")).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Abbrechen" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Schließen" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     // Ventana estrecha: abrir la biblioteca cierra el panel como superposición (D9).
     Object.defineProperty(window, "innerWidth", { value: 500, configurable: true });
@@ -436,7 +436,7 @@ describe("App: biblioteca de juegos (add-game-library)", () => {
       const nav = screen.getByRole("navigation", { name: "Deine Spiele" });
       expect(nav.className).toContain("-translate-x-full");
       fireEvent.click(
-        within(screen.getByRole("dialog")).getByRole("button", { name: "Abbrechen" }),
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Schließen" }),
       );
     } finally {
       Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });

@@ -118,11 +118,11 @@ describe("LibraryDialog: listado del catálogo (add-game-library)", () => {
     expect(titles(dialog)).toEqual(["Advent", "Burg", "Zoo"]);
   });
 
-  it("«Jugar» avisa del juego elegido y «Cancelar» cierra el diálogo", () => {
+  it("«Jugar» avisa del juego elegido y «Cerrar» cierra el diálogo", () => {
     const { onPlay, onCancel, dialog } = renderDialog();
     fireEvent.click(within(dialog).getByRole("button", { name: "Play: Burg" }));
     expect(onPlay).toHaveBeenCalledWith("burg");
-    fireEvent.click(within(dialog).getByRole("button", { name: dict.cancel }));
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.close }));
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
