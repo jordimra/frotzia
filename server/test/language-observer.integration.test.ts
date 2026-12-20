@@ -49,20 +49,45 @@ describe("detección de gameLanguage al jugar (game-catalog, 4.3)", () => {
 
   it("un juego pendiente detecta el idioma al jugar con texto suficiente", async () => {
     await syncCatalogToStore(repos, [game("pueblo")]);
-    await observeGameOutput(repos, "pueblo", SPANISH, THRESHOLDS);
+    const changed = await observeGameOutput(repos, "pueblo", SPANISH, THRESHOLDS);
     const doc = await repos.games.findById("pueblo");
     expect(doc?.gameLanguage.code).toBe("es");
     expect(doc?.gameLanguage.source).toBe("auto");
+    expect(changed).toBe(true);
+  });
+
+  it("informa el cambio de código: null→idioma es true", async () => {
+    await syncCatalogToStore(repos, [game("cambio")]);
+    expect(await observeGameOutput(repos, "cambio", SPANISH, THRESHOLDS)).toBe(true);
+  });
+
+  it("informa sin cambio cuando el código ya era ese (pending→confirmed)", async () => {
+    await syncCatalogToStore(repos, [game("reevaluar")]);
+    await conn.db.collection("games").updateOne(
+      { _id: "reevaluar" as never },
+      {
+        $set: {
+          gameLanguage: { code: "es", confidence: 0.5, source: "auto" },
+          status: "pending",
+        },
+      },
+    );
+    const changed = await observeGameOutput(repos, "reevaluar", SPANISH, THRESHOLDS);
+    const doc = await repos.games.findById("reevaluar");
+    expect(doc?.gameLanguage.code).toBe("es");
+    expect(changed).toBe(false);
   });
 
   it("con texto insuficiente no cambia gameLanguage pero acumula salida entre partidas", async () => {
     await syncCatalogToStore(repos, [game("corto")]);
-    await observeGameOutput(repos, "corto", "Hola. ".repeat(20), THRESHOLDS);
-    await observeGameOutput(repos, "corto", "Otra partida. ".repeat(10), THRESHOLDS);
+    const first = await observeGameOutput(repos, "corto", "Hola. ".repeat(20), THRESHOLDS);
+    const second = await observeGameOutput(repos, "corto", "Otra partida. ".repeat(10), THRESHOLDS);
     const doc = await repos.games.findById("corto");
     expect(doc?.gameLanguage.code).toBeNull();
     expect(doc?.status).toBe("pending");
     expect(doc?.detectionText?.length).toBeGreaterThan(0);
+    expect(first).toBe(false);
+    expect(second).toBe(false);
   });
 
   it("el texto acumulado se limita al tope de detección", async () => {
@@ -84,10 +109,11 @@ describe("detección de gameLanguage al jugar (game-catalog, 4.3)", () => {
         },
       },
     );
-    await observeGameOutput(repos, "manual", SPANISH, THRESHOLDS);
+    const changed = await observeGameOutput(repos, "manual", SPANISH, THRESHOLDS);
     const doc = await repos.games.findById("manual");
     expect(doc?.gameLanguage).toEqual({ code: "en", confidence: 1, source: "manual" });
     expect(doc?.detectionText).toBeUndefined();
+    expect(changed).toBe(false);
   });
 
   it("un juego ya confirmado por detección no se reevalúa", async () => {
@@ -101,13 +127,12 @@ describe("detección de gameLanguage al jugar (game-catalog, 4.3)", () => {
         },
       },
     );
-    await observeGameOutput(repos, "fijo", SPANISH, THRESHOLDS);
+    const changed = await observeGameOutput(repos, "fijo", SPANISH, THRESHOLDS);
     expect((await repos.games.findById("fijo"))?.gameLanguage.code).toBe("fr");
+    expect(changed).toBe(false);
   });
 
   it("un juego inexistente se ignora sin error", async () => {
-    await expect(
-      observeGameOutput(repos, "no-existe", SPANISH, THRESHOLDS),
-    ).resolves.toBeUndefined();
+    await expect(observeGameOutput(repos, "no-existe", SPANISH, THRESHOLDS)).resolves.toBe(false);
   });
 });

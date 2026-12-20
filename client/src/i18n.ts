@@ -47,6 +47,7 @@ export interface Dict {
   readonly rawNotice: string;
   readonly chooseGame: string;
   readonly notice: string;
+  readonly noticeGameLanguageDetected: string;
   readonly alternatives: string;
   readonly errorGeneric: string;
   readonly settings: string;
@@ -131,6 +132,7 @@ const EN: Dict = {
   rawNotice: "Raw output: the styled version could not be delivered.",
   chooseGame: "Choose a game or start a new one.",
   notice: "Notice",
+  noticeGameLanguageDetected: "Game language detected.",
   alternatives: "Did you mean one of these?",
   errorGeneric: "Something went wrong. Your text was kept.",
   settings: "Settings",
@@ -219,6 +221,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     rawNotice: "Salida cruda: no se pudo entregar la versión estilizada.",
     chooseGame: "Elige una partida o crea una nueva.",
     notice: "Aviso",
+    noticeGameLanguageDetected: "Idioma del juego detectado.",
     alternatives: "¿Quisiste decir una de estas?",
     errorGeneric: "Algo salió mal. Tu texto se ha conservado.",
     settings: "Ajustes",
@@ -306,6 +309,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     rawNotice: "Rohausgabe: Die gestylte Version konnte nicht geliefert werden.",
     chooseGame: "Wähle ein Spiel oder starte ein neues.",
     notice: "Hinweis",
+    noticeGameLanguageDetected: "Spielsprache erkannt.",
     alternatives: "Meintest du eine dieser Möglichkeiten?",
     errorGeneric: "Etwas ist schiefgelaufen. Dein Text wurde behalten.",
     settings: "Einstellungen",
@@ -393,6 +397,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     rawNotice: "Sortie brute : la version stylisée n’a pas pu être livrée.",
     chooseGame: "Choisissez une partie ou commencez-en une nouvelle.",
     notice: "Avis",
+    noticeGameLanguageDetected: "Langue du jeu détectée.",
     alternatives: "Vouliez-vous dire l’une de ces options ?",
     errorGeneric: "Une erreur est survenue. Ton texte a été conservé.",
     settings: "Réglages",
@@ -482,6 +487,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     rawNotice: "Output grezzo: non è stato possibile consegnare la versione stilizzata.",
     chooseGame: "Scegli una partita o creane una nuova.",
     notice: "Avviso",
+    noticeGameLanguageDetected: "Lingua del gioco rilevata.",
     alternatives: "Intendevi una di queste?",
     errorGeneric: "Qualcosa è andato storto. Il tuo testo è stato conservato.",
     settings: "Impostazioni",
@@ -569,6 +575,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     rawNotice: "Saída crua: não foi possível entregar a versão estilizada.",
     chooseGame: "Escolhe uma partida ou cria uma nova.",
     notice: "Aviso",
+    noticeGameLanguageDetected: "Idioma do jogo detetado.",
     alternatives: "Querias dizer uma destas?",
     errorGeneric: "Algo correu mal. O teu texto foi mantido.",
     settings: "Definições",

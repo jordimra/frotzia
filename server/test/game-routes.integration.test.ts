@@ -15,7 +15,7 @@ import { ensureIndexes } from "../src/store/indexes.js";
 import { createRepositories, type Repositories } from "../src/store/repositories.js";
 import { parseZHeader, type ZHeader } from "../src/game/zheader.js";
 import { ProcessPool } from "../src/game/process-pool.js";
-import type { Interpreter } from "../src/game/interpreter.js";
+import { Interpreter } from "../src/game/interpreter.js";
 import type { LiveGame } from "../src/game/turn-engine.js";
 import { registerGameRoutes, type GameSlot } from "../src/web/game-routes.js";
 import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
@@ -45,6 +45,14 @@ const SETTINGS: EffectiveSettings = {
   },
   quotas: { requestsPerMinute: 60, dailyTokenBudget: 1000 },
 };
+
+/** Salida en español suficiente para que la detección automática fije el idioma (≥ 400 chars). */
+const SPANISH =
+  "En el corazón del antiguo bosque, los árboles susurran secretos a quien sabe escuchar. " +
+  "Un sendero de piedra serpentea entre helechos y musgo, llevando al viajero hacia una cabaña " +
+  "abandonada cuya puerta entreabierta invita a entrar. Dentro, el polvo cubre una mesa de roble " +
+  "y una lámpara de aceite espera ser encendida por una mano valiente. Las ventanas dejan pasar " +
+  "una luz débil, y en las paredes hay dibujos de caballos que nadie recuerda haber pintado.";
 
 function memoryUsage(): UsageStore {
   return {
@@ -486,6 +494,123 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect(res.body).toContain('"status":422');
   });
 
+  it("la detección de idioma en la intro (turno 0) entrega el aviso game_language_detected en el final", async () => {
+    // Juego con idioma auto pendiente: la detección sobre la salida de la intro cambia el código.
+    catalog.push({
+      gameId: "detect-intro",
+      title: "DetectIntro",
+      absolutePath: ADVENT,
+      header: story,
+      introInputs: [],
+      saves: false,
+    });
+    await repos.games.upsert({
+      _id: "detect-intro",
+      storyPath: ADVENT,
+      title: "DetectIntro",
+      header: {
+        version: story.version,
+        release: story.release,
+        serial: story.serial,
+        checksum: story.checksum,
+      },
+      gameLanguage: { code: null, confidence: 0, source: "auto" },
+      status: "pending",
+      saveVerb: "save",
+    });
+    // El arranque del intérprete se retrasa: la partida queda en preparación mientras el cliente
+    // se suscribe al stream de intro en vivo (sin la delay, el final saldría de la base de datos).
+    const spy = vi.spyOn(Interpreter, "start").mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 200));
+      return {
+        interpreter: fakeInterpreter(SPANISH),
+        intro: { output: SPANISH, endReason: "prompt" as const, truncated: false },
+      };
+    });
+    try {
+      const app = buildApp({ pool: creatingFakePool() });
+      const a = await userWithSession("a");
+      const created = await post(app, "/sessions", a, { gameId: "detect-intro" });
+      expect(created.statusCode).toBe(201);
+      const sid = (created.json() as { id: string }).id;
+      const res = await app.inject({
+        method: "GET",
+        url: `/sessions/${sid}/intro?stream=0`,
+        headers: { cookie: a.cookie },
+      });
+      expect(res.body).toContain("event: final");
+      expect(res.body).not.toContain("event: error");
+      expect(res.body).toContain('"code":"game_language_detected"');
+      expect(res.body).toContain('"severity":"info"');
+      // El idioma del juego ha cambiado de null a es: el documento lo refleja.
+      const doc = await repos.games.findById("detect-intro");
+      expect(doc?.gameLanguage.code).toBe("es");
+    } finally {
+      spy.mockRestore();
+      catalog.pop();
+    }
+  });
+
+  it("un turno que provoca la detección entrega el aviso; si el código no cambia, no", async () => {
+    // dos juegos auto pendientes: uno sin idioma (la detección lo fija) y otro ya en es
+    const games: Array<{ gameId: string; code: string | null }> = [
+      { gameId: "detect-turn", code: null },
+      { gameId: "es-pending", code: "es" },
+    ];
+    for (const { gameId, code } of games) {
+      catalog.push({
+        gameId,
+        title: gameId,
+        absolutePath: ADVENT,
+        header: story,
+        introInputs: [],
+        saves: false,
+      });
+      await repos.games.upsert({
+        _id: gameId,
+        storyPath: ADVENT,
+        title: gameId,
+        header: {
+          version: story.version,
+          release: story.release,
+          serial: story.serial,
+          checksum: story.checksum,
+        },
+        gameLanguage: { code, confidence: code === null ? 0 : 0.5, source: "auto" },
+        status: "pending",
+        saveVerb: "save",
+      });
+    }
+    const live: LiveGame = {
+      interpreter: fakeInterpreter(SPANISH),
+      story,
+      saveVerb: "save",
+      saveDir: join(here, "..", ".tmp-routes"),
+      // Sin ciclo de save: el turno se persiste solo con su salida.
+      savesSupported: false,
+    };
+    const app = buildApp({ pool: fakePool(live) });
+    const a = await userWithSession("a");
+    try {
+      const noticeCodes = (res: { json: () => unknown }): string[] =>
+        ((res.json() as { notices?: Array<{ code: string }> }).notices ?? []).map((n) => n.code);
+      // La detección cambia el código de null a es: el turno lleva el aviso.
+      const s1 = await seedSession(a.id, { gameId: "detect-turn", turns: 1 });
+      const res1 = await post(app, `/sessions/${s1}/turns`, a, { input: "north" });
+      expect(res1.statusCode).toBe(200);
+      expect(noticeCodes(res1)).toContain("game_language_detected");
+      expect((await repos.games.findById("detect-turn"))?.gameLanguage.code).toBe("es");
+      // El código ya era es: reevaluar no lo cambia y no hay aviso.
+      const s2 = await seedSession(a.id, { gameId: "es-pending", playerLanguage: "es", turns: 1 });
+      const res2 = await post(app, `/sessions/${s2}/turns`, a, { input: "north" });
+      expect(res2.statusCode).toBe(200);
+      expect(noticeCodes(res2)).not.toContain("game_language_detected");
+    } finally {
+      catalog.pop();
+      catalog.pop();
+    }
+  });
+
   it("listado solo de partidas propias, la más reciente primero", async () => {
     const app = buildApp();
     const a = await userWithSession("a");
@@ -565,6 +690,19 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
         _create: () => Promise<GameSlot>,
         fn: (value: GameSlot) => Promise<R>,
       ): Promise<R> => fn(slot),
+      remove: async () => undefined,
+    } as unknown as ProcessPool<GameSlot>;
+  }
+
+  /** Pool de prueba que ejecuta el closure de creación: necesario para la preparación de la intro. */
+  function creatingFakePool(): ProcessPool<GameSlot> {
+    return {
+      run: async <R>(
+        _sessionId: string,
+        _userId: string,
+        create: () => Promise<GameSlot>,
+        fn: (value: GameSlot) => Promise<R>,
+      ): Promise<R> => fn(await create()),
       remove: async () => undefined,
     } as unknown as ProcessPool<GameSlot>;
   }

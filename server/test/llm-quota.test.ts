@@ -155,7 +155,7 @@ describe("LlmQuota (8.5, límites por llamada)", () => {
       rawInput: "open mailbox",
       translator: quota.guard("u1", { translate }, DEFAULT_LIMITS),
     });
-    expect(direct).toEqual({ kind: "send", command: "open mailbox", notices: [] });
+    expect(direct).toEqual({ kind: "send", command: "open mailbox" });
     expect(translate).not.toHaveBeenCalled();
   });
 
@@ -170,6 +170,6 @@ describe("LlmQuota (8.5, límites por llamada)", () => {
       confidenceThreshold: 0.7,
       translator: quota.guard("u1", createFakeProvider({ translate: () => tr }), DEFAULT_LIMITS),
     });
-    expect(res).toEqual({ kind: "send", command: "open mailbox", notices: [] });
+    expect(res).toEqual({ kind: "send", command: "open mailbox" });
   });
 });

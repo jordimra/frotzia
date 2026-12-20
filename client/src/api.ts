@@ -109,6 +109,19 @@ export interface EditResult {
  */
 export type EditOutcome = EditResult | ClarifyResult;
 
+/**
+ * Terminal de la intro (`final` del stream): la vista del turno 0 con sus avisos
+ * (notify-detected-game-language: la detección puede fijar el idioma en el turno 0).
+ */
+export interface IntroFinal {
+  readonly number: number;
+  readonly input: string;
+  readonly rawOutput: string;
+  readonly styledOutput: string | null;
+  readonly fallbackReason: string | null;
+  readonly notices: readonly NoticeView[];
+}
+
 /** Proveedor LLM disponible en el diálogo de ajustes. */
 export type LlmProviderKind = "openai" | "ollama";
 
@@ -343,7 +356,7 @@ export async function streamEdit(
 export async function streamIntro(
   id: string,
   stream: boolean,
-  handlers: StreamHandlers,
+  handlers: FinalHandlers<IntroFinal>,
 ): Promise<void> {
   const res = await fetch(
     `/sessions/${encodeURIComponent(id)}/intro?stream=${stream ? "1" : "0"}`,

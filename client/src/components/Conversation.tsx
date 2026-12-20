@@ -39,6 +39,10 @@ export function messageFor(dict: Dict, err: unknown): string {
 }
 
 function noticeText(dict: Dict, n: NoticeView): string {
+  // Los códigos con traducción disponible se muestran con su mensaje legible
+  // (notify-detected-game-language); el resto se cualifica por su código.
+  if (n.code === "game_language_detected")
+    return `${dict.notice} (${n.activeTurn}): ${dict.noticeGameLanguageDetected}`;
   return `${dict.notice} (${n.activeTurn}): ${n.code}`;
 }
 
@@ -115,17 +119,20 @@ export function Conversation({ dict, sessionId }: Props) {
         () => undefined,
       );
     };
-    const terminal = (): void => {
+    const terminal = (introNotices?: readonly NoticeView[]): void => {
       if (!alive) return;
       setProvisional(null);
+      // El `final` de la intro puede llevar avisos (p. ej. idioma detectado en el turno 0,
+      // notify-detected-game-language); el resto de terminales no los trae.
+      if (introNotices !== undefined) setNotices(introNotices);
       refresh();
     };
     void streamIntro(sessionId, streaming, {
       onToken: (t) => {
         if (alive && streaming) setProvisional((p) => (p ?? "") + t);
       },
-      onFinal: terminal,
-      onError: terminal,
+      onFinal: (r) => terminal(r.notices),
+      onError: () => terminal(),
     }).catch(() => {
       if (alive) {
         setProvisional(null);

@@ -436,9 +436,8 @@ describe("Conversation: creación asíncrona de la partida (fix-new-game-startup
       .mockResolvedValue(detailWith(base));
     vi.mocked(streamIntro).mockImplementation(async (_id, _stream, h) => {
       h.onFinal({
-        kind: "turn",
-        ok: true,
-        turnNumber: 0,
+        number: 0,
+        input: "",
         rawOutput: "Intro",
         styledOutput: null,
         fallbackReason: null,
@@ -449,6 +448,28 @@ describe("Conversation: creación asíncrona de la partida (fix-new-game-startup
     await waitFor(() => expect(api.getSession).toHaveBeenCalledTimes(2));
     expect(screen.getByText("Intro")).toBeTruthy();
     expect(screen.queryByText(dict.creatingGame)).toBeNull();
+  });
+
+  it("el final de la intro con idioma detectado muestra el aviso con su mensaje legible", async () => {
+    vi.mocked(api.getSession)
+      .mockResolvedValueOnce(creatingDetail())
+      .mockResolvedValue(detailWith(base));
+    vi.mocked(streamIntro).mockImplementation(async (_id, _stream, h) => {
+      h.onFinal({
+        number: 0,
+        input: "",
+        rawOutput: "Intro",
+        styledOutput: null,
+        fallbackReason: null,
+        notices: [{ code: "game_language_detected", severity: "info", activeTurn: 0 }],
+      });
+    });
+    render(<Conversation dict={dict} sessionId="s1" />);
+    await waitFor(() => expect(api.getSession).toHaveBeenCalledTimes(2));
+    // El aviso se muestra con su mensaje legible (no el código crudo), con su turno de referencia.
+    const notice = await screen.findByText(new RegExp(dict.noticeGameLanguageDetected));
+    expect(notice.textContent).toContain("(0)");
+    expect(screen.queryByText(/game_language_detected/)).toBeNull();
   });
 
   it("un fallo de preparación muestra el error de creación y bloquea la entrada", async () => {
@@ -477,9 +498,8 @@ describe("Conversation: creación asíncrona de la partida (fix-new-game-startup
     vi.mocked(streamIntro).mockImplementation(async (_id, _stream, h) => {
       h.onToken("Intro");
       h.onFinal({
-        kind: "turn",
-        ok: true,
-        turnNumber: 0,
+        number: 0,
+        input: "",
         rawOutput: "Intro",
         styledOutput: null,
         fallbackReason: null,

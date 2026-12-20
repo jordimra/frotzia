@@ -24,7 +24,6 @@ export type ResolveInputResult =
   | {
       readonly kind: "send";
       readonly command: string;
-      readonly notices: readonly "game_language_unknown"[];
     }
   | {
       readonly kind: "clarify";
@@ -38,7 +37,7 @@ export type ResolveInputResult =
 
 /**
  * Decide qué se envía a dfrotz. No ejecuta el juego ni persiste nada.
- * - Sin idioma de juego conocido: se envía sin traducir, con aviso.
+ * - Sin idioma de juego conocido: se envía sin traducir.
  * - playerLanguage igual al del juego: se envía tal cual.
  * - Si no: traducción estructurada. Ambigua o de baja confianza: desambiguación, nada se envía.
  */
@@ -48,10 +47,10 @@ export async function resolveInput(opts: ResolveInputOptions): Promise<ResolveIn
 
   const gameCode = opts.gameLanguage.code;
   if (gameCode === null) {
-    return { kind: "send", command: sanitized.command, notices: ["game_language_unknown"] };
+    return { kind: "send", command: sanitized.command };
   }
   if (opts.playerLanguage === gameCode) {
-    return { kind: "send", command: sanitized.command, notices: [] };
+    return { kind: "send", command: sanitized.command };
   }
 
   let translation: TranslationResult;
@@ -68,7 +67,7 @@ export async function resolveInput(opts: ResolveInputOptions): Promise<ResolveIn
   } catch (err) {
     // Sin LLM configurado la entrada se envía tal cual (runtime-config): no hay traducción posible.
     if (err instanceof LlmUnavailableError) {
-      return { kind: "send", command: sanitized.command, notices: [] };
+      return { kind: "send", command: sanitized.command };
     }
     if (err instanceof LlmLimitError) {
       return { kind: "rejected", error: "llm_limited", limit: err.reason };
@@ -105,7 +104,7 @@ export async function resolveInput(opts: ResolveInputOptions): Promise<ResolveIn
   const commandSource = useOriginal ? sanitized.command : translation.command;
   const finalCommand = sanitizeCommand(commandSource, opts.maxInputChars);
   if (!finalCommand.ok) return { kind: "rejected", error: "translation_invalid" };
-  return { kind: "send", command: finalCommand.command, notices: [] };
+  return { kind: "send", command: finalCommand.command };
 }
 
 /** Clave de comparación de comandos: dfrotz no distingue mayúsculas ni espacios interiores. */

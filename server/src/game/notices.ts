@@ -14,7 +14,7 @@ export type NoticeCode =
   | "delete_failed"
   | "nothing_to_undo"
   | "raw_output"
-  | "game_language_unknown"
+  | "game_language_detected"
   | "saved";
 
 export type NoticeSeverity = "info" | "warning" | "error";

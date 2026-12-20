@@ -547,9 +547,6 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
           return { status: 200, body: { kind: "clarify", alternatives: resolution.alternatives } };
         }
         const command = resolution.command;
-        const resolutionNotices = resolution.notices.map((code) =>
-          notice(code, "info", session.activeTurn),
-        );
         // Las deps de la reejecución son las del turno normal: estilización con cupo y
         // configuración efectiva (fix-edit-turn-parity, D1).
         return withSlot(deps, session, game, async (slot, pending) => {
@@ -577,11 +574,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
             status: 200,
             body: {
               turn: turnResult(edited.turn, suppress),
-              notices: [
-                ...pending,
-                ...resolutionNotices,
-                ...deliveredNotices(edited.notices, suppress),
-              ],
+              notices: [...pending, ...deliveredNotices(edited.notices, suppress)],
             },
           };
         });
@@ -768,7 +761,6 @@ async function handleInput(r: InputRequest): Promise<Reply> {
   // La configuración efectiva del usuario se resuelve una vez por turno (defaults + overrides).
   const settings = await deps.settingsFor(session.userId);
   let command: string;
-  let translationNotices: readonly "game_language_unknown"[];
   if (r.resolved) {
     // Entrada ya resuelta (elección de una alternativa de desambiguación, design D4): el comando
     // está en el idioma del juego; se sanea y se envía directa, sin llamada al LLM. Meta-comandos
@@ -776,7 +768,6 @@ async function handleInput(r: InputRequest): Promise<Reply> {
     const sanitized = sanitizeCommand(r.input, deps.maxInputChars);
     if (!sanitized.ok) return { status: 400, body: { error: sanitized.error } };
     command = sanitized.command;
-    translationNotices = [];
   } else {
     const translation = await resolveInput({
       rawInput: r.input,
@@ -792,7 +783,6 @@ async function handleInput(r: InputRequest): Promise<Reply> {
       return { status: 200, body: { kind: "clarify", alternatives: translation.alternatives } };
     }
     command = translation.command;
-    translationNotices = translation.notices;
   }
 
   return withSlot(deps, session, game, async (slot, pending) => {
@@ -802,8 +792,9 @@ async function handleInput(r: InputRequest): Promise<Reply> {
       command,
       slot.live,
     );
+    let languageChanged = false;
     if (turn.ok) {
-      await observeGameOutput(
+      languageChanged = await observeGameOutput(
         deps.repos,
         game.gameId,
         turn.rawOutput,
@@ -832,9 +823,13 @@ async function handleInput(r: InputRequest): Promise<Reply> {
     }
     // Con mismo idioma la cruda se entrega sin aviso (suppress-raw-notice-same-language, D2).
     const suppress = rawNoticeSuppressed(r.gameLanguage, ctx.user.uiLanguage);
+    // Si la detección cambió el código de idioma, se avisa una sola vez en el turno que lo
+    // provocó (notify-detected-game-language).
     const notes = [
       ...pending,
-      ...translationNotices.map((code) => notice(code, "info", session.activeTurn)),
+      ...(languageChanged && turn.ok
+        ? [notice("game_language_detected", "info", turn.turnNumber)]
+        : []),
       ...deliveredNotices(turn.notices, suppress),
     ];
     return {
@@ -1082,19 +1077,25 @@ async function prepareSession(
     );
     if (introTurn && introTurn.ok) {
       await deps.repos.playSessions.setStatus(sid, "ready");
-      await observeGameOutput(
+      const languageChanged = await observeGameOutput(
         deps.repos,
         game.gameId,
         introTurn.rawOutput,
         languageThresholdsOf(settings),
-      ).catch((err: unknown) =>
-        console.error(`[partida] detección de idioma fallida (sesión ${sid}):`, err),
-      );
+      ).catch((err: unknown) => {
+        console.error(`[partida] detección de idioma fallida (sesión ${sid}):`, err);
+        return false;
+      });
       // Con mismo idioma la cruda del turno 0 se entrega sin aviso (D2): la preparación estiliza
-      // con el idioma efectivo de la creación.
+      // con el idioma efectivo de la creación. Si la detección cambió el idioma en el turno 0, se
+      // avisa en el `final` de la intro (notify-detected-game-language).
       await introStreams.publish(sid, {
         event: "final",
-        data: introTurnView(introTurn, rawNoticeSuppressed(gameLanguage, ctx.user.uiLanguage)),
+        data: introTurnView(
+          introTurn,
+          rawNoticeSuppressed(gameLanguage, ctx.user.uiLanguage),
+          languageChanged ? [notice("game_language_detected", "info", introTurn.turnNumber)] : [],
+        ),
       });
     }
   } catch (err) {
@@ -1145,13 +1146,18 @@ function statusMessageOf(code: string): string {
 }
 
 /** Vista del turno 0 para el evento `final` del stream de introducción. */
-function introTurnView(turn: Extract<TurnOutcome, { ok: true }>, suppress = false) {
+function introTurnView(
+  turn: Extract<TurnOutcome, { ok: true }>,
+  suppress = false,
+  notices: readonly Notice[] = [],
+) {
   return {
     number: turn.turnNumber,
     input: "",
     rawOutput: turn.rawOutput,
     styledOutput: turn.styledOutput,
     fallbackReason: suppress ? null : turn.fallbackReason,
+    notices,
   };
 }
 

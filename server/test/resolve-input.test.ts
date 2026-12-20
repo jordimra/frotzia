@@ -37,12 +37,12 @@ function opts(
 describe("resolveInput", () => {
   it("envía tal cual cuando playerLanguage coincide con gameLanguage", async () => {
     const res = await resolveInput(opts({ rawInput: "x lamp", playerLanguage: "en" }));
-    expect(res).toEqual({ kind: "send", command: "x lamp", notices: [] });
+    expect(res).toEqual({ kind: "send", command: "x lamp" });
   });
 
   it("traduce cuando los idiomas difieren", async () => {
     const res = await resolveInput(opts({ translate: tr() }));
-    expect(res).toEqual({ kind: "send", command: "open mailbox", notices: [] });
+    expect(res).toEqual({ kind: "send", command: "open mailbox" });
   });
 
   it("en modo auto y mismo idioma detectado respeta la entrada original", async () => {
@@ -54,7 +54,7 @@ describe("resolveInput", () => {
         translate: tr({ sourceLanguage: "es", command: "east" }),
       }),
     );
-    expect(res).toEqual({ kind: "send", command: "e", notices: [] });
+    expect(res).toEqual({ kind: "send", command: "e" });
   });
 
   it("pide desambiguación si la traducción es ambigua y no envía nada", async () => {
@@ -135,7 +135,7 @@ describe("resolveInput", () => {
         }),
       }),
     );
-    expect(res).toEqual({ kind: "send", command: "open mailbox", notices: [] });
+    expect(res).toEqual({ kind: "send", command: "open mailbox" });
   });
 
   it("colapsa al comando principal cuando solo queda una candidata distinta", async () => {
@@ -147,19 +147,19 @@ describe("resolveInput", () => {
         }),
       }),
     );
-    expect(res).toEqual({ kind: "send", command: "open mailbox", notices: [] });
+    expect(res).toEqual({ kind: "send", command: "open mailbox" });
   });
 
   it("ambiguous con candidatas vacías envía el comando principal", async () => {
     const res = await resolveInput(
       opts({ translate: tr({ ambiguous: true, confidence: 0.2, alternatives: [] }) }),
     );
-    expect(res).toEqual({ kind: "send", command: "open mailbox", notices: [] });
+    expect(res).toEqual({ kind: "send", command: "open mailbox" });
   });
 
-  it("envía sin traducir y avisa si el idioma del juego es desconocido", async () => {
+  it("envía sin traducir cuando el idioma del juego es desconocido", async () => {
     const res = await resolveInput(opts({ gameLanguage: { code: null }, rawInput: "look" }));
-    expect(res).toEqual({ kind: "send", command: "look", notices: ["game_language_unknown"] });
+    expect(res).toEqual({ kind: "send", command: "look" });
   });
 
   it("rechaza una respuesta del LLM que no cumple el esquema", async () => {
