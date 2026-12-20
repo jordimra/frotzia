@@ -4,8 +4,7 @@
  * los tests gated por DFROTZ_PATH.
  */
 import Fastify, { type FastifyInstance } from "fastify";
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
@@ -16,18 +15,12 @@ import { ensureIndexes } from "../src/store/indexes.js";
 import { createRepositories, type Repositories } from "../src/store/repositories.js";
 import { parseZHeader } from "../src/game/zheader.js";
 import { ProcessPool } from "../src/game/process-pool.js";
-import { createCatalogCache, type CatalogCache } from "../src/game/catalog-cache.js";
-import { syncCatalogGames } from "../src/game/catalog-sync.js";
 import { registerGameRoutes, type GameSlot } from "../src/web/game-routes.js";
 import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
 import { LlmQuota, LlmLimitError, type UsageStore } from "../src/llm/quota.js";
 import type { LlmProvider, TranslateContext, TranslationResult } from "../src/llm/provider.js";
 import type { CatalogGame } from "../src/game/catalog.js";
-import {
-  effectiveSettings,
-  type EffectiveSettings,
-  type SettingsDefaults,
-} from "../src/settings/index.js";
+import type { EffectiveSettings } from "../src/settings/index.js";
 
 const SETUP_TIMEOUT_MS = 180_000;
 const ORIGIN = "http://localhost:3000";
@@ -37,7 +30,6 @@ const ADVENT = join(here, "..", "..", "fixtures", "stories", "Advent.z5");
 /** Configuración efectiva por defecto de estos tests (sin LLM ni overrides). */
 const SETTINGS: EffectiveSettings = {
   llm: null,
-  gamesDir: "",
   thresholds: {
     gameLangMinTextChars: 400,
     gameLangConfidence: 0.8,
@@ -140,7 +132,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       client: conn.client,
       repos,
       pool: new ProcessPool<GameSlot>({ maxGlobal: 5, maxPerUser: 2, idleTimeoutMs: 60_000 }),
-      catalogFor: async () => catalog,
+      catalog,
       dfrotzPath: "/nonexistent/dfrotz",
       saveTmpDir: join(here, "..", ".tmp-routes"),
       limits: { turnTimeoutMs: 2000, turnQuiescenceMs: 300, maxOutputChars: 20_000 },
@@ -935,7 +927,7 @@ describe("partidas sin guardado (4b)", () => {
       client: conn.client,
       repos,
       pool: new ProcessPool<GameSlot>({ maxGlobal: 5, maxPerUser: 2, idleTimeoutMs: 60_000 }),
-      catalogFor: async () => catalog,
+      catalog,
       dfrotzPath: "/nonexistent/dfrotz",
       saveTmpDir: join(here, "..", ".tmp-nosave"),
       limits: { turnTimeoutMs: 2000, turnQuiescenceMs: 300, maxOutputChars: 20_000 },
@@ -1134,430 +1126,5 @@ describe("partidas sin guardado (4b)", () => {
     } finally {
       errSpy.mockRestore();
     }
-  });
-});
-
-/**
- * Carpetas de juegos por usuario (add-configurable-games-folder, grupos 3 y 4): arnés con un
- * árbol de juegos real (raíz + subcarpetas `clasics` y `otras`), la caché de catálogos con reloj
- * inyectable y sync lazy, y la configuración efectiva resuelta desde `userSettings` como en
- * index.ts. Sin dfrotz: las pruebas verifican el contrato HTTP (puertas, namespaces y listados),
- * no la ejecución del intérprete.
- */
-describe("carpetas de juegos por usuario (integración)", () => {
-  let repl: MongoMemoryReplSet;
-  let conn: MongoConnection;
-  let repos: Repositories;
-  let storiesRoot: string;
-  let saveTmpDir: string;
-  let cache: CatalogCache;
-  let clasicsFile: string;
-  /** Reloj de la caché: se avanza para caducar entradas entre fases de una prueba. */
-  let clock: number;
-
-  const DEFAULTS: SettingsDefaults = {
-    llm: null,
-    thresholds: {
-      gameLangMinTextChars: 400,
-      gameLangConfidence: 0.8,
-      inputTranslationConfidence: 0.7,
-    },
-    quotas: { requestsPerMinute: 60, dailyTokenBudget: 1000 },
-  };
-
-  beforeAll(async () => {
-    repl = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-    conn = await connectMongo(repl.getUri("frotzia_gamesdir_test"), "frotzia_gamesdir_test");
-    await ensureIndexes(conn.db);
-    repos = createRepositories(conn.db);
-    storiesRoot = await mkdtemp(join(tmpdir(), "frotzia-gamesdir-"));
-    saveTmpDir = await mkdtemp(join(tmpdir(), "frotzia-gamesdir-tmp-"));
-    clasicsFile = join(storiesRoot, "clasics", "clasic.z5");
-    await mkdir(join(storiesRoot, "clasics"), { recursive: true });
-    await mkdir(join(storiesRoot, "otras"), { recursive: true });
-    await copyFile(ADVENT, join(storiesRoot, "advent.z5"));
-    await copyFile(ADVENT, clasicsFile);
-    await copyFile(ADVENT, join(storiesRoot, "otras", "otro.z5"));
-    clock = 0;
-    cache = createCatalogCache({
-      storiesDir: storiesRoot,
-      ttlMs: 60_000,
-      now: () => clock,
-      sync: (games, gamesDir) => syncCatalogGames(repos, games, gamesDir),
-    });
-  }, SETUP_TIMEOUT_MS);
-
-  beforeEach(async () => {
-    for (const name of [
-      "users",
-      "authSessions",
-      "playSessions",
-      "turns",
-      "saves",
-      "games",
-      "userSettings",
-    ]) {
-      await conn.db.collection(name).deleteMany({});
-    }
-    // Restaura la subcarpeta clasics a su estado inicial: las pruebas borran y copian ficheros.
-    await rm(join(storiesRoot, "clasics"), { recursive: true, force: true });
-    await mkdir(join(storiesRoot, "clasics"), { recursive: true });
-    await copyFile(ADVENT, clasicsFile);
-    // Cada prueba parte de una caché caducada: los ficheros del árbol pueden haber cambiado.
-    clock += 120_000;
-  });
-
-  afterAll(async () => {
-    await rm(storiesRoot, { recursive: true, force: true });
-    await rm(saveTmpDir, { recursive: true, force: true });
-    await conn?.close();
-    await repl?.stop();
-  }, SETUP_TIMEOUT_MS);
-
-  /** Caduca la caché de catálogos: la próxima lectura redescubre el árbol. */
-  const expireCache = () => {
-    clock += 61_000;
-  };
-
-  async function userWithSession(externalId: string) {
-    const user = await repos.users.upsertByIdentity("google", externalId, { uiLanguage: "es" });
-    const s = await issueSession(repos, user._id, 30);
-    return { id: user._id, cookie: `${SESSION_COOKIE}=${s.token}`, csrf: s.csrfToken };
-  }
-
-  /** Fija (o elimina, con null) la carpeta efectiva del usuario como haría el PATCH de ajustes. */
-  const setGamesDir = (userId: string, dir: string | null) =>
-    dir === null
-      ? repos.userSettings.delete(userId)
-      : repos.userSettings.set(userId, { gamesDir: dir });
-
-  function buildApp(): FastifyInstance {
-    const app = Fastify({ logger: false });
-    registerGameRoutes(app, {
-      client: conn.client,
-      repos,
-      pool: new ProcessPool<GameSlot>({ maxGlobal: 5, maxPerUser: 2, idleTimeoutMs: 60_000 }),
-      catalogFor: cache.catalogFor,
-      dfrotzPath: "/nonexistent/dfrotz",
-      saveTmpDir,
-      limits: { turnTimeoutMs: 2000, turnQuiescenceMs: 300, maxOutputChars: 20_000 },
-      maxInputChars: 300,
-      // Cableado idéntico al de index.ts: la carpeta efectiva sale de los overrides (D7).
-      settingsFor: async (userId: string) =>
-        effectiveSettings(DEFAULTS, await repos.userSettings.get(userId)),
-      translatorFor: () => ({ translate: async () => ({ command: "x" }) }) as never,
-      auth: {
-        repos,
-        providers: {} as never,
-        admins: [],
-        ttlDays: 30,
-        publicOrigin: ORIGIN,
-      },
-    });
-    return app;
-  }
-
-  const post = (
-    app: FastifyInstance,
-    url: string,
-    u: { cookie: string; csrf: string },
-    payload: unknown,
-  ) =>
-    app.inject({
-      method: "POST",
-      url,
-      headers: {
-        cookie: u.cookie,
-        origin: ORIGIN,
-        "x-csrf-token": u.csrf,
-        "content-type": "application/json",
-      },
-      payload: payload as Record<string, unknown>,
-    });
-  const get = (app: FastifyInstance, url: string, u: { cookie: string }) =>
-    app.inject({ method: "GET", url, headers: { cookie: u.cookie } });
-
-  /** Partida sembrada en el namespace indicado, con sus turnos (0 = intro). */
-  async function seedNamespacedSession(
-    userId: string,
-    gameId: string,
-    gamesDir: string | undefined,
-    turns: number,
-  ): Promise<string> {
-    const id = randomUUID();
-    await repos.playSessions.create({
-      _id: id,
-      userId,
-      gameId,
-      ...(gamesDir !== undefined ? { gamesDir } : {}),
-      playerLanguage: "en",
-      stylingEnabled: false,
-      activeTurn: turns - 1,
-      version: 0,
-      createdAt: new Date(),
-      lastActivityAt: new Date(),
-    });
-    for (let n = 0; n < turns; n++) {
-      await repos.turns.insert({
-        playSessionId: id,
-        number: n,
-        input: n === 0 ? "" : `cmd${n}`,
-        command: n === 0 ? "" : `cmd${n}`,
-        rawOutput: `salida ${n}`,
-        createdAt: new Date(),
-      });
-    }
-    return id;
-  }
-
-  it("GET /games refleja la carpeta efectiva de cada usuario y sincroniza ids namespaceados (3.1)", async () => {
-    const app = buildApp();
-    const root = await userWithSession("root");
-    const clasics = await userWithSession("clasics");
-    const otras = await userWithSession("otras");
-    await setGamesDir(clasics.id, "clasics");
-    await setGamesDir(otras.id, "otras");
-
-    const rootRes = await get(app, "/games", root);
-    expect(rootRes.json()).toEqual({
-      games: [{ id: "advent", title: "advent", savesSupported: true }],
-    });
-    const clasicsRes = await get(app, "/games", clasics);
-    expect(clasicsRes.json()).toEqual({
-      games: [{ id: "clasic", title: "clasic", savesSupported: true }],
-    });
-    const otrasRes = await get(app, "/games", otras);
-    expect((otrasRes.json() as { games: Array<{ id: string }> }).games.map((g) => g.id)).toEqual([
-      "otro",
-    ]);
-    // Ninguna respuesta expone rutas del sistema de ficheros.
-    for (const res of [rootRes, clasicsRes, otrasRes]) {
-      expect(res.body).not.toContain(storiesRoot);
-      expect(res.body).not.toContain(".z5");
-    }
-    // El sync lazy registra los documentos con ids namespaceados; la raíz, pelados.
-    expect((await repos.games.findById("advent"))?._id).toBe("advent");
-    expect((await repos.games.findById("clasics/clasic"))?._id).toBe("clasics/clasic");
-    expect((await repos.games.findById("otras/otro"))?._id).toBe("otras/otro");
-  });
-
-  it("POST /sessions valida contra la carpeta efectiva y registra gamesDir (3.2)", async () => {
-    const app = buildApp();
-    const u = await userWithSession("u");
-    await setGamesDir(u.id, "clasics");
-
-    // Un juego de la raíz no existe para este usuario: 404 y ninguna partida creada.
-    const fuera = await post(app, "/sessions", u, { gameId: "advent", playerLanguage: "en" });
-    expect(fuera.statusCode).toBe(404);
-    expect((await get(app, "/sessions", u)).json().sessions).toHaveLength(0);
-
-    const ok = await post(app, "/sessions", u, { gameId: "clasic", playerLanguage: "en" });
-    expect(ok.statusCode).toBe(201);
-    const doc = await repos.playSessions.findById((ok.json() as { id: string }).id);
-    expect(doc?.gamesDir).toBe("clasics");
-
-    // Sin override, la creación es de la raíz y el documento no lleva gamesDir (ausente = raíz).
-    const root = await userWithSession("root");
-    const okRoot = await post(app, "/sessions", root, { gameId: "advent", playerLanguage: "en" });
-    expect(okRoot.statusCode).toBe(201);
-    const docRoot = await repos.playSessions.findById((okRoot.json() as { id: string }).id);
-    expect(docRoot?.gamesDir).toBeUndefined();
-  });
-
-  it("el admin fija idioma en ids namespaceados (%2F codificado) y en ids pelados (3.3)", async () => {
-    const app = buildApp();
-    const admin = await userWithSession("admin");
-    await conn.db
-      .collection("users")
-      .updateOne({ _id: admin.id } as never, { $set: { isAdmin: true } });
-    // El sync lazy de ambos catálogos deja creados los documentos a administrar.
-    await cache.catalogFor("");
-    await cache.catalogFor("clasics");
-    const headers = {
-      cookie: admin.cookie,
-      origin: ORIGIN,
-      "x-csrf-token": admin.csrf,
-      "content-type": "application/json",
-    };
-
-    const encoded = await app.inject({
-      method: "PATCH",
-      url: "/admin/games/clasics%2Fclasic/language",
-      headers,
-      payload: { gameLanguage: "de" },
-    });
-    expect(encoded.statusCode).toBe(200);
-    expect((await repos.games.findById("clasics/clasic"))?.gameLanguage).toEqual({
-      code: "de",
-      confidence: 1,
-      source: "manual",
-    });
-
-    // Los ids pelados conservan el comportamiento.
-    const bare = await app.inject({
-      method: "PATCH",
-      url: "/admin/games/advent/language",
-      headers,
-      payload: { gameLanguage: "fr" },
-    });
-    expect(bare.statusCode).toBe(200);
-    expect((await repos.games.findById("advent"))?.gameLanguage).toEqual({
-      code: "fr",
-      confidence: 1,
-      source: "manual",
-    });
-  });
-
-  it("turno, /deshacer, /reiniciar y edición responden 409 game_unavailable sin juego (4.1)", async () => {
-    const app = buildApp();
-    const u = await userWithSession("u");
-    await setGamesDir(u.id, "clasics");
-    const id = await seedNamespacedSession(u.id, "clasic", "clasics", 2);
-    // El fichero desaparece y la caché caduca: el catálogo del namespace queda vacío.
-    await rm(clasicsFile);
-    expireCache();
-
-    const turn = await post(app, `/sessions/${id}/turns`, u, { input: "look" });
-    expect(turn.statusCode).toBe(409);
-    expect(turn.json()).toMatchObject({ error: "game_unavailable" });
-    const undo = await post(app, `/sessions/${id}/turns`, u, { input: "/deshacer" });
-    expect(undo.statusCode).toBe(409);
-    expect(undo.json()).toMatchObject({ error: "game_unavailable" });
-    const restart = await post(app, `/sessions/${id}/turns`, u, {
-      input: "/reiniciar",
-      confirmed: true,
-    });
-    expect(restart.statusCode).toBe(409);
-    const edit = await app.inject({
-      method: "POST",
-      url: `/sessions/${id}/turns/1/edit`,
-      headers: {
-        cookie: u.cookie,
-        origin: ORIGIN,
-        "x-csrf-token": u.csrf,
-        "content-type": "application/json",
-      },
-      payload: { input: "look" },
-    });
-    expect(edit.statusCode).toBe(409);
-    expect(edit.json()).toMatchObject({ error: "game_unavailable" });
-
-    // Sin efectos: conversación y versión intactas y ningún proceso lanzado.
-    const session = await repos.playSessions.findById(id);
-    expect(session?.activeTurn).toBe(1);
-    expect(session?.finished).toBeUndefined();
-    expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(2);
-  });
-
-  it("el listado y el detalle informan gameAvailable y conservan el título sin juego (4.2)", async () => {
-    const app = buildApp();
-    const u = await userWithSession("u");
-    await setGamesDir(u.id, "clasics");
-    // El sync lazy deja el documento del juego como respaldo de título y guardado.
-    await cache.catalogFor("clasics");
-    const id = await seedNamespacedSession(u.id, "clasic", "clasics", 2);
-    await rm(clasicsFile);
-    expireCache();
-
-    const list = await get(app, "/sessions", u);
-    expect(list.json().sessions[0]).toMatchObject({
-      id,
-      gameId: "clasic",
-      title: "clasic",
-      gameAvailable: false,
-      continuable: false,
-    });
-    const detail = await get(app, `/sessions/${id}`, u);
-    expect(detail.json()).toMatchObject({
-      gameAvailable: false,
-      savesSupported: true,
-      finished: false,
-    });
-  });
-
-  it("una partida de subcarpeta sin guardado se marca terminada al perder el proceso (4.3)", async () => {
-    const app = buildApp();
-    const u = await userWithSession("u");
-    await setGamesDir(u.id, "clasics");
-    // Juego sin guardado en la subcarpeta, declarado en el manifiesto del namespace.
-    await copyFile(ADVENT, join(storiesRoot, "clasics", "aisle.z5"));
-    await writeFile(
-      join(storiesRoot, "clasics", "catalog.json"),
-      JSON.stringify({ stories: [{ file: "aisle.z5", saves: false }] }),
-      "utf8",
-    );
-    await cache.catalogFor("clasics");
-    expect((await repos.games.findById("clasics/aisle"))?.saves).toBe(false);
-
-    const id = await seedNamespacedSession(u.id, "aisle", "clasics", 1);
-    // Sin proceso vivo ni save: la partida termina y queda marcada (resolución namespaceada).
-    const res = await post(app, `/sessions/${id}/turns`, u, { input: "look" });
-    expect(res.statusCode).toBe(410);
-    expect(res.json()).toMatchObject({ error: "session_ended" });
-    expect((await repos.playSessions.findById(id))?.finished).toBe(true);
-  });
-
-  it("ciclo completo: crear en clasics, cambiar a otras, borrar el fichero y restaurarlo (4.4)", async () => {
-    const app = buildApp();
-    const u = await userWithSession("u");
-    await setGamesDir(u.id, "clasics");
-
-    // Paso 1: la partida nace en clasics.
-    const created = await post(app, "/sessions", u, { gameId: "clasic", playerLanguage: "en" });
-    expect(created.statusCode).toBe(201);
-    const sidA = (created.json() as { id: string }).id;
-    expect((await repos.playSessions.findById(sidA))?.gamesDir).toBe("clasics");
-
-    // Paso 2: el usuario cambia su carpeta efectiva a otras; la partida sigue resolviéndose en
-    // clasics (D4). El turno no es game_unavailable: pasa la puerta y progresa hasta la
-    // rehidratación, que falla por no tener save (404 es el comportamiento establecido).
-    await setGamesDir(u.id, "otras");
-    const detailA = await get(app, `/sessions/${sidA}`, u);
-    expect(detailA.json()).toMatchObject({ gameAvailable: true, savesSupported: true });
-    const turnA = await post(app, `/sessions/${sidA}/turns`, u, { input: "look" });
-    expect(turnA.statusCode).toBe(404);
-    expect(turnA.json()).not.toMatchObject({ error: "game_unavailable" });
-
-    // Paso 3: borrado el fichero, solo lectura: ver historial y borrar sí; jugar, no.
-    const sidB = await seedNamespacedSession(u.id, "clasic", "clasics", 2);
-    await rm(clasicsFile);
-    expireCache();
-    const listB = await get(app, "/sessions", u);
-    const rowB = (listB.json() as { sessions: Array<{ id: string }> }).sessions.find(
-      (s) => s.id === sidB,
-    );
-    expect(rowB).toMatchObject({ gameAvailable: false, continuable: false, title: "clasic" });
-    const turnB = await post(app, `/sessions/${sidB}/turns`, u, { input: "look" });
-    expect(turnB.statusCode).toBe(409);
-    expect(turnB.json()).toMatchObject({ error: "game_unavailable" });
-    // Ajustes de la partida y borrado siguen disponibles.
-    const settings = await app.inject({
-      method: "PATCH",
-      url: `/sessions/${sidB}/settings`,
-      headers: {
-        cookie: u.cookie,
-        origin: ORIGIN,
-        "x-csrf-token": u.csrf,
-        "content-type": "application/json",
-      },
-      payload: { playerLanguage: "es" },
-    });
-    expect(settings.statusCode).toBe(200);
-    const deleted = await app.inject({
-      method: "DELETE",
-      url: `/sessions/${sidB}`,
-      headers: { cookie: u.cookie, origin: ORIGIN, "x-csrf-token": u.csrf },
-    });
-    expect(deleted.statusCode).toBe(204);
-
-    // Paso 4: el fichero vuelve a su carpeta y la partida se puede continuar de nuevo.
-    await copyFile(ADVENT, clasicsFile);
-    expireCache();
-    const sidC = await seedNamespacedSession(u.id, "clasic", "clasics", 1);
-    const turnC = await post(app, `/sessions/${sidC}/turns`, u, { input: "look" });
-    // La puerta se levanta: el turno resuelve en clasics (la rehidratación real requiere dfrotz;
-    // sin save, 404 es el comportamiento establecido para juegos con guardado).
-    expect(turnC.statusCode).toBe(404);
-    expect(turnC.json()).not.toMatchObject({ error: "game_unavailable" });
   });
 });

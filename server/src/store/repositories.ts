@@ -24,22 +24,12 @@ export interface GameDoc {
   storyPath: string;
   title: string;
   header: { version: number; release: number; serial: string; checksum: number };
-  /**
-   * false si el juego no admite guardado (se fija al insertar desde el catálogo). Los documentos
-   * heredados sin el campo se leen como `true` (helper `gameSavesSupported`).
-   */
-  saves?: boolean;
   /** code null = idioma aún no determinado (juego pendiente). */
   gameLanguage: { code: string | null; confidence: number; source: string };
   status: string;
   saveVerb: string;
   /** Salida cruda acumulada para detectar el idioma mientras esté pendiente (tope en game-language). */
   detectionText?: string;
-}
-
-/** Soporte de guardado de un documento de juego; los heredados sin el campo son `true`. */
-export function gameSavesSupported(doc: { readonly saves?: boolean | undefined }): boolean {
-  return doc.saves !== false;
 }
 
 /** Estado de preparación de una partida (fix-new-game-startup-and-header-title, D1). */
@@ -49,12 +39,6 @@ export interface PlaySessionDoc {
   _id: string;
   userId: string;
   gameId: string;
-  /**
-   * Carpeta de juegos de origen de la partida (add-configurable-games-folder, D4): subcarpeta
-   * relativa de la raíz en la que se creó. Sus operaciones resuelven el juego en este namespace,
-   * no en la carpeta efectiva vigente. Los documentos heredados sin el campo son la raíz.
-   */
-  gamesDir?: string;
   playerLanguage: string;
   /**
    * Idioma del juego de la partida (add-session-game-language): `auto` (confía en el idioma del
@@ -162,8 +146,6 @@ export interface UserSettingsDoc {
   llm?: LlmSettingsOverride;
   thresholds?: ThresholdsOverride;
   quotas?: QuotasOverride;
-  /** Subcarpeta de juegos del usuario (add-configurable-games-folder); ausente = raíz. */
-  gamesDir?: string;
   updatedAt: Date;
 }
 
@@ -279,13 +261,12 @@ export function createRepositories(db: Db) {
         return res.modifiedCount;
       },
       /**
-       * Sincroniza un juego del catálogo al arrancar (add-local-dev-onboarding, 4.3) o al cargarse
-       * el catálogo de un namespace (add-configurable-games-folder). Solo se actualizan ruta,
-       * título y cabecera. gameLanguage, status, saveVerb y saves se fijan al insertar: en
-       * arranques o cargas posteriores nunca se sobrescriben (detección y correcciones manuales).
+       * Sincroniza un juego del catálogo al arrancar (add-local-dev-onboarding, 4.3). Solo se
+       * actualizan ruta, título y cabecera. gameLanguage, status y saveVerb se fijan al insertar:
+       * en arranques posteriores nunca se sobrescriben (detección y correcciones manuales).
        */
       async syncFromCatalog(
-        game: Pick<GameDoc, "_id" | "storyPath" | "title" | "saves" | "header">,
+        game: Pick<GameDoc, "_id" | "storyPath" | "title" | "header">,
         session?: ClientSession,
       ) {
         await games.updateOne(
@@ -296,7 +277,6 @@ export function createRepositories(db: Db) {
               gameLanguage: { code: null, confidence: 0, source: "auto" },
               status: "pending",
               saveVerb: "save",
-              saves: game.saves !== false,
             },
           },
           { upsert: true, ...sess(session) },
@@ -506,7 +486,6 @@ export function createRepositories(db: Db) {
           ...(doc.llm !== undefined ? { llm: doc.llm } : {}),
           ...(doc.thresholds !== undefined ? { thresholds: doc.thresholds } : {}),
           ...(doc.quotas !== undefined ? { quotas: doc.quotas } : {}),
-          ...(doc.gamesDir !== undefined ? { gamesDir: doc.gamesDir } : {}),
           updatedAt: doc.updatedAt,
         };
       },

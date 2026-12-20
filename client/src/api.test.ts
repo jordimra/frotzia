@@ -16,7 +16,6 @@ function mockFetch(response: unknown, status = 200) {
 
 const settingsView = {
   uiLanguage: "es",
-  gamesDir: "",
   llm: {
     provider: "openai",
     baseUrl: "https://llm.example/v1",

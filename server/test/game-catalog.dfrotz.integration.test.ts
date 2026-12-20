@@ -40,7 +40,6 @@ const HAVE_ALL = existsSync(join(STORIES, "Advent.z5")) && existsSync(join(STORI
 /** Configuración efectiva por defecto de estos tests (sin LLM ni overrides). */
 const SETTINGS: EffectiveSettings = {
   llm: null,
-  gamesDir: "",
   thresholds: {
     gameLangMinTextChars: 400,
     gameLangConfidence: 0.8,
@@ -100,7 +99,7 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !HAVE_ALL)(
         client: conn.client,
         repos,
         pool,
-        catalogFor: async () => loaded.games,
+        catalog: loaded.games,
         dfrotzPath: dfrotz as string,
         saveTmpDir,
         limits: { turnTimeoutMs: 8000, turnQuiescenceMs: 500, maxOutputChars: 20_000 },

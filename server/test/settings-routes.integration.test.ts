@@ -182,7 +182,6 @@ describe("rutas de ajustes (integración)", () => {
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({
         uiLanguage: "es",
-        gamesDir: "",
         llm: {
           provider: "openai",
           baseUrl: "https://llm.deploy.example/v1",
@@ -266,26 +265,6 @@ describe("rutas de ajustes (integración)", () => {
       expect(await conn.db.collection("userSettings").countDocuments({})).toBe(0);
     });
 
-    it("gamesDir se guarda normalizado, se refleja en la vista y null vuelve a la raíz", async () => {
-      const app = buildApp();
-      const u = await userWithSession("a");
-      const guardada = await patch(app, u, { gamesDir: "  clasics/retro/  " });
-      expect(guardada.statusCode).toBe(200);
-      expect(guardada.json().gamesDir).toBe("clasics/retro");
-      expect(await repos.userSettings.get(u.id)).toMatchObject({ gamesDir: "clasics/retro" });
-      const consulta = await get(app, u);
-      expect(consulta.json().gamesDir).toBe("clasics/retro");
-
-      // Otro usuario sin override ve la raíz: el ajuste no se comparte.
-      const otro = await userWithSession("b");
-      expect((await get(app, otro)).json().gamesDir).toBe("");
-
-      const borrada = await patch(app, u, { gamesDir: null });
-      expect(borrada.statusCode).toBe(200);
-      expect(borrada.json().gamesDir).toBe("");
-      expect(await repos.userSettings.get(u.id)).toBeNull();
-    });
-
     it("valores inválidos responden 400 invalid_settings sin guardado parcial", async () => {
       const app = buildApp();
       const u = await userWithSession("a");
@@ -297,11 +276,6 @@ describe("rutas de ajustes (integración)", () => {
         { thresholds: { inputTranslationConfidence: -0.1 } },
         { quotas: { dailyTokenBudget: 0 } },
         { uiLanguage: "xx" },
-        { gamesDir: "../otros" },
-        { gamesDir: "clasics/.." },
-        { gamesDir: "/raiz-absoluta" },
-        { gamesDir: "" },
-        { gamesDir: "   " },
       ]) {
         const res = await patch(app, u, payload);
         expect(res.statusCode).toBe(400);

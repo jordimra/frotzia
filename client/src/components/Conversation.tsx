@@ -29,7 +29,6 @@ export function messageFor(dict: Dict, err: unknown): string {
     if (err.code === "intro_not_reached") return dict.errorIntroNotReached;
     if (err.code === "save_unavailable") return dict.errorSaveUnavailable;
     if (err.code === "session_ended") return dict.errorSessionEnded;
-    if (err.code === "game_unavailable") return dict.errorGameUnavailable;
     if (err.code === "creation_lost" || err.code === "start_failed" || err.code === "spawn_failed")
       return dict.errorCreationFailed;
     // El aviso de operación en curso solo corresponde al código `busy`: cualquier otro 409
@@ -354,12 +353,10 @@ export function Conversation({ dict, sessionId }: Props) {
   const originalInput = (turn: number): string =>
     detail.turns.find((t) => t.number === turn)?.input ?? "";
 
-  // Entrada bloqueada mientras la partida se crea o si su preparación falló, y también cuando el
-  // juego ya no está disponible: la partida queda en solo lectura (add-configurable-games-folder).
+  // Entrada bloqueada mientras la partida se crea o si su preparación falló.
   const creating = detail.status === "creating";
   const failed = detail.status === "failed";
-  const gameUnavailable = !detail.gameAvailable;
-  const inputLocked = busy || creating || failed || gameUnavailable;
+  const inputLocked = busy || creating || failed;
 
   // La edición descarta los turnos posteriores: se ocultan en cuanto se confirma (fix-edit-turn-parity, D3).
   const visibleTurns =
@@ -387,14 +384,6 @@ export function Conversation({ dict, sessionId }: Props) {
               className="notice notice-warning m-0 rounded-md border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900"
             >
               {dict.errorSessionEnded}
-            </p>
-          )}
-          {gameUnavailable && (
-            <p
-              role="status"
-              className="notice notice-warning m-0 rounded-md border-l-4 border-amber-500 bg-amber-50 px-3 py-2 text-sm text-amber-900"
-            >
-              {dict.gameUnavailableBanner}
             </p>
           )}
           <ol className="m-0 flex list-none flex-col gap-4 p-0">

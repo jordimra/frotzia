@@ -36,10 +36,6 @@ describe("messageFor: códigos de error del servidor", () => {
     expect(messageFor(dict, new ApiError(410, "session_ended"))).toBe(dict.errorSessionEnded);
   });
 
-  it("game_unavailable tiene su propio mensaje", () => {
-    expect(messageFor(dict, new ApiError(409, "game_unavailable"))).toBe(dict.errorGameUnavailable);
-  });
-
   it("un 409 sigue mostrando el aviso de operación en curso", () => {
     expect(messageFor(dict, new ApiError(409, "busy"))).toBe(dict.busy);
   });

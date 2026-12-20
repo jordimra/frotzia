@@ -155,13 +155,6 @@ describe("effectiveSettings", () => {
     const eff = effectiveSettings(noLlm, { llm: { timeoutMs: 5000 } });
     expect(eff.llm).toBeNull();
   });
-
-  it("gamesDir: sin override es la raíz y con override es la subcarpeta (add-configurable-games-folder)", () => {
-    expect(effectiveSettings(defaults, null).gamesDir).toBe("");
-    expect(effectiveSettings(defaults, { gamesDir: "clasics" }).gamesDir).toBe("clasics");
-    // El override de la carpeta no afecta a los demás grupos.
-    expect(effectiveSettings(defaults, { gamesDir: "clasics" }).llm).toEqual(LLM);
-  });
 });
 
 describe("applySettingsPatch", () => {
@@ -194,21 +187,5 @@ describe("applySettingsPatch", () => {
   it("campo ausente es sin cambios; grupo inexistente con valores se crea", () => {
     expect(applySettingsPatch(null, { llm: { model: "a" } })).toEqual({ llm: { model: "a" } });
     expect(applySettingsPatch({ llm: { model: "a" } }, {})).toEqual({ llm: { model: "a" } });
-  });
-
-  it("gamesDir: se fija, se conserva y `null` lo elimina (vuelve a la raíz)", () => {
-    expect(applySettingsPatch(null, { gamesDir: "clasics" })).toEqual({ gamesDir: "clasics" });
-    expect(applySettingsPatch({ gamesDir: "clasics" }, { gamesDir: "otras" })).toEqual({
-      gamesDir: "otras",
-    });
-    expect(
-      applySettingsPatch({ gamesDir: "clasics", llm: { model: "a" } }, { gamesDir: null }),
-    ).toEqual({
-      llm: { model: "a" },
-    });
-    // Eliminar el último override devuelve a los defaults del despliegue.
-    expect(applySettingsPatch({ gamesDir: "clasics" }, { gamesDir: null })).toBeNull();
-    // Ausente: sin cambios.
-    expect(applySettingsPatch({ gamesDir: "clasics" }, {})).toEqual({ gamesDir: "clasics" });
   });
 });

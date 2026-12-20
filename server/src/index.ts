@@ -2,9 +2,8 @@ import { join } from "node:path";
 import { loadConfig, loadDotEnvFile, formatConfigIssues, ConfigError } from "./config.js";
 import { findRepoRoot } from "./paths.js";
 import { loadCatalog } from "./game/catalog.js";
-import { createCatalogCache } from "./game/catalog-cache.js";
 import { discoverStories } from "./game/discovery.js";
-import { syncCatalogGames, syncCatalogToStore } from "./game/catalog-sync.js";
+import { syncCatalogToStore } from "./game/catalog-sync.js";
 import { dfrotzArgs, type InterpreterLimits } from "./game/interpreter.js";
 import { ProcessPool } from "./game/process-pool.js";
 import { buildApp, type DevSession } from "./web/app.js";
@@ -129,14 +128,6 @@ async function main(): Promise<void> {
     console.warn(`migración: ${synced.migrated} juego(s) devueltos a idioma pendiente`);
   }
 
-  // Resolutor de catálogos por carpeta de juegos (add-configurable-games-folder, D5/D7): caché
-  // con TTL por subcarpeta y sync lazy con ids namespaceados al construirse cada catálogo.
-  const catalogCache = createCatalogCache({
-    storiesDir: config.games.storiesDir,
-    onIssue: (message) => console.warn(`catálogo: ${message}`),
-    sync: (games, gamesDir) => syncCatalogGames(repos, games, gamesDir),
-  });
-
   const authDeps = {
     repos,
     providers: createOAuthProviders(config),
@@ -164,7 +155,7 @@ async function main(): Promise<void> {
     client: mongo.client,
     repos,
     pool: gamePool,
-    catalogFor: catalogCache.catalogFor,
+    catalog: loaded.games,
     dfrotzPath: config.games.dfrotzPath,
     saveTmpDir: config.games.saveTmpDir,
     limits,

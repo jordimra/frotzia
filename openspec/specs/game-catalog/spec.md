@@ -8,7 +8,7 @@ Mantiene el catálogo de historias Z-machine disponibles en el servidor, resuelv
 
 ### Requirement: Historias resueltas desde una ruta fija del servidor
 
-El sistema SHALL resolver el fichero de cada juego exclusivamente a partir de su entrada en el catálogo, relativa a la carpeta de juegos efectiva de quien solicita la operación: la subcarpeta que el usuario haya señalado en sus ajustes dentro del directorio de historias configurado en el servidor o, sin override, ese directorio. El sistema MUST NOT aceptar rutas de fichero procedentes del cliente y MUST rechazar cualquier entrada cuya ruta real quede fuera de esa carpeta.
+El sistema SHALL resolver el fichero de cada juego exclusivamente a partir de su entrada en el catálogo, relativa a un directorio de historias configurado en el servidor. El sistema MUST NOT aceptar rutas de fichero procedentes del cliente y MUST rechazar cualquier entrada cuya ruta real quede fuera de ese directorio.
 
 #### Scenario: El cliente envía una ruta
 
@@ -24,11 +24,6 @@ El sistema SHALL resolver el fichero de cada juego exclusivamente a partir de su
 
 - **WHEN** se solicita una partida con un `gameId` que no existe en el catálogo
 - **THEN** el sistema responde 404
-
-#### Scenario: Resolución en la subcarpeta del usuario
-
-- **WHEN** un usuario con la carpeta efectiva `clasics` crea una partida de un juego que solo existe en la subcarpeta
-- **THEN** el sistema lanza el intérprete con el fichero resuelto dentro de `clasics`
 
 ### Requirement: Validación de ficheros de historia
 
@@ -46,17 +41,12 @@ El sistema SHALL aceptar en el catálogo solo ficheros que existan y tengan una 
 
 ### Requirement: Listado del catálogo
 
-El sistema SHALL permitir a los usuarios autenticados listar los juegos disponibles en su carpeta de juegos efectiva, con su id, título, `gameLanguage` y estado de confirmación. El listado MUST reflejar la subcarpeta vigente del usuario y MUST NOT exponer rutas del sistema de ficheros.
+El sistema SHALL permitir a los usuarios autenticados listar los juegos disponibles con su id, título, `gameLanguage` y estado de confirmación. El listado MUST NOT exponer rutas del sistema de ficheros.
 
 #### Scenario: Listar juegos
 
 - **WHEN** un usuario autenticado solicita el catálogo
 - **THEN** recibe los juegos disponibles sin ninguna ruta de fichero en la respuesta
-
-#### Scenario: Listado según la carpeta efectiva
-
-- **WHEN** un usuario cambia su carpeta de juegos en los ajustes y vuelve a solicitar el catálogo
-- **THEN** recibe los juegos de la nueva subcarpeta, sin los de la anterior y sin los de la raíz
 
 ### Requirement: Registro de gameLanguage
 
@@ -121,7 +111,7 @@ El sistema SHALL ofrecer un endpoint de administración para fijar el `gameLangu
 
 ### Requirement: Descubrimiento de historias en el directorio
 
-El sistema SHALL formar el catálogo descubriendo los ficheros `.z1` a `.z8` situados directamente en una carpeta de juegos, sin subdirectorios: la raíz al arrancar y la subcarpeta del usuario al cargar su catálogo. Un manifiesto opcional `catalog.json` en esa carpeta puede fijar el `gameId`, el título y las entradas de introducción (`introInputs`). Sin manifiesto, el `gameId` se deriva del nombre del fichero, el título es ese nombre sin extensión y no hay entradas de introducción.
+Al arrancar, el sistema SHALL formar el catálogo con los ficheros de extensión `.z1` a `.z8` situados directamente en el directorio de historias, sin subdirectorios. Un manifiesto opcional `catalog.json` en ese directorio puede fijar el `gameId`, el título y las entradas de introducción (`introInputs`) de cada fichero. Sin manifiesto, el `gameId` se deriva de forma estable del nombre del fichero, el título es ese nombre sin extensión y no hay entradas de introducción.
 
 #### Scenario: Directorio con varias historias
 
@@ -158,11 +148,6 @@ El sistema SHALL formar el catálogo descubriendo los ficheros `.z1` a `.z8` sit
 - **WHEN** `catalog.json` existe pero el proceso no puede leerlo, por ejemplo por permisos restrictivos
 - **THEN** el catálogo se forma con los valores por defecto y el motivo queda registrado en el log
 
-#### Scenario: Descubrimiento en una subcarpeta
-
-- **WHEN** un usuario carga el catálogo de la subcarpeta `clasics`, que contiene `Zork.z5` y un directorio `copies/` con más historias
-- **THEN** solo `Zork.z5` entra en su catálogo y las historias de `copies/` quedan fuera
-
 ### Requirement: Conservación del estado del juego entre arranques
 
 Al recargar el catálogo en un nuevo arranque, el sistema MUST NOT sobrescribir un `gameLanguage` con origen `manual` ni un `saveVerb` corregido manualmente. Un juego que aparece por primera vez MUST quedar con `gameLanguage` pendiente para que se detecte al jugarse.
@@ -176,25 +161,6 @@ Al recargar el catálogo en un nuevo arranque, el sistema MUST NOT sobrescribir 
 
 - **WHEN** se añade un fichero al directorio de historias y el servidor se reinicia
 - **THEN** el juego aparece en el catálogo con `gameLanguage` pendiente
-
-### Requirement: Registro de juegos de subcarpetas en el almacén
-
-El sistema SHALL registrar en la base de datos los juegos descubiertos en cada carpeta con un identificador namespaceado `<subcarpeta>/<gameId>`, y los de la raíz conservan su `gameId` pelado. La sincronización de los juegos de una subcarpeta MUST ejecutarse al cargarse su catálogo, con las mismas reglas que la raíz: nunca sobrescribir un `gameLanguage` manual ni un `saveVerb` corregido, y registrar todo juego nuevo con `gameLanguage` pendiente.
-
-#### Scenario: Juego de subcarpeta registrado
-
-- **WHEN** un usuario carga por primera vez el catálogo de `clasics`, que contiene `Zork.z5`
-- **THEN** el juego queda registrado con identificador `clasics/zork` y `gameLanguage` pendiente
-
-#### Scenario: Dos subcarpetas con el mismo nombre de fichero
-
-- **WHEN** las subcarpetas `a` y `b` contienen sendos ficheros `Zork.z5` de juegos distintos
-- **THEN** ambos juegos están disponibles, cada uno con su propio registro y sin compartir estado
-
-#### Scenario: Corrección manual conservada en subcarpeta
-
-- **WHEN** un administrador fija `gameLanguage` manual en un juego de subcarpeta y ese catálogo se vuelve a cargar
-- **THEN** el registro conserva el valor manual
 
 ### Requirement: Declaración de juegos sin guardado
 

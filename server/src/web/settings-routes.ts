@@ -7,7 +7,6 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { isSupportedLanguage } from "../auth/languages.js";
 import type { AuthDeps } from "../auth/login.js";
-import { isSafeGamesDir, normalizeGamesDir } from "../game/games-dir.js";
 import { createProviderFor } from "../llm/create-provider.js";
 import { LlmLimitError, type LlmQuota } from "../llm/quota.js";
 import { ProviderError } from "../llm/openai-compatible.js";
@@ -66,8 +65,6 @@ const quotasPatch = z.object({
 
 const settingsBody = z.object({
   uiLanguage: z.string().refine(isSupportedLanguage, "idioma no soportado").optional(),
-  /** Subcarpeta relativa de la raíz de juegos; `null` elimina el override (vuelve a la raíz). */
-  gamesDir: z.string().refine(isSafeGamesDir, "subcarpeta no válida").nullable().optional(),
   llm: llmPatch.optional(),
   thresholds: thresholdsPatch.optional(),
   quotas: quotasPatch.optional(),
@@ -96,7 +93,6 @@ function settingsView(
   const eff = effectiveSettings(defaults, override);
   return {
     uiLanguage,
-    gamesDir: eff.gamesDir,
     llm: {
       provider: effectiveProvider(defaults.llm, o),
       baseUrl: o?.baseUrl ?? defaults.llm?.baseUrl ?? null,
@@ -141,9 +137,6 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
         : {}),
       ...(body.thresholds !== undefined ? { thresholds: body.thresholds } : {}),
       ...(body.quotas !== undefined ? { quotas: body.quotas } : {}),
-      ...(body.gamesDir !== undefined
-        ? { gamesDir: body.gamesDir === null ? null : normalizeGamesDir(body.gamesDir) }
-        : {}),
     };
 
     const candidate = applySettingsPatch(current, patch);

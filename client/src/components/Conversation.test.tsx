@@ -26,7 +26,6 @@ function detailWith(turns: SessionDetail["turns"]): SessionDetail {
     gameLanguage: "auto",
     stylingEnabled: false,
     savesSupported: true,
-    gameAvailable: true,
     finished: false,
     status: "ready",
     activeTurn: turns.length - 1,
@@ -785,33 +784,5 @@ describe("Conversation: juegos sin guardado (4b.6, 4b.8)", () => {
     });
     await open();
     expect(screen.getByText(dict.errorSessionEnded)).toBeTruthy();
-  });
-});
-
-describe("Conversation: juego no disponible (add-configurable-games-folder, 6.3)", () => {
-  it("bloquea la entrada y muestra el banner de juego no disponible", async () => {
-    vi.mocked(api.getSession).mockResolvedValue({ ...detailWith(base), gameAvailable: false });
-    await open();
-    expect(screen.getByText(dict.gameUnavailableBanner)).toBeTruthy();
-    expect(screen.getByRole("textbox", { name: dict.inputPlaceholder })).toHaveProperty(
-      "disabled",
-      true,
-    );
-    expect(screen.getByRole("button", { name: "Send" })).toHaveProperty("disabled", true);
-  });
-
-  it("el rechazo game_unavailable informa y conserva lo escrito", async () => {
-    // El detalle cree que el juego está disponible, pero el servidor lo rechaza al enviar
-    // (el fichero desapareció entre la carga y el turno).
-    vi.mocked(api.postTurn).mockRejectedValue(new ApiError(409, "game_unavailable"));
-    await open();
-    typeAndSend("take lamp");
-    expect(await screen.findByRole("alert")).toHaveProperty(
-      "textContent",
-      dict.errorGameUnavailable,
-    );
-    expect(
-      (screen.getByRole("textbox", { name: dict.inputPlaceholder }) as HTMLInputElement).value,
-    ).toBe("take lamp");
   });
 });

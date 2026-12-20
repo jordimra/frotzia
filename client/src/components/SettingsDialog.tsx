@@ -20,8 +20,6 @@ interface Props {
 /** Estado del formulario: los numéricos se manejan como texto para permitir campos en edición. */
 interface FormState {
   readonly uiLanguage: string;
-  /** Subcarpeta de juegos; vacío = la raíz entera (add-configurable-games-folder, D2). */
-  readonly gamesDir: string;
   readonly provider: "openai" | "ollama";
   readonly baseUrl: string;
   readonly model: string;
@@ -38,7 +36,6 @@ interface FormState {
 function formFrom(settings: MySettings): FormState {
   return {
     uiLanguage: settings.uiLanguage,
-    gamesDir: settings.gamesDir,
     provider: settings.llm.provider,
     baseUrl: settings.llm.baseUrl ?? "",
     model: settings.llm.model ?? "",
@@ -55,7 +52,6 @@ function formFrom(settings: MySettings): FormState {
 /** Payload mutable del builder de parches (SettingsPatchPayload es readonly). */
 interface MutablePatch {
   uiLanguage?: string;
-  gamesDir?: string | null;
   llm?: {
     provider?: "openai" | "ollama";
     baseUrl?: string;
@@ -82,10 +78,6 @@ interface MutablePatch {
 function buildPatch(initial: FormState, form: FormState): SettingsPatchPayload {
   const patch: MutablePatch = {};
   if (form.uiLanguage !== initial.uiLanguage) patch.uiLanguage = form.uiLanguage;
-  // Carpeta de juegos: campo de raíz como uiLanguage. Vacío vuelve a la raíz: se manda `null`
-  // (elimina el override); el servidor rechaza cadenas vacías.
-  const gamesDir = form.gamesDir.trim();
-  if (gamesDir !== initial.gamesDir) patch.gamesDir = gamesDir === "" ? null : gamesDir;
 
   const llm: NonNullable<MutablePatch["llm"]> = {};
   if (form.provider !== initial.provider) llm.provider = form.provider;
@@ -263,16 +255,6 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
                   ))}
                 </select>
               </label>
-              <label className="flex items-center gap-2 text-sm text-zinc-700">
-                {dict.settingsGamesDir}
-                <input
-                  className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
-                  type="text"
-                  value={form.gamesDir}
-                  onChange={(e) => set("gamesDir", e.target.value)}
-                />
-              </label>
-              <p className="m-0 text-xs text-zinc-500">{dict.settingsGamesDirHelp}</p>
             </section>
 
             <section className="flex flex-col gap-2">

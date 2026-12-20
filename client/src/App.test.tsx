@@ -51,7 +51,6 @@ const me = {
 /** Vista de GET /me/settings para el diálogo de ajustes. */
 const settingsView = {
   uiLanguage: "de",
-  gamesDir: "",
   llm: {
     provider: "openai" as const,
     baseUrl: "https://llm.example/v1",
@@ -138,7 +137,6 @@ describe("App: crear partida con configuración inicial", () => {
     gameLanguage: "auto",
     stylingEnabled: false,
     savesSupported: true,
-    gameAvailable: true,
     finished: false,
     status: "ready" as const,
     activeTurn: 0,
@@ -244,7 +242,6 @@ describe("App: crear partida con configuración inicial", () => {
           activeTurn: 1,
           lastActivityAt: "2026-01-01T10:00:00.000Z",
           continuable: true,
-          gameAvailable: true,
         },
       ],
     });
@@ -271,7 +268,6 @@ describe("App: crear partida con configuración inicial", () => {
           activeTurn: 1,
           lastActivityAt: "2026-01-01T10:00:00.000Z",
           continuable: true,
-          gameAvailable: true,
         },
       ],
     });
@@ -307,7 +303,6 @@ describe("App: crear partida con configuración inicial", () => {
           activeTurn: 1,
           lastActivityAt: "2026-01-02T10:00:00.000Z",
           continuable: true,
-          gameAvailable: true,
         },
         {
           id: "other",
@@ -316,7 +311,6 @@ describe("App: crear partida con configuración inicial", () => {
           activeTurn: 0,
           lastActivityAt: "2026-01-01T10:00:00.000Z",
           continuable: true,
-          gameAvailable: true,
         },
       ],
     });
@@ -410,7 +404,6 @@ describe("App: sesión", () => {
           activeTurn: 1,
           lastActivityAt: "2026-01-01T10:00:00.000Z",
           continuable: true,
-          gameAvailable: true,
         },
       ],
     });

@@ -2,14 +2,7 @@ import { useState } from "react";
 import type { GameItem, SessionSummary } from "../api.js";
 import type { Dict } from "../i18n.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
-import { MoreGamesDialog } from "./MoreGamesDialog.js";
 import { NewGameDialog, type NewGameOptions } from "./NewGameDialog.js";
-
-/** Juegos que caben en el selector en línea; el resto se eligen en el diálogo «Más juegos…». */
-const MAX_INLINE_GAMES = 10;
-
-/** Valor sentinel de la opción «Más juegos…» del selector; no puede coincidir con un id real. */
-const MORE_GAMES_OPTION = "__more_games__";
 
 /** Orden de la lista: última actividad descendente (no depende del orden que llegue del servidor). */
 export function sortSessions(list: readonly SessionSummary[]): SessionSummary[] {
@@ -37,25 +30,15 @@ interface Props {
  * partida abre el diálogo de configuración inicial (NewGameDialog), que integra el aviso de
  * juegos sin guardado cuando corresponde; el diálogo permanece bloqueado con un indicador de
  * progreso hasta que la creación termina.
- *
- * Con más de MAX_INLINE_GAMES juegos el selector se colapsa a los primeros más una opción
- * «Más juegos…» que abre MoreGamesDialog (add-configurable-games-folder, D8).
  */
 export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, onDelete }: Props) {
   const [selected, setSelected] = useState("");
   const [confirming, setConfirming] = useState<string | null>(null);
   const [dialogGameId, setDialogGameId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const collapsed = games.length > MAX_INLINE_GAMES;
-  const inlineGames = collapsed ? games.slice(0, MAX_INLINE_GAMES) : games;
   const gameId = games.some((g) => g.id === selected) ? selected : (games[0]?.id ?? "");
   const selectedGame = games.find((g) => g.id === gameId);
   const dialogGame = games.find((g) => g.id === dialogGameId);
-  // Si la selección quedó fuera del tramo en línea (elegida en el diálogo), se añade al selector
-  // para que el select no quede vacío.
-  const selectedOutOfLine =
-    collapsed && !inlineGames.some((g) => g.id === gameId) ? selectedGame : undefined;
 
   return (
     <section className="flex flex-col gap-4">
@@ -68,26 +51,13 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
             <select
               className="w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1.5 text-sm text-zinc-900"
               value={gameId}
-              onChange={(e) => {
-                if (e.target.value === MORE_GAMES_OPTION) {
-                  // La opción «Más juegos…» no cambia la selección: abre el diálogo completo.
-                  setMoreOpen(true);
-                  return;
-                }
-                setSelected(e.target.value);
-              }}
+              onChange={(e) => setSelected(e.target.value)}
             >
-              {inlineGames.map((g) => (
+              {games.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.title}
                 </option>
               ))}
-              {selectedOutOfLine !== undefined && (
-                <option key={selectedOutOfLine.id} value={selectedOutOfLine.id}>
-                  {selectedOutOfLine.title}
-                </option>
-              )}
-              {collapsed && <option value={MORE_GAMES_OPTION}>{dict.moreGames}</option>}
             </select>
           </label>
           <button
@@ -108,11 +78,7 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
         <ul className="flex flex-col gap-1">
           {sortSessions(sessions).map((s) => {
             const active = s.id === activeId;
-            // Sin juego disponible la partida tampoco es continuable, pero la marca del panel
-            // distingue la causa (add-configurable-games-folder): nada de candado de finalizada.
-            const unavailable = s.gameAvailable === false;
-            const locked = !unavailable && s.continuable === false;
-            const dimTitle = locked || unavailable;
+            const locked = s.continuable === false;
             return (
               <li
                 key={s.id}
@@ -121,16 +87,6 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
                   active ? "bg-zinc-100 text-zinc-900" : "text-zinc-700 hover:bg-zinc-100/60"
                 }`}
               >
-                {unavailable && (
-                  <span
-                    role="img"
-                    aria-label={dict.gameUnavailableMark}
-                    title={dict.gameUnavailableMark}
-                    className="ml-1 shrink-0 text-zinc-400"
-                  >
-                    <GameUnavailableIcon />
-                  </span>
-                )}
                 {locked && (
                   <span
                     role="img"
@@ -146,7 +102,7 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
                   onClick={() => onOpen(s.id)}
                   className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 py-2 text-left"
                 >
-                  <span className={`title truncate font-medium ${dimTitle ? "text-zinc-400" : ""}`}>
+                  <span className={`title truncate font-medium ${locked ? "text-zinc-400" : ""}`}>
                     {s.title || dict.untitled}
                   </span>
                   <time className="text-xs text-zinc-400" dateTime={s.lastActivityAt}>
@@ -177,17 +133,6 @@ export function GameList({ dict, sessions, games, activeId, onOpen, onCreate, on
             setConfirming(null);
           }}
           onCancel={() => setConfirming(null)}
-        />
-      )}
-      {moreOpen && (
-        <MoreGamesDialog
-          dict={dict}
-          games={games}
-          onSelect={(id) => {
-            setSelected(id);
-            setMoreOpen(false);
-          }}
-          onCancel={() => setMoreOpen(false)}
         />
       )}
       {dialogGame !== undefined && dialogGameId !== null && (
@@ -272,25 +217,6 @@ function LockIcon() {
     >
       <rect x="4" y="10" width="16" height="11" rx="2" />
       <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-    </svg>
-  );
-}
-
-/** Marca de partida sin juego disponible: círculo tachado, distinto del candado de finalizada. */
-function GameUnavailableIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="14"
-      height="14"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M5.6 5.6l12.8 12.8" />
     </svg>
   );
 }

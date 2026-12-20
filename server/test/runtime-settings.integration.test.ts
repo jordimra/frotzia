@@ -236,7 +236,7 @@ describe("configuración efectiva por usuario (integración)", () => {
       client: conn.client,
       repos,
       pool: new ProcessPool<GameSlot>({ maxGlobal: 5, maxPerUser: 2, idleTimeoutMs: 60_000 }),
-      catalogFor: async () => catalog,
+      catalog,
       dfrotzPath: "/nonexistent/dfrotz",
       saveTmpDir,
       limits: { turnTimeoutMs: 2000, turnQuiescenceMs: 300, maxOutputChars: 20_000 },
