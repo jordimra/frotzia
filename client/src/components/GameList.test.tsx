@@ -536,6 +536,12 @@ describe("GameList: estilo de los botones de acción (restyle-sidebar-buttons, 1
     expect(button.className).toContain("text-zinc-800");
     // El icono va a la izquierda del texto: primer elemento del botón.
     expect(button.firstElementChild?.tagName).toBe("svg");
+    // El grupo «Nueva partida» + acción adicional queda fijo arriba del área desplazable
+    // (las partidas pasan por debajo al hacer scroll).
+    const group = button.parentElement;
+    expect(group?.className).toContain("sticky");
+    expect(group?.className).toContain("top-0");
+    expect(group?.className).toContain("bg-zinc-50");
   });
 });
 

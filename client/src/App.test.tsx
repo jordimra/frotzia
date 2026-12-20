@@ -229,7 +229,7 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     expect(library.firstElementChild?.tagName).toBe("svg");
   });
 
-  it("sin partida abierta la cabecera de la app solo aparece con el panel oculto", async () => {
+  it("sin partida abierta la cabecera de la app solo aparece con el panel oculto y en móvil", async () => {
     vi.mocked(api.me).mockResolvedValue(me);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
     vi.mocked(api.listGames).mockResolvedValue({ games: [] });
@@ -237,11 +237,18 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     await screen.findByText("Du hast noch keine Spiele.");
     // Panel abierto (ancho de prueba >= 768): no hay cabecera de la app.
     expect(document.querySelector("header")).toBeNull();
-    // Al ocultar el panel aparece la cabecera con su control para reabrirlo.
+    // Al ocultar el panel aparece la cabecera con su control para reabrirlo. En escritorio el
+    // minisidebar ya trae el toggle del panel, así que la cabecera se oculta a partir de md;
+    // en móvil (donde el panel empieza cerrado) es la única vía de apertura del panel.
     fireEvent.click(screen.getByRole("button", { name: "Deine Spiele" }));
     const header = document.querySelector("header");
     expect(header).not.toBeNull();
+    expect(header!.className).toContain("md:hidden");
     expect(within(header!).getByRole("button", { name: "Deine Spiele" })).toBeTruthy();
+    // Su control reabre el panel (y la cabecera se desmonta al volver a abrirse).
+    fireEvent.click(within(header!).getByRole("button", { name: "Deine Spiele" }));
+    expect(screen.queryByRole("navigation")!.className).not.toContain("-translate-x-full");
+    expect(document.querySelector("header")).toBeNull();
   });
 
   it("al colapsar el panel, el minisidebar conserva el toggle, Nueva partida, Biblioteca y Usuario", async () => {

@@ -352,8 +352,9 @@ export function GameList({
   return (
     <section ref={sectionRef} onKeyDown={onSectionKeyDown} className="flex flex-col gap-4">
       {games.length === 0 && <p className="text-sm text-zinc-500">{dict.noStoriesAvailable}</p>}
-      {/* «Nueva partida» y su acción adicional (p. ej. «Biblioteca») forman un grupo pegado. */}
-      <div className="flex flex-col gap-1">
+      {/* «Nueva partida» y su acción adicional (p. ej. «Biblioteca») forman un grupo fijo:
+          se ancla arriba del área desplazable del panel y las partidas pasan por debajo. */}
+      <div className="sticky top-0 z-10 flex flex-col gap-1 bg-zinc-50">
         <button
           type="button"
           onClick={() => setDialogOpen(true)}

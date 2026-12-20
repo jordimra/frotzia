@@ -904,10 +904,13 @@ export function App() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Cabecera de la app solo en vista de lista y con el panel oculto: con partida abierta
-            la cabecera la renderiza la propia conversación (redesign-main-layout, D1). */}
+        {/* Cabecera de la app solo en vista de lista, con el panel oculto y en móvil: en
+            escritorio el minisidebar ya trae el toggle del panel, así que la cabecera se
+            oculta a partir de md; en móvil el panel empieza cerrado y esta cabecera es su
+            única vía de apertura. Con partida abierta la cabecera la renderiza la propia
+            conversación (redesign-main-layout, D1). */}
         {view.kind === "list" && !navOpen && (
-          <header className="flex items-center gap-3 border-b border-zinc-200 px-4 py-2">
+          <header className="flex items-center gap-3 border-b border-zinc-200 px-4 py-2 md:hidden">
             <button
               type="button"
               aria-label={dict.games}
