@@ -15,7 +15,6 @@ export interface Dict {
   readonly games: string;
   readonly newGame: string;
   readonly noGames: string;
-  readonly moreGames: string;
   readonly gamesFilter: string;
   readonly sortAZ: string;
   readonly sortZA: string;
@@ -63,7 +62,6 @@ export interface Dict {
   readonly errorCreationFailed: string;
   readonly errorSaveUnavailable: string;
   readonly errorSessionEnded: string;
-  readonly noSaveWarning: string;
   readonly noSaveConfirm: string;
   readonly noSaveNotice: string;
   readonly lockedGame: string;
@@ -101,7 +99,6 @@ const EN: Dict = {
   games: "Your games",
   newGame: "New game",
   noGames: "You have no games yet.",
-  moreGames: "More games…",
   gamesFilter: "Filter by title",
   sortAZ: "A–Z",
   sortZA: "Z–A",
@@ -150,7 +147,6 @@ const EN: Dict = {
   errorCreationFailed: "The game could not be started. Please try again.",
   errorSaveUnavailable: "This game cannot be saved, so its turns cannot be edited.",
   errorSessionEnded: "This game has ended and cannot be continued.",
-  noSaveWarning: "This game cannot be saved.",
   noSaveConfirm:
     "This game cannot be saved: the game will not be stored, and if you leave it you will not be able to continue it. Do you want to start it anyway?",
   noSaveNotice: "This game is not saved. If you leave it, you will not be able to continue it.",
@@ -191,7 +187,6 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Tus partidas",
     newGame: "Nueva partida",
     noGames: "Aún no tienes partidas.",
-    moreGames: "Más juegos…",
     gamesFilter: "Filtrar por título",
     sortAZ: "A–Z",
     sortZA: "Z–A",
@@ -240,7 +235,6 @@ const DICTS: Record<UiLanguage, Dict> = {
     errorCreationFailed: "No se pudo iniciar la partida. Inténtalo de nuevo.",
     errorSaveUnavailable: "Este juego no se puede guardar, así que sus turnos no se pueden editar.",
     errorSessionEnded: "Esta partida ha terminado y no puede continuarse.",
-    noSaveWarning: "Este juego no se puede guardar.",
     noSaveConfirm:
       "Este juego no se puede guardar: la partida no se almacenará y, si la abandonas, no podrás continuarla. ¿Quieres empezarla de todos modos?",
     noSaveNotice: "Esta partida no se guarda. Si la abandonas, no podrás continuarla.",
@@ -278,7 +272,6 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Deine Spiele",
     newGame: "Neues Spiel",
     noGames: "Du hast noch keine Spiele.",
-    moreGames: "Weitere Spiele…",
     gamesFilter: "Nach Titel filtern",
     sortAZ: "A–Z",
     sortZA: "Z–A",
@@ -330,7 +323,6 @@ const DICTS: Record<UiLanguage, Dict> = {
     errorSaveUnavailable:
       "Dieses Spiel kann nicht gespeichert werden, daher lassen sich seine Züge nicht bearbeiten.",
     errorSessionEnded: "Diese Partie ist beendet und kann nicht fortgesetzt werden.",
-    noSaveWarning: "Dieses Spiel kann nicht gespeichert werden.",
     noSaveConfirm:
       "Dieses Spiel kann nicht gespeichert werden: Die Partie wird nicht gespeichert, und wenn du sie verlässt, kannst du sie nicht fortsetzen. Willst du sie trotzdem starten?",
     noSaveNotice:
@@ -369,7 +361,6 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Tes parties",
     newGame: "Nouvelle partie",
     noGames: "Tu n’as encore aucune partie.",
-    moreGames: "Plus de jeux…",
     gamesFilter: "Filtrer par titre",
     sortAZ: "A–Z",
     sortZA: "Z–A",
@@ -419,7 +410,6 @@ const DICTS: Record<UiLanguage, Dict> = {
     errorSaveUnavailable:
       "Ce jeu ne peut pas être sauvegardé : ses tours ne peuvent donc pas être modifiés.",
     errorSessionEnded: "Cette partie est terminée et ne peut pas être poursuivie.",
-    noSaveWarning: "Ce jeu ne peut pas être sauvegardé.",
     noSaveConfirm:
       "Ce jeu ne peut pas être sauvegardé : la partie ne sera pas conservée et, si tu la quittes, tu ne pourras pas la reprendre. Veux-tu quand même la commencer ?",
     noSaveNotice:
@@ -458,7 +448,6 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Le tue partite",
     newGame: "Nuova partita",
     noGames: "Non hai ancora partite.",
-    moreGames: "Altri giochi…",
     gamesFilter: "Filtra per titolo",
     sortAZ: "A–Z",
     sortZA: "Z–A",
@@ -510,7 +499,6 @@ const DICTS: Record<UiLanguage, Dict> = {
     errorSaveUnavailable:
       "Questo gioco non può essere salvato, quindi i suoi turni non possono essere modificati.",
     errorSessionEnded: "Questa partita è terminata e non può essere continuata.",
-    noSaveWarning: "Questo gioco non può essere salvato.",
     noSaveConfirm:
       "Questo gioco non può essere salvato: la partita non verrà conservata e, se la abbandoni, non potrai continuarla. Vuoi iniziare comunque?",
     noSaveNotice: "Questa partita non viene salvata. Se la abbandoni, non potrai continuarla.",
@@ -548,7 +536,6 @@ const DICTS: Record<UiLanguage, Dict> = {
     games: "Os teus jogos",
     newGame: "Novo jogo",
     noGames: "Ainda não tens jogos.",
-    moreGames: "Mais jogos…",
     gamesFilter: "Filtrar por título",
     sortAZ: "A–Z",
     sortZA: "Z–A",
@@ -599,7 +586,6 @@ const DICTS: Record<UiLanguage, Dict> = {
     errorSaveUnavailable:
       "Este jogo não pode ser guardado, por isso os seus turnos não podem ser editados.",
     errorSessionEnded: "Esta partida acabou e não pode ser retomada.",
-    noSaveWarning: "Este jogo não pode ser guardado.",
     noSaveConfirm:
       "Este jogo não pode ser guardado: a partida não será guardada e, se a abandonares, não poderás continuá-la. Queres começar na mesma?",
     noSaveNotice: "Esta partida não é guardada. Se a abandonares, não poderás continuá-la.",

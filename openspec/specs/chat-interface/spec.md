@@ -333,44 +333,6 @@ Si el catálogo no contiene ningún juego, la pantalla de nueva partida SHALL mo
 - **WHEN** un usuario autenticado abre la creación de partida y el catálogo está vacío
 - **THEN** ve el mensaje de que no hay historias disponibles y no puede crear partidas
 
-### Requirement: Selector de catálogo de juegos largo
-
-Cuando el catálogo del usuario tenga más de diez juegos, el selector del panel lateral SHALL mostrar los primeros diez y una opción «Más juegos...»; elegirla MUST abrir el diálogo de la lista completa en lugar de crear la partida. Con diez juegos o menos MUST comportarse como un selector normal, sin la opción adicional.
-
-#### Scenario: Catálogo largo colapsado
-
-- **WHEN** el catálogo del usuario contiene once juegos
-- **THEN** el selector muestra diez juegos y la opción «Más juegos...»
-
-#### Scenario: Catálogo corto sin opción
-
-- **WHEN** el catálogo del usuario contiene diez juegos o menos
-- **THEN** el selector los muestra todos y no ofrece «Más juegos...»
-
-#### Scenario: Abrir la lista completa
-
-- **WHEN** el usuario pulsa «Más juegos...»
-- **THEN** se abre el diálogo con la lista completa y el selector conserva el juego elegido
-
-### Requirement: Diálogo de la lista completa de juegos
-
-El diálogo «Más juegos» SHALL mostrar todos los juegos del catálogo con un orden por título (A–Z y Z–A) conmutable y un filtro de texto que restringe la lista por el título. Elegir un juego MUST seleccionarlo en el selector del panel y cerrar el diálogo; cancelar MUST no cambiar la selección.
-
-#### Scenario: Ordenar por título
-
-- **WHEN** el usuario conmuta el orden en el diálogo
-- **THEN** la lista se reordena por título en el sentido elegido, con el filtro aplicado
-
-#### Scenario: Filtrar por texto
-
-- **WHEN** el usuario escribe un fragmento del título en el filtro
-- **THEN** la lista muestra solo los juegos cuyo título contiene ese fragmento, sin distinguir mayúsculas
-
-#### Scenario: Elegir juego desde el diálogo
-
-- **WHEN** el usuario pulsa un juego de la lista del diálogo
-- **THEN** el diálogo se cierra y el selector del panel queda con ese juego
-
 ### Requirement: Diálogos de confirmación sobre toda la ventana
 
 Los diálogos de confirmación de la interfaz SHALL mostrarse como un modal que cubre toda la ventana del navegador y oscurece todo el contenido, incluidos el panel lateral y la conversación, con independencia de la zona desde la que se disparen y de si el panel lateral está abierto, cerrado o superpuesto.
@@ -422,7 +384,7 @@ La interfaz SHALL marcar en el panel lateral, con un candado y el título atenua
 
 ### Requirement: Barra lateral de partidas
 
-La interfaz SHALL mostrar un panel lateral con el listado de las partidas del usuario ordenado por última actividad. Desde ese panel el usuario MUST poder abrir una partida, crear una nueva y borrar una partida, y la partida abierta MUST quedar marcada.
+La interfaz SHALL mostrar un panel lateral con el listado de las partidas del usuario ordenado por última actividad y un botón «Nueva partida». Desde ese panel el usuario MUST poder abrir una partida, crear una nueva y borrar una partida, y la partida abierta MUST quedar marcada. La elección del juego no ocurre en el panel: MUST realizarse dentro del diálogo de configuración inicial que abre el botón «Nueva partida».
 
 #### Scenario: Panel visible en pantallas anchas
 
@@ -441,26 +403,41 @@ La interfaz SHALL mostrar un panel lateral con el listado de las partidas del us
 
 #### Scenario: Crear partida desde el panel
 
-- **WHEN** el usuario elige un juego del catálogo, pulsa crear en el panel lateral y confirma el diálogo de configuración inicial
+- **WHEN** el usuario pulsa «Nueva partida» en el panel lateral, elige un juego en el diálogo de configuración inicial y pulsa confirmar
 - **THEN** se crea la partida con los ajustes seleccionados, se abre su conversación y aparece en el panel como la más reciente
 
 #### Scenario: Panel sin partidas
 
 - **WHEN** el usuario no tiene ninguna partida
-- **THEN** el panel muestra el selector de juegos y un mensaje que indica que no hay partidas
+- **THEN** el panel muestra el botón «Nueva partida» y un mensaje que indica que no hay partidas
 
 ### Requirement: Diálogo de configuración inicial al crear partida
 
-Al solicitar la creación de una nueva partida desde el panel lateral, la interfaz SHALL mostrar un cuadro de diálogo modal sobre toda la ventana que permita elegir de inicio el idioma de escritura, el idioma del juego (`auto` por defecto), la activación de la estilización y la activación de la salida en streaming. Si el juego elegido no admite guardado, el diálogo MUST incluir en su contenido la advertencia correspondiente antes de confirmar. Tras confirmar MUST cerrarse de inmediato.
+Al pulsar «Nueva partida» en el panel lateral, la interfaz SHALL mostrar un diálogo modal sobre toda la ventana con la lista de juegos del catálogo, con filtro por título y orden conmutable (A–Z/Z–A). Elegir un juego MUST revelar sus opciones: idioma de escritura, idioma del juego (`auto` por defecto), estilización y streaming; si no admite guardado, MUST incluir su aviso. Confirmar MUST estar deshabilitado hasta elegir juego y, al confirmarse, el diálogo MUST cerrarse de inmediato.
+
+#### Scenario: Lista de juegos con búsqueda y orden
+
+- **WHEN** el usuario abre el diálogo de configuración inicial
+- **THEN** la lista muestra todos los juegos del catálogo, con un filtro de texto que restringe por título sin distinguir mayúsculas y un conmutador de orden por título (A–Z/Z–A)
+
+#### Scenario: Elegir juego revela sus opciones
+
+- **WHEN** el usuario elige un juego de la lista del diálogo
+- **THEN** aparecen sus opciones de configuración y, si el juego no admite guardado, su aviso; el juego elegido queda marcado en la lista
+
+#### Scenario: Confirmar requiere juego elegido
+
+- **WHEN** el usuario abre el diálogo y no ha elegido ningún juego
+- **THEN** el botón confirmar está deshabilitado
 
 #### Scenario: Crear partida con configuración inicial personalizada
 
-- **WHEN** el usuario pulsa crear partida, elige idioma de escritura `es`, activa la estilización y activa la salida en streaming, y pulsa confirmar
+- **WHEN** el usuario pulsa «Nueva partida», elige un juego en la lista del diálogo, elige idioma de escritura `es`, activa la estilización y activa la salida en streaming, y pulsa confirmar
 - **THEN** se crea la partida con el idioma de escritura y la estilización elegidos, se guarda la preferencia de streaming para esa partida y se abre la conversación con esos tres ajustes aplicados
 
 #### Scenario: El diálogo incluye el idioma del juego
 
-- **WHEN** el usuario abre el diálogo de configuración inicial
+- **WHEN** el usuario abre el diálogo de configuración inicial y elige un juego
 - **THEN** se muestra un selector de idioma del juego junto al de escritura, con `auto` preseleccionado por defecto
 
 #### Scenario: El diálogo no retiene la espera de creación
@@ -470,12 +447,12 @@ Al solicitar la creación de una nueva partida desde el panel lateral, la interf
 
 #### Scenario: Cancelar el diálogo de nueva partida
 
-- **WHEN** el usuario pulsa crear partida y luego pulsa cancelar en el diálogo de configuración
+- **WHEN** el usuario pulsa «Nueva partida» y luego pulsa cancelar en el diálogo de configuración
 - **THEN** el diálogo se cierra y no se crea ninguna partida
 
 #### Scenario: Advertencia de juego sin guardado integrada en el diálogo
 
-- **WHEN** el usuario pulsa crear partida habiendo seleccionado un juego que no admite guardado
+- **WHEN** el usuario pulsa «Nueva partida» y elige en el diálogo un juego que no admite guardado
 - **THEN** el diálogo de configuración inicial muestra también el aviso de que el juego no se puede guardar y solo crea la partida si el usuario confirma
 
 ### Requirement: Diseño responsivo

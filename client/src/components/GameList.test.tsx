@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GameList, sortSessions } from "./GameList.js";
 import { dictFor } from "../i18n.js";
 import { setLastNewGameOptions } from "../session-prefs.js";
-import type { GameItem } from "../api.js";
 
 const dict = dictFor("en");
 
@@ -83,10 +82,12 @@ describe("GameList (11.1)", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
-    // El diálogo de configuración se abre sin crear nada todavía.
+    // El diálogo de creación se abre sin crear nada todavía.
     expect(onCreate).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByText(`${dict.newGame} — Advent`)).toBeTruthy();
+    expect(within(dialog).getByText(dict.newGame)).toBeTruthy();
+    // La elección del juego ocurre dentro del diálogo (add-game-picker-to-new-game-dialog).
+    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
     expect(within(dialog).getAllByRole("combobox")[0]).toHaveProperty("value", "auto");
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
     expect(onCreate).toHaveBeenCalledWith("advent", {
@@ -111,6 +112,7 @@ describe("GameList (11.1)", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
     const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
     fireEvent.change(within(dialog).getAllByRole("combobox")[0]!, { target: { value: "es" } });
     // La estilización viene activada y el streaming desactivado por defecto.
     expect(within(dialog).getByLabelText(dict.styling)).toHaveProperty("checked", true);
@@ -237,6 +239,7 @@ describe("GameList: progreso y memoria del diálogo de nueva partida", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
     const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
 
     // La creación puede tardar: el diálogo sigue abierto, bloqueado y con indicador de progreso.
@@ -271,6 +274,7 @@ describe("GameList: progreso y memoria del diálogo de nueva partida", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
     const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
     // Selector 1: idioma de escritura; selector 2: idioma del juego (add-session-game-language).
     const comboboxes = within(dialog).getAllByRole("combobox");
     expect(comboboxes[0]).toHaveProperty("value", "es");
@@ -281,7 +285,7 @@ describe("GameList: progreso y memoria del diálogo de nueva partida", () => {
 });
 
 describe("GameList: catálogo vacío (5.4)", () => {
-  it("sin historias muestra el aviso y no ofrece crear partida", () => {
+  it("sin historias el panel avisa y el diálogo abre con el mismo aviso sin poder confirmar", () => {
     render(
       <GameList
         dict={dict}
@@ -294,7 +298,14 @@ describe("GameList: catálogo vacío (5.4)", () => {
     );
     expect(screen.getByText("There are no stories available on the server.")).toBeTruthy();
     expect(screen.queryByRole("combobox")).toBeNull();
-    expect(screen.queryByRole("button", { name: "New game" })).toBeNull();
+    // «Nueva partida» siempre lanza el modal, también con catálogo vacío.
+    fireEvent.click(screen.getByRole("button", { name: "New game" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("There are no stories available on the server.")).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Confirm" })).toHaveProperty(
+      "disabled",
+      true,
+    );
   });
 });
 
@@ -340,58 +351,6 @@ describe("GameList: partidas finalizadas (4b.10)", () => {
   });
 });
 
-describe("GameList: selector colapsado (add-more-games-dialog, 3.1)", () => {
-  function manyGames(count: number): GameItem[] {
-    return Array.from({ length: count }, (_, i) => ({
-      id: `game-${i + 1}`,
-      title: `Game ${String(i + 1).padStart(2, "0")}`,
-      savesSupported: true,
-    }));
-  }
-
-  function renderWith(gameCount: number): HTMLElement {
-    render(
-      <GameList
-        dict={dict}
-        sessions={[]}
-        games={manyGames(gameCount)}
-        onOpen={vi.fn()}
-        onCreate={vi.fn()}
-        onDelete={vi.fn()}
-      />,
-    );
-    return screen.getByRole("combobox");
-  }
-
-  it("once juegos colapsan: diez en línea más la opción «Más juegos…»", () => {
-    const select = renderWith(11);
-    const options = within(select).getAllByRole("option");
-    expect(options).toHaveLength(11);
-    expect(options.at(-1)).toHaveProperty("textContent", dict.moreGames);
-    // El undécimo título no aparece en línea.
-    expect(screen.queryByText("Game 11")).toBeNull();
-  });
-
-  it("diez juegos no colapsan: todos en línea y sin opción «Más juegos…»", () => {
-    const select = renderWith(10);
-    expect(within(select).getAllByRole("option")).toHaveLength(10);
-    expect(screen.queryByRole("option", { name: dict.moreGames })).toBeNull();
-  });
-
-  it("elegir en el diálogo «Más juegos…» fija la selección y cierra", () => {
-    const select = renderWith(11);
-    const options = within(select).getAllByRole("option");
-    const moreValue = (options.at(-1) as HTMLOptionElement).value;
-    fireEvent.change(select, { target: { value: moreValue } });
-    const dialog = screen.getByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Game 11" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(select).toHaveProperty("value", "game-11");
-    // La selección fuera del tramo en línea se muestra en el selector.
-    expect(within(select).getByRole("option", { name: "Game 11" })).toBeTruthy();
-  });
-});
-
 describe("GameList: juegos sin guardado (4b.8)", () => {
   const noSaveGames = [{ id: "aisle", title: "Aisle", savesSupported: false }];
 
@@ -410,6 +369,8 @@ describe("GameList: juegos sin guardado (4b.8)", () => {
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
     expect(onCreate).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
+    // El aviso aparece al elegir en la lista del diálogo un juego sin guardado.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Aisle" }));
     expect(within(dialog).getByText(dict.noSaveConfirm)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
     expect(onCreate).toHaveBeenCalledWith("aisle", {
@@ -449,7 +410,8 @@ describe("GameList: juegos sin guardado (4b.8)", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "New game" }));
-    expect(screen.getByRole("dialog")).toBeTruthy();
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
     expect(screen.queryByText(dict.noSaveConfirm)).toBeNull();
   });
 });

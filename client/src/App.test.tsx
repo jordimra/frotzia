@@ -160,6 +160,8 @@ describe("App: crear partida con configuración inicial", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Neues Spiel" }));
     const dialog = screen.getByRole("dialog");
+    // La elección del juego ocurre dentro del diálogo (add-game-picker-to-new-game-dialog).
+    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
     // El diálogo tiene dos selectores: idioma de escritura y idioma del juego (add-session-game-language).
     fireEvent.change(within(dialog).getAllByRole("combobox")[0]!, { target: { value: "es" } });
     // La estilización viene activada por defecto y el streaming desactivado.
@@ -194,7 +196,10 @@ describe("App: crear partida con configuración inicial", () => {
     render(<App />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Neues Spiel" }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Bestätigen" }));
+    const dialog = screen.getByRole("dialog");
+    // Confirmar exige un juego elegido: se elige Advent antes de configurar.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Bestätigen" }));
 
     // La conversación se abre aunque el PATCH de ajustes falle, con un aviso explícito.
     await waitFor(() => expect(api.getSession).toHaveBeenCalledWith("new1"));
@@ -214,6 +219,8 @@ describe("App: crear partida con configuración inicial", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Neues Spiel" }));
     const dialog = screen.getByRole("dialog");
+    // La elección del juego ocurre dentro del diálogo (add-game-picker-to-new-game-dialog).
+    fireEvent.click(within(dialog).getByRole("button", { name: "Advent" }));
     fireEvent.change(within(dialog).getAllByRole("combobox")[0]!, { target: { value: "es" } });
     fireEvent.click(within(dialog).getByLabelText("Stilisierung"));
     fireEvent.click(within(dialog).getByLabelText("Ausgabe streamen"));
