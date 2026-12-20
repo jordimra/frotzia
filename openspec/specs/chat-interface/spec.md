@@ -667,7 +667,7 @@ En la ficha de un juego de IFDB, las opciones marcadas como descargables MUST of
 
 ### Requirement: Diálogo de nueva partida
 
-Al pulsar «Nueva partida», la interfaz SHALL mostrar un diálogo modal con la lista de juegos del catálogo (filtro por título y orden A–Z/Z–A) y opciones de configuración siempre visibles y alineadas: idioma de escritura, idioma del juego (`auto` por defecto), estilización y streaming. Elegir un juego MUST marcarlo en la lista y, si no admite guardado, MUST incluir su aviso. Confirmar MUST estar deshabilitado hasta elegir juego y, al confirmarse, el diálogo MUST cerrarse de inmediato.
+Al pulsar «Nueva partida», la interfaz SHALL mostrar un diálogo modal con la lista de juegos del catálogo (filtro por título y orden A–Z/Z–A) y opciones de configuración siempre visibles en una rejilla de dos columnas y dos filas. Elegir un juego MUST marcarlo en la lista y, si no admite guardado, MUST incluir su aviso. Confirmar MUST estar deshabilitado hasta elegir juego y, al confirmarse, el diálogo MUST cerrarse de inmediato.
 
 #### Scenario: Lista de juegos con búsqueda y orden
 
@@ -677,7 +677,7 @@ Al pulsar «Nueva partida», la interfaz SHALL mostrar un diálogo modal con la 
 #### Scenario: Opciones visibles sin elegir juego
 
 - **WHEN** el usuario abre el diálogo de configuración inicial
-- **THEN** las opciones de idioma de escritura, idioma del juego, estilización y streaming se muestran visibles y alineadas sin necesidad de elegir juego
+- **THEN** las opciones se muestran en una rejilla de dos columnas y dos filas —idioma de escritura y estilización en la primera fila, idioma del juego (`auto` por defecto) y streaming en la segunda— sin necesidad de elegir juego
 
 #### Scenario: Elegir juego marca la selección
 

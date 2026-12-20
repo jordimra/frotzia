@@ -32,7 +32,8 @@ interface Props {
  * Diálogo modal de creación de partida (fix-new-game-options-and-dialog-alignment): la lista de
  * juegos con filtro por título y orden conmutable A–Z/Z–A ocupa la zona intermedia con scroll; el
  * filtro queda fijo arriba y las opciones de configuración (idioma de escritura, idioma del juego,
- * estilización y streaming) fijas abajo, ambas fuera del scroll y siempre visibles. Al abrir con
+ * estilización y streaming) fijas abajo en una rejilla 2×2 (etiqueta | control por columna),
+ * ambas fuera del scroll y siempre visibles. Al abrir con
  * un juego preseleccionado (biblioteca o búsqueda) la lista se desplaza hasta él para que su marca
  * sea visible. Elegir un juego lo marca en la lista y, si no admite guardado, muestra su aviso. El
  * panel de tamaño fijo y el portal proceden de ModalShell.
@@ -149,9 +150,12 @@ export function NewGameDialog({
           </p>
         )}
         {games.length > 0 && (
-          <>
-            <label className="flex items-center gap-2 text-sm text-zinc-700">
-              <span className="w-48 shrink-0">{dict.playerLanguage}</span>
+          /* Rejilla 2×2 (4 columnas: etiqueta | control | etiqueta | control): los dos idiomas a
+             la izquierda con sus desplegables, estilización y streaming a la derecha con sus
+             casillas alineadas a la derecha de su celda. */
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+            <label className="flex min-w-0 items-center gap-2 text-sm text-zinc-700">
+              <span>{dict.playerLanguage}</span>
               <select
                 className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                 value={playerLanguage}
@@ -164,8 +168,17 @@ export function NewGameDialog({
                 ))}
               </select>
             </label>
-            <label className="flex items-center gap-2 text-sm text-zinc-700">
-              <span className="w-48 shrink-0">{dict.gameLanguage}</span>
+            <label className="flex min-w-0 items-center justify-between gap-2 text-sm text-zinc-700">
+              <span>{dict.styling}</span>
+              <input
+                type="checkbox"
+                className="shrink-0"
+                checked={stylingEnabled}
+                onChange={(e) => setStylingEnabled(e.target.checked)}
+              />
+            </label>
+            <label className="flex min-w-0 items-center gap-2 text-sm text-zinc-700">
+              <span>{dict.gameLanguage}</span>
               <select
                 className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-2 py-1 text-zinc-900"
                 value={gameLanguage}
@@ -178,17 +191,8 @@ export function NewGameDialog({
                 ))}
               </select>
             </label>
-            <label className="flex items-center gap-2 text-sm text-zinc-700">
-              <span className="w-48 shrink-0">{dict.styling}</span>
-              <input
-                type="checkbox"
-                className="shrink-0"
-                checked={stylingEnabled}
-                onChange={(e) => setStylingEnabled(e.target.checked)}
-              />
-            </label>
-            <label className="flex items-center gap-2 text-sm text-zinc-700">
-              <span className="w-48 shrink-0">{dict.streaming}</span>
+            <label className="flex min-w-0 items-center justify-between gap-2 text-sm text-zinc-700">
+              <span>{dict.streaming}</span>
               <input
                 type="checkbox"
                 className="shrink-0"
@@ -196,7 +200,7 @@ export function NewGameDialog({
                 onChange={(e) => setStreaming(e.target.checked)}
               />
             </label>
-          </>
+          </div>
         )}
         {pending && (
           <p role="status" className="m-0 text-sm text-zinc-500">

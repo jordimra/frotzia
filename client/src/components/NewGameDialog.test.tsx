@@ -83,9 +83,11 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
     // Defaults de configuración: estilización activada y streaming desactivado.
     expect(within(dialog).getByLabelText(dict.styling)).toHaveProperty("checked", true);
     expect(within(dialog).getByLabelText(dict.streaming)).not.toHaveProperty("checked", true);
-    // Columna de etiqueta de ancho fijo: todos los controles empiezan en la misma X.
-    expect(within(dialog).getByText(dict.playerLanguage).className).toContain("w-48");
-    expect(within(dialog).getByText(dict.playerLanguage).className).toContain("shrink-0");
+    // Rejilla 2×2: los cuatro ajustes son celdas de la misma rejilla de dos columnas.
+    const grid = within(dialog).getByText(dict.playerLanguage).parentElement!.parentElement!;
+    expect(grid.className).toContain("grid-cols-2");
+    expect(grid.children).toHaveLength(4);
+    expect(within(grid).getAllByRole("checkbox")).toHaveLength(2);
   });
 
   it("elegir un juego lo marca en la lista sin alterar las opciones", () => {
