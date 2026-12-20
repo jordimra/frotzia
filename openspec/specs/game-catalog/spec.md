@@ -204,3 +204,17 @@ El sistema SHALL aceptar en `catalog.json` la clave opcional `saves` por histori
 
 - **WHEN** `catalog.json` asigna a una historia un `saves` que no es booleano
 - **THEN** esa historia no entra en el catálogo y el motivo queda registrado en el log
+
+### Requirement: Administración del verbo de guardar
+
+El sistema SHALL permitir a un administrador fijar el verbo de guardar (`saveVerb`) de un juego desde la superficie de administración. Un valor que no sea un verbo de guardar válido MUST rechazarse con 400 conservando el anterior.
+
+#### Scenario: Fijar el verbo de guardar
+
+- **WHEN** un administrador fija el `saveVerb` de un juego a `guardar`
+- **THEN** el juego usa ese verbo como su verbo de guardar
+
+#### Scenario: Verbo de guardar inválido
+
+- **WHEN** un administrador envía un valor que no es un verbo de guardar válido
+- **THEN** el sistema responde 400 y conserva el verbo anterior
