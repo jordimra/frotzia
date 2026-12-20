@@ -107,12 +107,12 @@ Si el resultado indica `ambiguous` o su `confidence` es inferior al umbral efect
 
 ### Requirement: gameLanguage no determinado
 
-Si el juego no tiene `gameLanguage` con código, el sistema SHALL enviar la entrada saneada sin traducción y avisar al usuario de que el idioma del juego aún no se conoce. Si el código es provisional (`pending`), MUST usarse como `gameLanguage`.
+Si el juego no tiene `gameLanguage` con código, el sistema SHALL enviar la entrada saneada sin traducción. Si el código es provisional (`pending`), MUST usarse como `gameLanguage`. La respuesta MUST NOT incluir ningún aviso por el idioma del juego desconocido.
 
 #### Scenario: Idioma del juego desconocido
 
 - **WHEN** el jugador escribe en una partida de un juego con `gameLanguage` sin código
-- **THEN** la entrada se envía sin traducir y la respuesta incluye el aviso
+- **THEN** la entrada se envía sin traducir y la respuesta no incluye aviso alguno por ello
 
 ### Requirement: Registro de la entrada en el turno
 
