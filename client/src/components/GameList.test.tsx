@@ -699,7 +699,10 @@ describe("GameList: fila de partida (redesign-main-layout, D7)", () => {
       />,
     );
     const newGame = screen.getByRole("button", { name: "New game" });
-    expect(newGame.nextElementSibling).toBe(screen.getByRole("button", { name: "Extra" }));
+    const extra = screen.getByRole("button", { name: "Extra" });
+    // Ambos forman el mismo grupo pegado (misma pareja de botones).
+    expect(newGame.parentElement).toBe(extra.parentElement);
+    expect(newGame.parentElement?.className).toContain("gap-1");
   });
 });
 

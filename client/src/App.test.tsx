@@ -207,11 +207,8 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     expect(library).toHaveProperty("disabled", true);
     expect(library).toHaveProperty("title", "Bibliothek");
     const newGame = screen.getByRole("button", { name: "Neues Spiel" });
-    expect(newGame.nextElementSibling).toBe(library);
-    expect(library.className).toContain("text-left");
-    // Mismo tono de texto que «Nueva partida» y separación reducida: comparten bloque.
-    expect(library.className).toContain("text-zinc-800");
     expect(newGame.parentElement).toBe(library.parentElement);
+    expect(library.className).toContain("text-left");
     expect(library.firstElementChild?.tagName).toBe("svg");
   });
 

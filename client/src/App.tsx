@@ -455,7 +455,7 @@ export function App() {
                   type="button"
                   disabled
                   title={dict.library}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100 disabled:cursor-default disabled:hover:bg-transparent"
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100 disabled:cursor-default disabled:text-zinc-400 disabled:hover:bg-transparent"
                 >
                   <LibraryIcon />
                   {dict.library}

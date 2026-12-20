@@ -229,8 +229,7 @@ export function GameList({
   return (
     <section className="flex flex-col gap-4">
       {games.length === 0 && <p className="text-sm text-zinc-500">{dict.noStoriesAvailable}</p>}
-      {/* «Nueva partida» y su acción adicional (p. ej. «Biblioteca») comparten bloque con
-          separación reducida. */}
+      {/* «Nueva partida» y su acción adicional (p. ej. «Biblioteca») forman un grupo pegado. */}
       <div className="flex flex-col gap-1">
         <button
           type="button"
