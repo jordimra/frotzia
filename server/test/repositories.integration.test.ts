@@ -27,9 +27,11 @@ describe("repositorios y transacciones (integración)", () => {
   beforeEach(async () => {
     for (const name of [
       "users",
+      "games",
       "playSessions",
       "turns",
       "saves",
+      "authSessions",
       "oauthStates",
       "llmUsage",
       "userSettings",
@@ -263,6 +265,118 @@ describe("repositorios y transacciones (integración)", () => {
       expect(d1?.thresholds).toBeUndefined();
       expect(d2?.llm).toBeUndefined();
       expect(d2?.thresholds).toEqual({ gameLangConfidence: 0.5 });
+    });
+  });
+
+  describe("métodos de administración (add-admin-panel)", () => {
+    const gameDoc = (id: string) => ({
+      _id: id,
+      storyPath: `stories/${id}.z5`,
+      title: id,
+      header: { version: 3, release: 1, serial: "S", checksum: 0 },
+      gameLanguage: { code: null, confidence: 0, source: "auto" },
+      status: "pending",
+      saveVerb: "save",
+    });
+
+    it("users.list devuelve todos los usuarios con su estado de administrador", async () => {
+      await repos.users.upsertByIdentity("github", "42", { name: "Ana", uiLanguage: "es" });
+      const bob = await repos.users.upsertByIdentity("github", "43", {
+        name: "Bob",
+        uiLanguage: "en",
+      });
+      await repos.users.setAdmin(String(bob._id), true);
+      const list = await repos.users.list();
+      expect(list).toHaveLength(2);
+      const ana = list.find((u) => u.externalId === "42");
+      const b = list.find((u) => u.externalId === "43");
+      expect(ana?.isAdmin).toBe(false);
+      expect(b?.isAdmin).toBe(true);
+    });
+
+    it("count informa los totales de juegos, partidas, turnos y guardados", async () => {
+      await repos.games.upsert(gameDoc("g1"));
+      await repos.games.upsert(gameDoc("g2"));
+      await repos.playSessions.create({
+        _id: "ps-c1",
+        userId: "u1",
+        gameId: "g1",
+        playerLanguage: "es",
+        stylingEnabled: false,
+        activeTurn: 0,
+        version: 0,
+        createdAt: new Date(),
+        lastActivityAt: new Date(),
+      });
+      await repos.turns.insert({
+        playSessionId: "ps-c1",
+        number: 1,
+        input: "n",
+        command: "north",
+        rawOutput: "ok",
+        createdAt: new Date(),
+      });
+      await repos.saves.insert({
+        playSessionId: "ps-c1",
+        turnNumber: 1,
+        data: new Uint8Array([1]),
+        createdAt: new Date(),
+      });
+      expect(await repos.games.count()).toBe(2);
+      expect(await repos.playSessions.count()).toBe(1);
+      expect(await repos.turns.count()).toBe(1);
+      expect(await repos.saves.count()).toBe(1);
+      expect(await repos.users.count()).toBe(0);
+    });
+
+    it("authSessions.list filtra por usuario y ordena por caducidad creciente", async () => {
+      const base = Date.now();
+      await repos.authSessions.insert({
+        tokenHash: "h2",
+        userId: "u2",
+        csrfToken: "c2",
+        expiresAt: new Date(base + 20_000),
+      });
+      await repos.authSessions.insert({
+        tokenHash: "h1",
+        userId: "u1",
+        csrfToken: "c1",
+        expiresAt: new Date(base + 10_000),
+      });
+      await repos.authSessions.insert({
+        tokenHash: "h3",
+        userId: "u1",
+        csrfToken: "c3",
+        expiresAt: new Date(base + 30_000),
+      });
+      const all = await repos.authSessions.list();
+      expect(all.map((s) => s.tokenHash)).toEqual(["h1", "h2", "h3"]);
+      const u1 = await repos.authSessions.list("u1");
+      expect(u1.map((s) => s.tokenHash)).toEqual(["h1", "h3"]);
+    });
+
+    it("deleteByUser elimina solo las sesiones del usuario indicado", async () => {
+      await repos.authSessions.insert({
+        tokenHash: "h1",
+        userId: "u1",
+        csrfToken: "c1",
+        expiresAt: new Date(Date.now() + 10_000),
+      });
+      await repos.authSessions.insert({
+        tokenHash: "h2",
+        userId: "u1",
+        csrfToken: "c2",
+        expiresAt: new Date(Date.now() + 20_000),
+      });
+      await repos.authSessions.insert({
+        tokenHash: "h3",
+        userId: "u2",
+        csrfToken: "c3",
+        expiresAt: new Date(Date.now() + 30_000),
+      });
+      expect(await repos.authSessions.deleteByUser("u1")).toBe(2);
+      expect((await repos.authSessions.list("u1")).length).toBe(0);
+      expect((await repos.authSessions.list("u2")).map((s) => s.tokenHash)).toEqual(["h3"]);
     });
   });
 });

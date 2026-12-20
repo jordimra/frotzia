@@ -214,8 +214,4 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       return { uiLanguage: lang };
     },
   );
-
-  app.get("/admin/status", { preHandler: [auth, requireAdmin] }, async () => ({
-    users: await deps.repos.users.count(),
-  }));
 }

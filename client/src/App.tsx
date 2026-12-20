@@ -9,6 +9,7 @@ import {
   type SessionSummary,
 } from "./api.js";
 import { Conversation, messageFor } from "./components/Conversation.js";
+import { AdminDialog } from "./components/AdminDialog.js";
 import { GameList } from "./components/GameList.js";
 import { Login } from "./components/Login.js";
 import type { NewGameOptions } from "./components/NewGameDialog.js";
@@ -87,6 +88,25 @@ function GearIcon() {
   );
 }
 
+/** Icono de administración (escudo). */
+function AdminIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    </svg>
+  );
+}
+
 /** Icono de cierre de sesión (salida). */
 function LogoutIcon() {
   return (
@@ -128,6 +148,8 @@ export function App() {
   const [navOpen, setNavOpen] = useState(() => window.innerWidth >= 768);
   /** Diálogo de ajustes abierto (add-runtime-settings-dialog, D8). */
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Diálogo de administración abierto (add-admin-panel); solo accesible para administradores. */
+  const [adminOpen, setAdminOpen] = useState(false);
 
   const dict = dictFor(me?.uiLanguage ?? "en");
 
@@ -302,8 +324,19 @@ export function App() {
               onDelete={(id) => void deleteGame(id)}
             />
           </div>
-          {/* Pie fijo del panel: Ajustes encima de Cerrar sesión (add-runtime-settings-dialog, D8). */}
+          {/* Pie fijo del panel: Administración (solo admins), Ajustes y Cerrar sesión
+              (add-runtime-settings-dialog D8, add-admin-panel). */}
           <div className="flex shrink-0 flex-col gap-2 border-t border-zinc-200 pt-3">
+            {me.isAdmin && (
+              <button
+                type="button"
+                onClick={() => setAdminOpen(true)}
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+              >
+                <AdminIcon />
+                {dict.admin}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
@@ -370,6 +403,9 @@ export function App() {
           onSaved={onSettingsSaved}
           onCancel={() => setSettingsOpen(false)}
         />
+      )}
+      {adminOpen && (
+        <AdminDialog dict={dict} currentUserId={me.id} onCancel={() => setAdminOpen(false)} />
       )}
     </div>
   );

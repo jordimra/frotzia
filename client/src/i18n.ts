@@ -91,6 +91,40 @@ export interface Dict {
   readonly settingsDailyTokenBudget: string;
   readonly settingsSave: string;
   readonly errorInvalidSettings: string;
+  /** Panel de administración (add-admin-panel). */
+  readonly admin: string;
+  readonly adminClose: string;
+  readonly adminTabUsers: string;
+  readonly adminTabSessions: string;
+  readonly adminTabGames: string;
+  readonly adminTabStatus: string;
+  readonly adminRoleAdmin: string;
+  readonly adminRoleAllowlisted: string;
+  readonly adminRoleUser: string;
+  readonly adminPromote: string;
+  readonly adminDemote: string;
+  readonly adminExpires: string;
+  readonly adminRevoke: string;
+  readonly adminRevokeAll: string;
+  readonly adminRevokeConfirm: string;
+  readonly adminRevokeSelfConfirm: string;
+  readonly adminRevokeAllConfirm: string;
+  readonly adminYourSession: string;
+  readonly adminSaveVerb: string;
+  readonly adminGameNotSet: string;
+  readonly adminGameSaved: string;
+  readonly adminStatusUsers: string;
+  readonly adminStatusGames: string;
+  readonly adminStatusPlaySessions: string;
+  readonly adminStatusTurns: string;
+  readonly adminStatusSaves: string;
+  readonly adminStatusVersion: string;
+  readonly adminStatusLlm: string;
+  readonly adminYes: string;
+  readonly adminNo: string;
+  readonly adminErrorSelfDemotion: string;
+  readonly adminErrorAllowlisted: string;
+  readonly adminErrorLastAdmin: string;
 }
 
 const EN: Dict = {
@@ -178,6 +212,39 @@ const EN: Dict = {
   settingsDailyTokenBudget: "Daily token budget",
   settingsSave: "Save",
   errorInvalidSettings: "The settings are not valid.",
+  admin: "Administration",
+  adminClose: "Close",
+  adminTabUsers: "Users",
+  adminTabSessions: "Sessions",
+  adminTabGames: "Games",
+  adminTabStatus: "System status",
+  adminRoleAdmin: "Administrator",
+  adminRoleAllowlisted: "Administrator (allowlist)",
+  adminRoleUser: "User",
+  adminPromote: "Promote to admin",
+  adminDemote: "Demote to user",
+  adminExpires: "Expires",
+  adminRevoke: "Revoke",
+  adminRevokeAll: "Revoke all",
+  adminRevokeConfirm: "Revoke this session? The user will have to sign in again.",
+  adminRevokeSelfConfirm: "This is your current session: you will have to sign in again.",
+  adminRevokeAllConfirm: "Revoke all sessions of this user?",
+  adminYourSession: "Your session",
+  adminSaveVerb: "Save verb",
+  adminGameNotSet: "Not set",
+  adminGameSaved: "Game updated.",
+  adminStatusUsers: "Users",
+  adminStatusGames: "Games",
+  adminStatusPlaySessions: "Game sessions",
+  adminStatusTurns: "Turns",
+  adminStatusSaves: "Saves",
+  adminStatusVersion: "Version",
+  adminStatusLlm: "LLM configured",
+  adminYes: "Yes",
+  adminNo: "No",
+  adminErrorSelfDemotion: "You cannot demote yourself.",
+  adminErrorAllowlisted: "This user is an administrator via the configuration allowlist.",
+  adminErrorLastAdmin: "The installation would be left without administrators.",
 };
 
 const DICTS: Record<UiLanguage, Dict> = {
@@ -267,6 +334,39 @@ const DICTS: Record<UiLanguage, Dict> = {
     settingsDailyTokenBudget: "Presupuesto diario de tokens",
     settingsSave: "Guardar",
     errorInvalidSettings: "Los ajustes no son válidos.",
+    admin: "Administración",
+    adminClose: "Cerrar",
+    adminTabUsers: "Usuarios",
+    adminTabSessions: "Sesiones",
+    adminTabGames: "Partidas",
+    adminTabStatus: "Estado del sistema",
+    adminRoleAdmin: "Administrador",
+    adminRoleAllowlisted: "Administrador (allowlist)",
+    adminRoleUser: "Usuario",
+    adminPromote: "Promover a administrador",
+    adminDemote: "Degradar a usuario",
+    adminExpires: "Caduca",
+    adminRevoke: "Revocar",
+    adminRevokeAll: "Revocar todas",
+    adminRevokeConfirm: "¿Revocar esta sesión? El usuario deberá volver a iniciar sesión.",
+    adminRevokeSelfConfirm: "Esta es tu sesión actual: tendrás que volver a iniciar sesión.",
+    adminRevokeAllConfirm: "¿Revocar todas las sesiones de este usuario?",
+    adminYourSession: "Tu sesión",
+    adminSaveVerb: "Verbo de guardar",
+    adminGameNotSet: "Sin fijar",
+    adminGameSaved: "Partida actualizada.",
+    adminStatusUsers: "Usuarios",
+    adminStatusGames: "Juegos",
+    adminStatusPlaySessions: "Partidas",
+    adminStatusTurns: "Turnos",
+    adminStatusSaves: "Guardados",
+    adminStatusVersion: "Versión",
+    adminStatusLlm: "LLM configurado",
+    adminYes: "Sí",
+    adminNo: "No",
+    adminErrorSelfDemotion: "No puedes degradarte a ti mismo.",
+    adminErrorAllowlisted: "Este usuario es administrador por la allowlist de configuración.",
+    adminErrorLastAdmin: "La instalación quedaría sin administradores.",
   },
   de: {
     login: "Anmelden",
@@ -357,6 +457,39 @@ const DICTS: Record<UiLanguage, Dict> = {
     settingsDailyTokenBudget: "Tägliches Token-Budget",
     settingsSave: "Speichern",
     errorInvalidSettings: "Die Einstellungen sind nicht gültig.",
+    admin: "Administration",
+    adminClose: "Schließen",
+    adminTabUsers: "Benutzer",
+    adminTabSessions: "Sitzungen",
+    adminTabGames: "Partien",
+    adminTabStatus: "Systemstatus",
+    adminRoleAdmin: "Administrator",
+    adminRoleAllowlisted: "Administrator (Allowlist)",
+    adminRoleUser: "Benutzer",
+    adminPromote: "Zum Administrator machen",
+    adminDemote: "Zu Benutzer machen",
+    adminExpires: "Läuft ab",
+    adminRevoke: "Widerrufen",
+    adminRevokeAll: "Alle widerrufen",
+    adminRevokeConfirm: "Diese Sitzung widerrufen? Die Person muss sich neu anmelden.",
+    adminRevokeSelfConfirm: "Das ist deine aktuelle Sitzung: Du musst dich neu anmelden.",
+    adminRevokeAllConfirm: "Alle Sitzungen dieser Person widerrufen?",
+    adminYourSession: "Deine Sitzung",
+    adminSaveVerb: "Speicher-Befehl",
+    adminGameNotSet: "Nicht festgelegt",
+    adminGameSaved: "Spiel aktualisiert.",
+    adminStatusUsers: "Benutzer",
+    adminStatusGames: "Spiele",
+    adminStatusPlaySessions: "Partien",
+    adminStatusTurns: "Züge",
+    adminStatusSaves: "Speicherstände",
+    adminStatusVersion: "Version",
+    adminStatusLlm: "LLM konfiguriert",
+    adminYes: "Ja",
+    adminNo: "Nein",
+    adminErrorSelfDemotion: "Du kannst dich nicht selbst herabstufen.",
+    adminErrorAllowlisted: "Diese Person ist Administrator dank der Allowlist.",
+    adminErrorLastAdmin: "Die Installation hätte dann keine Administratoren mehr.",
   },
   fr: {
     login: "Se connecter",
@@ -445,6 +578,39 @@ const DICTS: Record<UiLanguage, Dict> = {
     settingsDailyTokenBudget: "Budget quotidien de tokens",
     settingsSave: "Enregistrer",
     errorInvalidSettings: "Les réglages ne sont pas valides.",
+    admin: "Administration",
+    adminClose: "Fermer",
+    adminTabUsers: "Utilisateurs",
+    adminTabSessions: "Sessions",
+    adminTabGames: "Parties",
+    adminTabStatus: "État du système",
+    adminRoleAdmin: "Administrateur",
+    adminRoleAllowlisted: "Administrateur (allowlist)",
+    adminRoleUser: "Utilisateur",
+    adminPromote: "Promouvoir administrateur",
+    adminDemote: "Rétrograder en utilisateur",
+    adminExpires: "Expire",
+    adminRevoke: "Révoquer",
+    adminRevokeAll: "Tout révoquer",
+    adminRevokeConfirm: "Révoquer cette session ? L'utilisateur devra se reconnecter.",
+    adminRevokeSelfConfirm: "C'est votre session actuelle : vous devrez vous reconnecter.",
+    adminRevokeAllConfirm: "Révoquer toutes les sessions de cet utilisateur ?",
+    adminYourSession: "Votre session",
+    adminSaveVerb: "Verbe de sauvegarde",
+    adminGameNotSet: "Non défini",
+    adminGameSaved: "Partie mise à jour.",
+    adminStatusUsers: "Utilisateurs",
+    adminStatusGames: "Jeux",
+    adminStatusPlaySessions: "Parties",
+    adminStatusTurns: "Tours",
+    adminStatusSaves: "Sauvegardes",
+    adminStatusVersion: "Version",
+    adminStatusLlm: "LLM configuré",
+    adminYes: "Oui",
+    adminNo: "Non",
+    adminErrorSelfDemotion: "Vous ne pouvez pas vous rétrograder vous-même.",
+    adminErrorAllowlisted: "Cet utilisateur est administrateur via la allowlist de configuration.",
+    adminErrorLastAdmin: "L'installation se retrouverait sans administrateur.",
   },
   it: {
     login: "Accedi",
@@ -534,6 +700,39 @@ const DICTS: Record<UiLanguage, Dict> = {
     settingsDailyTokenBudget: "Budget giornaliero di token",
     settingsSave: "Salva",
     errorInvalidSettings: "Le impostazioni non sono valide.",
+    admin: "Amministrazione",
+    adminClose: "Chiudi",
+    adminTabUsers: "Utenti",
+    adminTabSessions: "Sessioni",
+    adminTabGames: "Partite",
+    adminTabStatus: "Stato del sistema",
+    adminRoleAdmin: "Amministratore",
+    adminRoleAllowlisted: "Amministratore (allowlist)",
+    adminRoleUser: "Utente",
+    adminPromote: "Promuovi ad amministratore",
+    adminDemote: "Retrocedi a utente",
+    adminExpires: "Scade",
+    adminRevoke: "Revoca",
+    adminRevokeAll: "Revoca tutte",
+    adminRevokeConfirm: "Revocare questa sessione? L'utente dovrà accedere di nuovo.",
+    adminRevokeSelfConfirm: "Questa è la tua sessione attuale: dovrai accedere di nuovo.",
+    adminRevokeAllConfirm: "Revocare tutte le sessioni di questo utente?",
+    adminYourSession: "La tua sessione",
+    adminSaveVerb: "Verbo di salvataggio",
+    adminGameNotSet: "Non impostato",
+    adminGameSaved: "Partita aggiornata.",
+    adminStatusUsers: "Utenti",
+    adminStatusGames: "Giochi",
+    adminStatusPlaySessions: "Partite",
+    adminStatusTurns: "Turni",
+    adminStatusSaves: "Salvataggi",
+    adminStatusVersion: "Versione",
+    adminStatusLlm: "LLM configurato",
+    adminYes: "Sì",
+    adminNo: "No",
+    adminErrorSelfDemotion: "Non puoi retrocederti tu stesso.",
+    adminErrorAllowlisted: "Questo utente è amministratore tramite la allowlist di configurazione.",
+    adminErrorLastAdmin: "L'installazione rimarrebbe senza amministratori.",
   },
   pt: {
     login: "Entrar",
@@ -622,6 +821,39 @@ const DICTS: Record<UiLanguage, Dict> = {
     settingsDailyTokenBudget: "Orçamento diário de tokens",
     settingsSave: "Guardar",
     errorInvalidSettings: "As definições não são válidas.",
+    admin: "Administração",
+    adminClose: "Fechar",
+    adminTabUsers: "Utilizadores",
+    adminTabSessions: "Sessões",
+    adminTabGames: "Partidas",
+    adminTabStatus: "Estado do sistema",
+    adminRoleAdmin: "Administrador",
+    adminRoleAllowlisted: "Administrador (allowlist)",
+    adminRoleUser: "Utilizador",
+    adminPromote: "Promover a administrador",
+    adminDemote: "Rebaixar a utilizador",
+    adminExpires: "Expira",
+    adminRevoke: "Revogar",
+    adminRevokeAll: "Revogar todas",
+    adminRevokeConfirm: "Revogar esta sessão? O utilizador terá de iniciar sessão de novo.",
+    adminRevokeSelfConfirm: "Esta é a tua sessão atual: terás de iniciar sessão de novo.",
+    adminRevokeAllConfirm: "Revogar todas as sessões deste utilizador?",
+    adminYourSession: "A tua sessão",
+    adminSaveVerb: "Verbo de gravar",
+    adminGameNotSet: "Não definido",
+    adminGameSaved: "Partida atualizada.",
+    adminStatusUsers: "Utilizadores",
+    adminStatusGames: "Jogos",
+    adminStatusPlaySessions: "Partidas",
+    adminStatusTurns: "Turnos",
+    adminStatusSaves: "Gravações",
+    adminStatusVersion: "Versão",
+    adminStatusLlm: "LLM configurado",
+    adminYes: "Sim",
+    adminNo: "Não",
+    adminErrorSelfDemotion: "Não te podes rebaixar a ti mesmo.",
+    adminErrorAllowlisted: "Este utilizador é administrador pela allowlist de configuração.",
+    adminErrorLastAdmin: "A instalação ficaria sem administradores.",
   },
 };
 

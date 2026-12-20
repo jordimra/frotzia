@@ -12,9 +12,30 @@ afterEach(() => {
 });
 
 const games: GameItem[] = [
-  { id: "zoo", title: "Zoo", savesSupported: true },
-  { id: "advent", title: "Advent", savesSupported: true },
-  { id: "aisle", title: "Aisle", savesSupported: false },
+  {
+    id: "zoo",
+    title: "Zoo",
+    savesSupported: true,
+    gameLanguage: null,
+    languageStatus: "pending",
+    saveVerb: "save",
+  },
+  {
+    id: "advent",
+    title: "Advent",
+    savesSupported: true,
+    gameLanguage: "en",
+    languageStatus: "confirmed",
+    saveVerb: "save",
+  },
+  {
+    id: "aisle",
+    title: "Aisle",
+    savesSupported: false,
+    gameLanguage: null,
+    languageStatus: "pending",
+    saveVerb: "save",
+  },
 ];
 
 function renderDialog(gameList: readonly GameItem[] = games, pending = false) {

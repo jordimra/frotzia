@@ -28,6 +28,13 @@ vi.mock("./api.js", async () => {
       updateSettings: vi.fn(),
       authProviders: vi.fn(),
       devLogin: vi.fn(),
+      listAdminUsers: vi.fn(),
+      setUserAdmin: vi.fn(),
+      listAdminSessions: vi.fn(),
+      revokeAdminSession: vi.fn(),
+      revokeUserSessions: vi.fn(),
+      adminStatus: vi.fn(),
+      updateGameAdmin: vi.fn(),
     },
   };
 });
@@ -71,7 +78,16 @@ describe("App: idioma de la interfaz (11.5)", () => {
     vi.mocked(api.me).mockResolvedValue(me);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
     vi.mocked(api.listGames).mockResolvedValue({
-      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+      games: [
+        {
+          id: "advent",
+          title: "Advent",
+          savesSupported: true,
+          gameLanguage: null,
+          languageStatus: "pending",
+          saveVerb: "save",
+        },
+      ],
     });
     render(<App />);
     expect(await screen.findByText("Du hast noch keine Spiele.")).toBeTruthy();
@@ -132,6 +148,48 @@ describe("App: idioma de la interfaz (11.5)", () => {
   });
 });
 
+describe("App: botón de administración (add-admin-panel)", () => {
+  it("no se muestra para usuarios que no son administradores", async () => {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+    expect(screen.queryByRole("button", { name: "Administration" })).toBeNull();
+  });
+
+  it("se muestra encima de Ajustes para administradores y abre el modal", async () => {
+    vi.mocked(api.me).mockResolvedValue({ ...me, isAdmin: true });
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    vi.mocked(api.listAdminUsers).mockResolvedValue({ users: [] });
+    vi.mocked(api.listAdminSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.adminStatus).mockResolvedValue({
+      users: 1,
+      games: 0,
+      playSessions: 0,
+      turns: 0,
+      saves: 0,
+      version: "0.1.0",
+      llmConfigured: false,
+    });
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+    const adminBtn = screen.getByRole("button", { name: "Administration" });
+    const settingsBtn = screen.getByRole("button", { name: "Einstellungen" });
+    // El botón de administración va encima de Ajustes en el pie del panel.
+    expect(
+      adminBtn.compareDocumentPosition(settingsBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(adminBtn);
+    const dialog = await screen.findByRole("dialog");
+    // El modal arranca en la pestaña Usuarios con los datos cargados.
+    expect(await within(dialog).findByRole("tab", { name: "Benutzer" })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Schließen" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
 describe("App: crear partida con configuración inicial", () => {
   const createdSession = {
     id: "new1",
@@ -151,7 +209,16 @@ describe("App: crear partida con configuración inicial", () => {
     vi.mocked(api.me).mockResolvedValue(me);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
     vi.mocked(api.listGames).mockResolvedValue({
-      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+      games: [
+        {
+          id: "advent",
+          title: "Advent",
+          savesSupported: true,
+          gameLanguage: null,
+          languageStatus: "pending",
+          saveVerb: "save",
+        },
+      ],
     });
   }
 
@@ -257,7 +324,16 @@ describe("App: crear partida con configuración inicial", () => {
       ],
     });
     vi.mocked(api.listGames).mockResolvedValue({
-      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+      games: [
+        {
+          id: "advent",
+          title: "Advent",
+          savesSupported: true,
+          gameLanguage: null,
+          languageStatus: "pending",
+          saveVerb: "save",
+        },
+      ],
     });
     vi.mocked(api.deleteSession).mockResolvedValue(undefined);
     render(<App />);
@@ -283,7 +359,16 @@ describe("App: crear partida con configuración inicial", () => {
       ],
     });
     vi.mocked(api.listGames).mockResolvedValue({
-      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+      games: [
+        {
+          id: "advent",
+          title: "Advent",
+          savesSupported: true,
+          gameLanguage: null,
+          languageStatus: "pending",
+          saveVerb: "save",
+        },
+      ],
     });
     vi.mocked(api.deleteSession).mockResolvedValue(undefined);
     vi.mocked(api.getSession).mockResolvedValue({ ...createdSession, id: "open1" });
@@ -326,7 +411,16 @@ describe("App: crear partida con configuración inicial", () => {
       ],
     });
     vi.mocked(api.listGames).mockResolvedValue({
-      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+      games: [
+        {
+          id: "advent",
+          title: "Advent",
+          savesSupported: true,
+          gameLanguage: null,
+          languageStatus: "pending",
+          saveVerb: "save",
+        },
+      ],
     });
     vi.mocked(api.deleteSession).mockResolvedValue(undefined);
     vi.mocked(api.getSession).mockResolvedValue({ ...createdSession, id: "open1" });
@@ -384,7 +478,16 @@ describe("App: sesión", () => {
     vi.mocked(api.devLogin).mockResolvedValue(undefined);
     vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
     vi.mocked(api.listGames).mockResolvedValue({
-      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+      games: [
+        {
+          id: "advent",
+          title: "Advent",
+          savesSupported: true,
+          gameLanguage: null,
+          languageStatus: "pending",
+          saveVerb: "save",
+        },
+      ],
     });
     render(<App />);
     fireEvent.change(await screen.findByRole("textbox"), { target: { value: "ana" } });
@@ -419,7 +522,16 @@ describe("App: sesión", () => {
       ],
     });
     vi.mocked(api.listGames).mockResolvedValue({
-      games: [{ id: "advent", title: "Advent", savesSupported: true }],
+      games: [
+        {
+          id: "advent",
+          title: "Advent",
+          savesSupported: true,
+          gameLanguage: null,
+          languageStatus: "pending",
+          saveVerb: "save",
+        },
+      ],
     });
     render(<App />);
     // The Confirm dialog uses createPortal in document.body,

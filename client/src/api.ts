@@ -16,6 +16,12 @@ export interface GameItem {
   readonly title: string;
   /** false si el juego no admite guardado: se juega sin saves. */
   readonly savesSupported: boolean;
+  /** Idioma del juego fijado en BD; null si todavía no se conoce (add-admin-panel: sección Partidas). */
+  readonly gameLanguage: string | null;
+  /** Estado de la detección/fijación del idioma del juego. */
+  readonly languageStatus: string;
+  /** Verbo de guardar vigente del juego (administrable desde el panel). */
+  readonly saveVerb: string;
 }
 
 export interface SessionSummary {
@@ -179,6 +185,42 @@ export interface LlmTestCandidate {
   readonly timeoutMs?: number;
 }
 
+/** Usuario en el panel de administración: estado efectivo de administrador y su origen. */
+export interface AdminUser {
+  readonly id: string;
+  readonly provider: string;
+  readonly name: string | null;
+  readonly email: string | null;
+  /** true si es administrador por flag en BD o por la allowlist de configuración. */
+  readonly isAdmin: boolean;
+  /** true si la allowlist le concede admin: no se degrada por BD. */
+  readonly allowlisted: boolean;
+}
+
+/**
+ * Sesión activa en el panel de administración. `id` es el tokenHash (unidireccional: no permite
+ * autenticarse). El modelo de sesión no guarda dispositivo ni IP.
+ */
+export interface AdminSession {
+  readonly id: string;
+  readonly userId: string;
+  readonly provider: string | null;
+  readonly userName: string | null;
+  readonly userEmail: string | null;
+  readonly expiresAt: string;
+}
+
+/** Estado del sistema (GET /admin/status): solo lectura, sin secretos. */
+export interface AdminStatus {
+  readonly users: number;
+  readonly games: number;
+  readonly playSessions: number;
+  readonly turns: number;
+  readonly saves: number;
+  readonly version: string;
+  readonly llmConfigured: boolean;
+}
+
 export type LlmTestReason =
   "not_configured" | "unreachable" | "timeout" | "http_error" | "invalid_response";
 
@@ -267,6 +309,23 @@ export const api = {
     request<EditOutcome>("POST", `/sessions/${encodeURIComponent(id)}/turns/${turnNumber}/edit`, {
       input,
     }),
+  /** Panel de administración (add-admin-panel): todos exigen rol de administrador. */
+  listAdminUsers: () => request<{ users: AdminUser[] }>("GET", "/admin/users"),
+  setUserAdmin: (id: string, isAdmin: boolean) =>
+    request<AdminUser>("PATCH", `/admin/users/${encodeURIComponent(id)}/admin`, { isAdmin }),
+  listAdminSessions: () => request<{ sessions: AdminSession[] }>("GET", "/admin/sessions"),
+  revokeAdminSession: (id: string) =>
+    request<void>("DELETE", `/admin/sessions/${encodeURIComponent(id)}`),
+  revokeUserSessions: (userId: string) =>
+    request<{ revoked: number }>("DELETE", `/admin/users/${encodeURIComponent(userId)}/sessions`),
+  adminStatus: () => request<AdminStatus>("GET", "/admin/status"),
+  /** Fija el gameLanguage manual y/o el saveVerb de un juego (endpoint vigente de game-routes). */
+  updateGameAdmin: (gameId: string, patch: { gameLanguage?: string; saveVerb?: string }) =>
+    request<{
+      gameId: string;
+      gameLanguage: { code: string | null; confidence: number; source: string };
+      saveVerb: string;
+    }>("PATCH", `/admin/games/${encodeURIComponent(gameId)}/language`, patch),
 };
 
 /** Handlers de un stream SSE: el payload de `final` depende del endpoint. */

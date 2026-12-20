@@ -29,7 +29,16 @@ const sessions = [
     continuable: true,
   },
 ];
-const games = [{ id: "advent", title: "Advent", savesSupported: true }];
+const games = [
+  {
+    id: "advent",
+    title: "Advent",
+    savesSupported: true,
+    gameLanguage: null,
+    languageStatus: "pending",
+    saveVerb: "save",
+  },
+];
 
 describe("GameList (11.1)", () => {
   it("marca la partida activa con aria-current y no marca las demás (rediseno 2.4)", () => {
@@ -352,7 +361,16 @@ describe("GameList: partidas finalizadas (4b.10)", () => {
 });
 
 describe("GameList: juegos sin guardado (4b.8)", () => {
-  const noSaveGames = [{ id: "aisle", title: "Aisle", savesSupported: false }];
+  const noSaveGames = [
+    {
+      id: "aisle",
+      title: "Aisle",
+      savesSupported: false,
+      gameLanguage: null,
+      languageStatus: "pending",
+      saveVerb: "save",
+    },
+  ];
 
   it("el aviso de no guardado se integra en el diálogo de configuración inicial", () => {
     const onCreate = vi.fn();

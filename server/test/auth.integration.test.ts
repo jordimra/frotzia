@@ -13,6 +13,7 @@ import {
 } from "../src/auth/oauth.js";
 import { hashToken, OAUTH_COOKIE, SESSION_COOKIE } from "../src/auth/sessions.js";
 import { authenticate, ownedBy, registerAuthRoutes } from "../src/web/auth-routes.js";
+import { registerAdminRoutes } from "../src/web/admin-routes.js";
 
 const SETUP_TIMEOUT_MS = 180_000;
 const ORIGIN = "http://localhost:3000";
@@ -82,6 +83,7 @@ describe("autenticación (integración)", () => {
       publicOrigin: ORIGIN,
     };
     registerAuthRoutes(app, deps);
+    registerAdminRoutes(app, { auth: deps, llmConfigured: false });
     // Ruta de prueba con el mismo patrón que tendrán las rutas de partida: 404 si es ajena.
     app.get<{ Params: { id: string } }>(
       "/probe/session/:id",

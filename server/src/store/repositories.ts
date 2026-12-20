@@ -229,6 +229,10 @@ export function createRepositories(db: Db) {
       async setAdmin(id: string, isAdmin: boolean, session?: ClientSession) {
         await users.updateOne({ _id: id }, { $set: { isAdmin } }, sess(session));
       },
+      /** Todos los usuarios (listado de administración), por identificador interno. */
+      async list(session?: ClientSession) {
+        return users.find({}, sess(session)).sort({ _id: 1 }).toArray();
+      },
       async count(session?: ClientSession) {
         return users.countDocuments({}, sess(session));
       },
@@ -284,6 +288,9 @@ export function createRepositories(db: Db) {
       },
       async findById(id: string, session?: ClientSession) {
         return games.findOne({ _id: id }, sess(session));
+      },
+      async count(session?: ClientSession) {
+        return games.countDocuments({}, sess(session));
       },
       /** Actualiza la detección automática: texto acumulado, gameLanguage y estado. */
       async setDetection(
@@ -376,6 +383,9 @@ export function createRepositories(db: Db) {
       async delete(id: string, session?: ClientSession) {
         await playSessions.deleteOne({ _id: id }, sess(session));
       },
+      async count(session?: ClientSession) {
+        return playSessions.countDocuments({}, sess(session));
+      },
     },
 
     glossary: {
@@ -412,6 +422,9 @@ export function createRepositories(db: Db) {
         );
         return res.deletedCount;
       },
+      async count(session?: ClientSession) {
+        return turns.countDocuments({}, sess(session));
+      },
     },
 
     saves: {
@@ -432,6 +445,9 @@ export function createRepositories(db: Db) {
         );
         return res.deletedCount;
       },
+      async count(session?: ClientSession) {
+        return saves.countDocuments({}, sess(session));
+      },
     },
 
     authSessions: {
@@ -443,6 +459,16 @@ export function createRepositories(db: Db) {
       },
       async deleteByTokenHash(tokenHash: string, session?: ClientSession) {
         await authSessions.deleteOne({ tokenHash }, sess(session));
+      },
+      /** Sesiones activas: todas o las de un usuario, por caducidad creciente (panel admin). */
+      async list(userId?: string, session?: ClientSession) {
+        const filter = userId ? { userId } : {};
+        return authSessions.find(filter, sess(session)).sort({ expiresAt: 1 }).toArray();
+      },
+      /** Borra todas las sesiones de un usuario; devuelve cuántas eliminó. */
+      async deleteByUser(userId: string, session?: ClientSession) {
+        const res = await authSessions.deleteMany({ userId }, sess(session));
+        return res.deletedCount;
       },
       /** Renueva la caducidad de una sesión vigente. */
       async renew(tokenHash: string, expiresAt: Date, session?: ClientSession) {

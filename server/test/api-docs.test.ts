@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
 import { registerAuthRoutes } from "../src/web/auth-routes.js";
+import { registerAdminRoutes } from "../src/web/admin-routes.js";
 import { registerGameRoutes } from "../src/web/game-routes.js";
 import { registerSettingsRoutes } from "../src/web/settings-routes.js";
 
@@ -32,6 +33,16 @@ describe("docs/api.md (10.3)", () => {
     ttlDays: 30,
     publicOrigin: "http://localhost:3000",
     devLogin: true,
+  });
+  registerAdminRoutes(app, {
+    auth: {
+      repos: stub,
+      providers: stub,
+      admins: [],
+      ttlDays: 30,
+      publicOrigin: "http://localhost:3000",
+    },
+    llmConfigured: false,
   });
   registerGameRoutes(app, {
     client: stub,

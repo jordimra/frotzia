@@ -12,6 +12,7 @@ import { ensureIndexes } from "./store/indexes.js";
 import { createRepositories } from "./store/repositories.js";
 import { createOAuthProviders } from "./auth/oauth.js";
 import { registerAuthRoutes } from "./web/auth-routes.js";
+import { registerAdminRoutes } from "./web/admin-routes.js";
 import { registerGameRoutes, type GameSlot } from "./web/game-routes.js";
 import { registerSettingsRoutes } from "./web/settings-routes.js";
 import { registerClient } from "./web/static.js";
@@ -150,6 +151,10 @@ async function main(): Promise<void> {
     ...authDeps,
     loginMethods: config.loginMethods,
     devLogin: config.devLogin,
+  });
+  registerAdminRoutes(app, {
+    auth: authDeps,
+    llmConfigured: config.llm !== null,
   });
   registerGameRoutes(app, {
     client: mongo.client,

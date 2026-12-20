@@ -239,6 +239,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
   app.get("/games", { preHandler: auth }, async () => {
     // gameLanguage y estado de confirmación viven en el documento del juego (no en el catálogo
     // del filesystem): se leen del repositorio para cumplir «Listado del catálogo» (game-catalog).
+    // saveVerb también vive en el documento (administrable desde el panel).
     const docs = await Promise.all(deps.catalog.map((g) => deps.repos.games.findById(g.gameId)));
     return {
       games: deps.catalog.map((g, i) => {
@@ -249,6 +250,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
           savesSupported: g.saves,
           gameLanguage: doc?.gameLanguage.code ?? null,
           languageStatus: doc?.status ?? "pending",
+          saveVerb: doc?.saveVerb ?? SAVE_VERB,
         };
       }),
     };

@@ -110,12 +110,46 @@ llamar al proveedor. Cupo agotado: 429 `llm_limited`. La respuesta no contiene s
 
 ### GET /admin/status · sesión de administrador
 
-403 para usuarios que no son administradores. 200 con `{ "users": n }`.
+403 para usuarios que no son administradores. 200 con el estado del sistema:
+`{ "users": n, "games": n, "playSessions": n, "turns": n, "saves": n, "version": "…",
+"llmConfigured": bool }` (conteos de usuarios, juegos, partidas, turnos y guardados, versión del
+servidor y si hay un LLM configurado).
+
+### GET /admin/users · sesión de administrador
+
+403 para usuarios que no son administradores. 200 con
+`{ "users": [ { "id", "provider", "name", "email", "isAdmin", "allowlisted" } ] }`. `isAdmin` es
+el estado efectivo (flag en BD o allowlist); `allowlisted` indica si la allowlist de configuración
+concede la administración (en ese caso no se degrada por BD). La respuesta no incluye secretos ni
+tokens de sesión.
+
+### PATCH /admin/users/:id/admin · sesión de administrador
+
+Cuerpo `{ "isAdmin": bool }`: promueve o degrada a un usuario. 409 con código `self_demotion`
+(no puedes degradarte a ti mismo), `allowlisted_admin` (el usuario es administrador por la
+allowlist) o `last_admin` (la instalación quedaría sin administradores). 404 si el usuario no
+existe.
+
+### GET /admin/sessions · sesión de administrador
+
+403 para usuarios que no son administradores. 200 con `{ "sessions": [ { "id", "userId",
+"provider", "userName", "userEmail", "expiresAt" } ] }`. `id` es el tokenHash del token de sesión
+(unidireccional: no permite autenticarse). El modelo de sesión no guarda dispositivo ni IP.
+
+### DELETE /admin/sessions/:id · sesión de administrador
+
+Revoca una sesión: cualquier petición posterior con esa cookie recibe 401. 404 si la sesión no
+existe.
+
+### DELETE /admin/users/:id/sessions · sesión de administrador
+
+Revoca todas las sesiones de un usuario. 200 con `{ "revoked": n }`. 404 si el usuario no existe.
 
 ### PATCH /admin/games/:gameId/language · sesión de administrador
 
-Cuerpo `{ "gameLanguage": "en" }` (ISO 639-1). Guarda `source: manual`, `confidence: 1`, estado
-`confirmed`. 404 si el juego no existe.
+Cuerpo `{ "gameLanguage"?: "en", "saveVerb"?: "save" }` (al menos uno). `gameLanguage` (ISO
+639-1) guarda `source: manual`, `confidence: 1`, estado `confirmed`. `saveVerb` fija el verbo de
+guardar del juego (minúsculas, 2 a 20 caracteres). 404 si el juego no existe.
 
 ## Catálogo y partidas
 
@@ -129,7 +163,8 @@ Cuerpo `{ "gameLanguage": "en" }` (ISO 639-1). Guarda `source: manual`, `confide
       "title": "Advent",
       "savesSupported": true,
       "gameLanguage": "en",
-      "languageStatus": "confirmed"
+      "languageStatus": "confirmed",
+      "saveVerb": "save"
     }
   ]
 }
@@ -138,7 +173,7 @@ Cuerpo `{ "gameLanguage": "en" }` (ISO 639-1). Guarda `source: manual`, `confide
 Nunca expone rutas del sistema de ficheros. `savesSupported` es `false` en los juegos que no
 admiten guardado: se juegan sin saves y no se pueden editar ni rehidratar. `gameLanguage` es el
 código ISO 639-1 del juego o `null` si el idioma todavía no se conoce; `languageStatus` es
-`"confirmed"` o `"pending"`.
+`"confirmed"` o `"pending"`; `saveVerb` es el verbo de guardar vigente del juego.
 
 ### POST /sessions · sesión
 

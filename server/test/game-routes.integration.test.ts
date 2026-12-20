@@ -254,7 +254,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect((await app.inject({ method: "GET", url: "/sessions" })).statusCode).toBe(401);
   });
 
-  it("el catálogo expone id, título, guardado e idioma, nunca rutas del sistema de ficheros", async () => {
+  it("el catálogo expone id, título, guardado, idioma y verbo de guardar, nunca rutas del sistema de ficheros", async () => {
     const app = buildApp();
     const u = await userWithSession("a");
     const res = await app.inject({ method: "GET", url: "/games", headers: { cookie: u.cookie } });
@@ -267,6 +267,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
           savesSupported: true,
           gameLanguage: "en",
           languageStatus: "confirmed",
+          saveVerb: "save",
         },
       ],
     });
