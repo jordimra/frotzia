@@ -55,6 +55,8 @@ export interface IfdbGame {
   readonly author: string;
   /** Formato del juego (p. ej. "z-code"); nulo si IFDB no lo declara. */
   readonly format: string | null;
+  /** Descripción bibliográfica (admin-game-curation); ausente si IFDB no la declara. */
+  readonly description?: string | undefined;
   readonly downloads: readonly IfdbDownloadOption[];
 }
 
@@ -86,6 +88,7 @@ const viewgameSchema = z.object({
   bibliographic: z.object({
     title: z.string().min(1),
     author: z.string().optional(),
+    description: z.string().optional(),
   }),
   ifdb: z.object({
     tuid: z.string().min(1),
@@ -192,6 +195,7 @@ export async function getIfdbGame(tuid: string, opts: IfdbClientOptions): Promis
     title: d.bibliographic.title,
     author: d.bibliographic.author ?? "",
     format: d.identification.format ?? null,
+    description: d.bibliographic.description,
     downloads: (d.ifdb.downloads.links ?? []).map((l) => ({
       title: l.title ?? null,
       format: l.format ?? null,

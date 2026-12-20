@@ -10,6 +10,7 @@ import { authenticate } from "./auth-routes.js";
 import { IfdbError, getIfdbGame, searchIfdbGames, type IfdbClientOptions } from "../ifdb/client.js";
 import { DownloadError, downloadRejection, type DownloadPolicy } from "../ifdb/download.js";
 import { ImportRejection, createSerialQueue, importGameFromIfdb } from "../ifdb/importer.js";
+import type { ManifestQueue } from "../game/manifest.js";
 
 export interface IfdbRouteDeps {
   /** Cliente de IFDB: timeout y fetch inyectable (producción usa fetch global). */
@@ -18,6 +19,8 @@ export interface IfdbRouteDeps {
   readonly storiesDir: string;
   /** Recarga el catálogo vivo tras una importación exitosa (D5). */
   readonly reloadCatalog: () => Promise<void>;
+  /** Cola de escritura del manifiesto compartida con la curaduría de descripciones; sin ella, privada. */
+  readonly queue?: ManifestQueue;
   readonly auth: AuthDeps & { publicOrigin: string };
 }
 
@@ -50,8 +53,9 @@ function ifdbErrorReply(err: unknown, reply: FastifyReply): FastifyReply {
 
 export function registerIfdbRoutes(app: FastifyInstance, deps: IfdbRouteDeps): void {
   const auth = authenticate(deps.auth);
-  // Las importaciones se serializan: una descarga a la vez (D5).
-  const queue = createSerialQueue();
+  // Las importaciones se serializan: una descarga a la vez (D5). La cola se comparte con la
+  // curaduría de descripciones cuando index.ts inyecta una instancia común.
+  const queue = deps.queue ?? createSerialQueue();
 
   app.get<{ Querystring: { q?: string } }>(
     "/ifdb/search",
@@ -89,6 +93,8 @@ export function registerIfdbRoutes(app: FastifyInstance, deps: IfdbRouteDeps): v
           title: game.title,
           author: game.author,
           format: game.format,
+          // La descripción bibliográfica solo viaja cuando IFDB la declara (admin-game-curation).
+          ...(game.description !== undefined ? { description: game.description } : {}),
           downloads: game.downloads.map((d) => ({
             title: d.title,
             format: d.format,

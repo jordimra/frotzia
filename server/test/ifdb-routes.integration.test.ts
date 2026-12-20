@@ -35,7 +35,7 @@ function zStoryBytes(): Buffer {
 }
 
 /** Ficha de IFDB con una opción descargable, una no jugable y una de host prohibido. */
-function gameJson(): unknown {
+function gameJson(overrides: Record<string, unknown> = {}): unknown {
   return {
     identification: { format: "z-code" },
     bibliographic: { title: "Mi juego", author: "Ana" },
@@ -54,6 +54,7 @@ function gameJson(): unknown {
         ],
       },
     },
+    ...overrides,
   };
 }
 
@@ -184,6 +185,31 @@ describe("rutas IFDB (integración)", () => {
     ]);
     // La URL viaja en la ficha para mostrar las referencias externas.
     expect(body.downloads[2].url).toBe("https://evil.example/mi.z5");
+  });
+
+  it("la ficha expone la descripción bibliográfica solo cuando IFDB la declara", async () => {
+    const u = await userWithSession("ficha-descripcion");
+    const con = buildApp(
+      vi.fn(async () =>
+        Response.json(
+          gameJson({ bibliographic: { title: "Mi juego", description: "Una sinopsis." } }),
+        ),
+      ) as typeof fetch,
+    ).app;
+    const resCon = await con.inject({
+      method: "GET",
+      url: "/ifdb/games/abc123",
+      headers: { cookie: u.cookie },
+    });
+    expect(resCon.json().description).toBe("Una sinopsis.");
+
+    const sin = buildApp(vi.fn(async () => Response.json(gameJson())) as typeof fetch).app;
+    const resSin = await sin.inject({
+      method: "GET",
+      url: "/ifdb/games/abc123",
+      headers: { cookie: u.cookie },
+    });
+    expect("description" in resSin.json()).toBe(false);
   });
 
   it("la descarga importa el juego, escribe el fichero y recarga el catálogo", async () => {

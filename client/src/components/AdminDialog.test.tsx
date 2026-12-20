@@ -1,7 +1,7 @@
 /**
  * Diálogo de administración (add-admin-panel, 4.1–4.3): estado del sistema, gestión de usuarios
- * con salvaguardas, revocación de sesiones con confirmación y edición de partidas (idioma y verbo
- * de guardar).
+ * con salvaguardas, revocación de sesiones con confirmación y curaduría de juegos (idioma, verbo
+ * de guardar y descripción, con obtener de IFDB; admin-game-curation).
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -29,6 +29,9 @@ vi.mock("../api.js", async (importOriginal) => {
       listGames: vi.fn(),
       adminStatus: vi.fn(),
       updateGameAdmin: vi.fn(),
+      updateGameDescription: vi.fn(),
+      searchIfdb: vi.fn(),
+      getIfdbGame: vi.fn(),
     },
   };
 });
@@ -87,6 +90,21 @@ const GAMES: GameItem[] = [
   },
 ];
 
+/** Juego con descripción declarada: casos de curaduría que parten de un valor vigente. */
+const GAMES_WITH_DESC: GameItem[] = [
+  {
+    id: "curado",
+    title: "Curado",
+    savesSupported: true,
+    version: 5,
+    release: 1,
+    description: "Descripción original.",
+    gameLanguage: null,
+    languageStatus: "pending",
+    saveVerb: "save",
+  },
+];
+
 /** Conteneos distinguibles para poder asertar cada valor sin ambigüedad. */
 const STATUS: AdminStatus = {
   users: 3,
@@ -98,10 +116,10 @@ const STATUS: AdminStatus = {
   llmConfigured: true,
 };
 
-function mockAll() {
+function mockAll(games: GameItem[] = GAMES) {
   vi.mocked(api.listAdminUsers).mockResolvedValue({ users: USERS });
   vi.mocked(api.listAdminSessions).mockResolvedValue({ sessions: SESSIONS });
-  vi.mocked(api.listGames).mockResolvedValue({ games: GAMES });
+  vi.mocked(api.listGames).mockResolvedValue({ games });
   vi.mocked(api.adminStatus).mockResolvedValue(STATUS);
 }
 
@@ -111,8 +129,8 @@ afterEach(() => {
 });
 
 /** Renderiza el diálogo (usuario actual u1) y espera a que carguen los datos. */
-async function openDialog() {
-  mockAll();
+async function openDialog(games: GameItem[] = GAMES) {
+  mockAll(games);
   render(<AdminDialog dict={dict} currentUserId="u1" onCancel={vi.fn()} />);
   const dialog = await screen.findByRole("dialog");
   await waitFor(() => expect(within(dialog).getByText("Ana")).toBeTruthy());
@@ -216,34 +234,96 @@ describe("AdminDialog: sesiones", () => {
   });
 });
 
-describe("AdminDialog: partidas", () => {
+describe("AdminDialog: juegos", () => {
   /** Pulsa la fila de un juego para entrar (o salir) de su modo de edición. */
   function clickRow(dialog: HTMLElement, title: string): void {
     fireEvent.click(within(dialog).getByText(title));
   }
 
-  it("muestra una tabla con cabeceras y monta los controles solo al pulsar la fila", async () => {
+  it("muestra una tabla con cabeceras y monta los controles solo al activar la fila", async () => {
     const dialog = await openDialog();
     clickTab(dialog, dict.adminTabGames);
-    // Cabeceras de columna: Juego, Idioma del juego, Verbo de guardar y Acciones.
+    // Cabeceras: Juego, Descripción, Idioma del juego, Verbo de guardar y Acciones.
     expect(within(dialog).getByRole("columnheader", { name: dict.adminGamesColGame })).toBeTruthy();
+    expect(
+      within(dialog).getByRole("columnheader", { name: dict.adminGamesColDescription }),
+    ).toBeTruthy();
     expect(within(dialog).getByRole("columnheader", { name: dict.gameLanguage })).toBeTruthy();
     expect(within(dialog).getByRole("columnheader", { name: dict.adminSaveVerb })).toBeTruthy();
     expect(
       within(dialog).getByRole("columnheader", { name: dict.adminGamesColActions }),
     ).toBeTruthy();
-    // Sin pulsar: los valores vigentes se muestran como texto y no hay controles montados.
+    // Sin activar: los valores vigentes se muestran como texto y no hay controles montados.
     expect(within(dialog).getByText("save")).toBeTruthy();
     expect(within(dialog).queryByRole("combobox")).toBeNull();
     expect(within(dialog).queryByRole("textbox")).toBeNull();
-    // Al pulsar la fila se montan sus controles de edición.
-    clickRow(dialog, "Advent");
+    // El icono de editar activa la fila y monta sus controles (idioma, verbo y descripción).
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.adminGameEdit }));
     expect(within(dialog).getByRole("combobox")).toBeTruthy();
-    expect(within(dialog).getByRole("textbox")).toBeTruthy();
+    expect(within(dialog).getAllByRole("textbox")).toHaveLength(2);
     // Volver a pulsar la fila cierra la edición y desmonta los controles.
     clickRow(dialog, "Advent");
     expect(within(dialog).queryByRole("combobox")).toBeNull();
     expect(within(dialog).queryByRole("textbox")).toBeNull();
+  });
+
+  it("la pestaña de juegos se titula con el equivalente de «Juegos» en cada idioma", async () => {
+    // Es y pt comparten «Juegos»/«Jogos» con el vocabulario de sesiones («Partidas»): la
+    // etiqueta de la pestaña no debe confundirse (admin-game-curation).
+    mockAll();
+    render(<AdminDialog dict={dictFor("es")} currentUserId="u1" onCancel={vi.fn()} />);
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByRole("tab", { name: "Juegos" })).toBeTruthy();
+  });
+
+  it("cancelar la edición restaura los valores vigentes", async () => {
+    const dialog = await openDialog(GAMES_WITH_DESC);
+    clickTab(dialog, dict.adminTabGames);
+    clickRow(dialog, "Curado");
+    const desc = within(dialog).getByLabelText(dict.adminGamesColDescription);
+    fireEvent.change(desc, { target: { value: "Borrador descartado." } });
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.cancel }));
+    expect(within(dialog).queryByRole("combobox")).toBeNull();
+    expect(within(dialog).getByText("Descripción original.")).toBeTruthy();
+    expect(api.updateGameDescription).not.toHaveBeenCalled();
+  });
+
+  it("guarda la descripción editada del juego", async () => {
+    const dialog = await openDialog(GAMES_WITH_DESC);
+    clickTab(dialog, dict.adminTabGames);
+    vi.mocked(api.updateGameDescription).mockResolvedValue({
+      gameId: "curado",
+      description: "Nueva descripción.",
+    });
+    clickRow(dialog, "Curado");
+    fireEvent.change(within(dialog).getByLabelText(dict.adminGamesColDescription), {
+      target: { value: " Nueva descripción. " },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.settingsSave }));
+    // El servidor recibe la descripción recortada y la fila confirma el cambio.
+    await waitFor(() =>
+      expect(api.updateGameDescription).toHaveBeenCalledWith("curado", "Nueva descripción."),
+    );
+    expect(await within(dialog).findByText(dict.adminGameSaved)).toBeTruthy();
+  });
+
+  it("vaciar la descripción quita la declaración del juego", async () => {
+    const dialog = await openDialog(GAMES_WITH_DESC);
+    clickTab(dialog, dict.adminTabGames);
+    vi.mocked(api.updateGameDescription).mockResolvedValue({
+      gameId: "curado",
+      description: null,
+    });
+    clickRow(dialog, "Curado");
+    fireEvent.change(within(dialog).getByLabelText(dict.adminGamesColDescription), {
+      target: { value: "" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.settingsSave }));
+    await waitFor(() => expect(api.updateGameDescription).toHaveBeenCalledWith("curado", ""));
+    expect(await within(dialog).findByText(dict.adminGameSaved)).toBeTruthy();
+    // Al salir de la edición, la descripción anterior ya no se muestra.
+    clickRow(dialog, "Curado");
+    expect(within(dialog).queryByText("Descripción original.")).toBeNull();
   });
 
   it("fija el verbo de guardar de un juego", async () => {
@@ -294,6 +374,58 @@ describe("AdminDialog: partidas", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: dict.settingsSave }));
     expect(api.updateGameAdmin).not.toHaveBeenCalled();
     expect(await within(dialog).findByRole("alert")).toBeTruthy();
+  });
+
+  it("obtener vuelca la descripción de la primera coincidencia de IFDB", async () => {
+    const dialog = await openDialog();
+    clickTab(dialog, dict.adminTabGames);
+    vi.mocked(api.searchIfdb).mockResolvedValue({
+      results: [{ tuid: "t1", title: "Advent", author: "", devsys: "" }],
+    });
+    vi.mocked(api.getIfdbGame).mockResolvedValue({
+      tuid: "t1",
+      title: "Advent",
+      author: "",
+      format: null,
+      description: "De IFDB.",
+      downloads: [],
+    });
+    clickRow(dialog, "Advent");
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.adminGameFetch }));
+    await waitFor(() =>
+      expect(
+        (within(dialog).getByLabelText(dict.adminGamesColDescription) as HTMLInputElement).value,
+      ).toBe("De IFDB."),
+    );
+    // Nada se guarda automáticamente: el administrador revisa y decide.
+    expect(api.updateGameDescription).not.toHaveBeenCalled();
+  });
+
+  it("obtener sin coincidencias informa y no toca los campos", async () => {
+    const dialog = await openDialog();
+    clickTab(dialog, dict.adminTabGames);
+    vi.mocked(api.searchIfdb).mockResolvedValue({ results: [] });
+    clickRow(dialog, "Advent");
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.adminGameFetch }));
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toContain(dict.adminGameFetchNone);
+    expect(
+      (within(dialog).getByLabelText(dict.adminGamesColDescription) as HTMLInputElement).value,
+    ).toBe("");
+    expect(api.getIfdbGame).not.toHaveBeenCalled();
+  });
+
+  it("obtener con IFDB no disponible muestra el error y no toca los campos", async () => {
+    const dialog = await openDialog();
+    clickTab(dialog, dict.adminTabGames);
+    vi.mocked(api.searchIfdb).mockRejectedValue(new ApiError(502, "ifdb_unavailable"));
+    clickRow(dialog, "Advent");
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.adminGameFetch }));
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toBe(dict.errorGeneric);
+    expect(
+      (within(dialog).getByLabelText(dict.adminGamesColDescription) as HTMLInputElement).value,
+    ).toBe("");
   });
 });
 

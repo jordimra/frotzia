@@ -155,6 +155,24 @@ describe("cliente IFDB", () => {
       { title: "x", format: null, isGame: false, url: "https://ifarchive.org/x" },
     ]);
   });
+
+  it("getIfdbGame expone la descripción bibliográfica cuando se declara", async () => {
+    const doFetch = vi.fn(async () =>
+      jsonResponse(
+        gameJson({
+          bibliographic: { title: "Mi juego", author: "Ana", description: "Una sinopsis." },
+        }),
+      ),
+    );
+    const game = await getIfdbGame("abc123", { ...opts, fetch: doFetch as typeof fetch });
+    expect(game.description).toBe("Una sinopsis.");
+  });
+
+  it("getIfdbGame deja la descripción ausente si IFDB no la declara", async () => {
+    const doFetch = vi.fn(async () => jsonResponse(gameJson()));
+    const game = await getIfdbGame("abc123", { ...opts, fetch: doFetch as typeof fetch });
+    expect(game.description).toBeUndefined();
+  });
 });
 
 describe("política de descarga", () => {

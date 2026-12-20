@@ -51,6 +51,8 @@ describe("docs/api.md (10.3)", () => {
     catalog: [],
     dfrotzPath: "/x",
     saveTmpDir: "/x",
+    storiesDir: "/x",
+    reloadCatalog: async () => undefined,
     limits: { turnTimeoutMs: 1, turnQuiescenceMs: 1, maxOutputChars: 1 },
     maxInputChars: 300,
     settingsFor: async () => stub,

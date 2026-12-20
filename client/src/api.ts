@@ -279,6 +279,8 @@ export interface IfdbGame {
   readonly title: string;
   readonly author: string;
   readonly format: string | null;
+  /** Descripción bibliográfica; solo existe si IFDB la declara (admin-game-curation). */
+  readonly description?: string | undefined;
   readonly downloads: readonly IfdbDownloadOption[];
 }
 
@@ -466,6 +468,16 @@ export const api = {
       gameLanguage: { code: string | null; confidence: number; source: string };
       saveVerb: string;
     }>("PATCH", `/admin/games/${encodeURIComponent(gameId)}/language`, patch),
+  /**
+   * Fija la descripción de un juego en el manifiesto (admin-game-curation); `null` en la
+   * respuesta significa que se quitó la declaración.
+   */
+  updateGameDescription: (gameId: string, description: string) =>
+    request<{ gameId: string; description: string | null }>(
+      "PATCH",
+      `/admin/games/${encodeURIComponent(gameId)}/description`,
+      { description },
+    ),
 };
 
 /** Handlers de un stream SSE: el payload de `final` depende del endpoint. */

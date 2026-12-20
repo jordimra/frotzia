@@ -6,13 +6,22 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { MongoClient } from "mongodb";
 import type { AuthDeps } from "../auth/login.js";
 import { isSupportedLanguage } from "../auth/languages.js";
 import type { CatalogGame } from "../game/catalog.js";
+import { MAX_DESCRIPTION_CHARS } from "../game/discovery.js";
+import {
+  ManifestError,
+  createSerialQueue,
+  findManifestEntryIndex,
+  readManifestStories,
+  writeManifestStories,
+  type ManifestQueue,
+} from "../game/manifest.js";
 import { observeGameOutput } from "../game/language-observer.js";
 import type { DetectionThresholds } from "../game/game-language.js";
 import {
@@ -90,6 +99,12 @@ export interface GameRouteDeps {
   readonly saveTmpDir: string;
   readonly limits: InterpreterLimits;
   readonly maxInputChars: number;
+  /** Directorio de historias: la curaduría de descripciones escribe su manifiesto ahí. */
+  readonly storiesDir: string;
+  /** Recarga el catálogo vivo tras escribir el manifiesto (admin-game-curation). */
+  readonly reloadCatalog: () => Promise<void>;
+  /** Cola de escritura del manifiesto compartida con la importación IFDB; sin ella, privada. */
+  readonly manifestQueue?: ManifestQueue;
   /** Traductor de entrada del usuario, con cupo y configuración efectivos. */
   readonly translatorFor: (
     userId: string,
@@ -159,6 +174,9 @@ class SessionEndedError extends Error {
 
 export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): void {
   const auth = authenticate(deps.auth);
+  // Escrituras al manifiesto serializadas; la instancia compartida con la importación IFDB
+  // llega por deps (index.ts), si no se crea una privada (admin-game-curation).
+  const manifestQueue = deps.manifestQueue ?? createSerialQueue();
   // Búsqueda en vivo sobre deps.catalog: la referencia del array es estable pero su contenido se
   // sustituye en sitio al recargar el catálogo tras una importación IFDB (add-ifdb-download, D5).
   const gameById = (gameId: string): CatalogGame | undefined =>
@@ -251,6 +269,65 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         gameId: doc._id,
         gameLanguage,
         saveVerb: body.data.saveVerb ?? doc.saveVerb,
+      });
+    },
+  );
+
+  // Administración: curaduría de la descripción de un juego (admin-game-curation). El
+  // manifiesto `catalog.json` es la fuente única de verdad: se fusiona la entrada de la
+  // historia conservando el resto de sus campos, se escribe de forma atómica y el catálogo
+  // vivo se recarga para que el cambio se vea sin reiniciar el servidor.
+  const descriptionBody = z.object({
+    description: z.string().max(MAX_DESCRIPTION_CHARS, "la descripción es demasiado larga"),
+  });
+  app.patch<{ Params: { gameId: string } }>(
+    "/admin/games/:gameId/description",
+    { preHandler: [auth, requireAdmin] },
+    async (req, reply) => {
+      const body = descriptionBody.safeParse(req.body);
+      if (!body.success)
+        return reply.code(400).send({ error: "invalid_request", message: "descripción no válida" });
+      const game = gameById(req.params.gameId);
+      if (!game)
+        return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      const description = body.data.description.trim();
+      const fileName = basename(game.absolutePath);
+      try {
+        await manifestQueue.run(async () => {
+          const stories = await readManifestStories(deps.storiesDir);
+          const index = findManifestEntryIndex(stories, fileName, game.gameId);
+          if (index === -1) {
+            // Sin entrada previa sólo hace falta escribirla si hay descripción que declarar.
+            if (description !== "")
+              await writeManifestStories(deps.storiesDir, [
+                ...stories,
+                { file: fileName, description },
+              ]);
+          } else {
+            const entry = stories[index];
+            const next: Record<string, unknown> =
+              typeof entry === "object" && entry !== null
+                ? { ...(entry as Record<string, unknown>), file: fileName }
+                : { file: fileName };
+            if (description === "") delete next.description;
+            else next.description = description;
+            await writeManifestStories(
+              deps.storiesDir,
+              stories.map((s, i) => (i === index ? next : s)),
+            );
+          }
+          await deps.reloadCatalog();
+        });
+      } catch (err) {
+        // Sin logger de Fastify, este log es la única constancia de un fallo de manifiesto.
+        console.error(`[catálogo] curaduría de descripción fallida (${game.gameId}):`, err);
+        if (err instanceof ManifestError)
+          return reply.code(500).send({ error: "manifest_error", message: err.message });
+        throw err;
+      }
+      return reply.send({
+        gameId: game.gameId,
+        description: description === "" ? null : description,
       });
     },
   );

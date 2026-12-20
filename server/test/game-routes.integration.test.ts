@@ -4,7 +4,17 @@
  * los tests gated por DFROTZ_PATH.
  */
 import Fastify, { type FastifyInstance } from "fastify";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
@@ -138,6 +148,9 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       withStyling?: boolean;
       pool?: ProcessPool<GameSlot>;
       styleTurn?: (raw: string) => Promise<StyleResult>;
+      /** Directorio de historias para la curaduría de descripciones; sin uso en el resto. */
+      storiesDir?: string;
+      reloadCatalog?: () => Promise<void>;
     } = {},
   ): FastifyInstance {
     const app = Fastify({ logger: false });
@@ -158,6 +171,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       catalog,
       dfrotzPath: "/nonexistent/dfrotz",
       saveTmpDir: join(here, "..", ".tmp-routes"),
+      storiesDir: opts.storiesDir ?? join(here, "..", ".tmp-routes-stories"),
+      reloadCatalog: opts.reloadCatalog ?? (async () => undefined),
       limits: { turnTimeoutMs: 2000, turnQuiescenceMs: 300, maxOutputChars: 20_000 },
       maxInputChars: 300,
       settingsFor: async () => SETTINGS,
@@ -1793,6 +1808,210 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect(doc?.gameLanguage).toEqual({ code: "en", confidence: 1, source: "manual" });
   });
 
+  // Curaduría de descripciones (admin-game-curation): el manifiesto del directorio de
+  // historias es la fuente de verdad; cada test usa un directorio temporal propio.
+  async function adminWithSession(externalId: string) {
+    const a = await userWithSession(externalId);
+    await conn.db
+      .collection("users")
+      .updateOne({ _id: a.id } as never, { $set: { isAdmin: true } });
+    return a;
+  }
+
+  function patchDescription(
+    app: FastifyInstance,
+    a: { cookie: string; csrf: string },
+    gameId: string,
+    description: string,
+  ) {
+    return app.inject({
+      method: "PATCH",
+      url: `/admin/games/${gameId}/description`,
+      headers: {
+        cookie: a.cookie,
+        origin: ORIGIN,
+        "x-csrf-token": a.csrf,
+        "content-type": "application/json",
+      },
+      payload: { description },
+    });
+  }
+
+  it("fijar la descripción fusiona la entrada del manifiesto y recarga el catálogo", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-curation-"));
+    try {
+      writeFileSync(
+        join(dir, "catalog.json"),
+        JSON.stringify({
+          stories: [
+            { file: "aisle.z5", gameId: "aisle", title: "Aisle" },
+            {
+              file: "Advent.z5",
+              gameId: "advent",
+              title: "Advent",
+              saves: false,
+              introInputs: ["j"],
+            },
+          ],
+        }),
+      );
+      const reload = vi.fn(async () => undefined);
+      const app = buildApp({ storiesDir: dir, reloadCatalog: reload });
+      const a = await adminWithSession("curaduria");
+      const res = await patchDescription(app, a, "advent", " Una casa junto al mar. ");
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ gameId: "advent", description: "Una casa junto al mar." });
+      const manifest = JSON.parse(readFileSync(join(dir, "catalog.json"), "utf8")) as {
+        stories: Array<Record<string, unknown>>;
+      };
+      expect(manifest.stories).toEqual([
+        { file: "aisle.z5", gameId: "aisle", title: "Aisle" },
+        {
+          file: "Advent.z5",
+          gameId: "advent",
+          title: "Advent",
+          saves: false,
+          introInputs: ["j"],
+          description: "Una casa junto al mar.",
+        },
+      ]);
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("fijar la descripción de un juego sin entrada en el manifiesto crea la entrada", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-curation-"));
+    try {
+      const reload = vi.fn(async () => undefined);
+      const app = buildApp({ storiesDir: dir, reloadCatalog: reload });
+      const a = await adminWithSession("curaduria-sin-entrada");
+      const res = await patchDescription(app, a, "advent", "Sin entrada previa.");
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ gameId: "advent", description: "Sin entrada previa." });
+      const manifest = JSON.parse(readFileSync(join(dir, "catalog.json"), "utf8")) as {
+        stories: Array<Record<string, unknown>>;
+      };
+      expect(manifest.stories).toEqual([{ file: "Advent.z5", description: "Sin entrada previa." }]);
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("vaciar la descripción borra la declaración y conserva el resto de la entrada", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-curation-"));
+    try {
+      writeFileSync(
+        join(dir, "catalog.json"),
+        JSON.stringify({
+          stories: [{ file: "Advent.z5", gameId: "advent", title: "Advent", description: "vieja" }],
+        }),
+      );
+      const app = buildApp({ storiesDir: dir });
+      const a = await adminWithSession("curaduria-vaciar");
+      const res = await patchDescription(app, a, "advent", "   ");
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ gameId: "advent", description: null });
+      const manifest = JSON.parse(readFileSync(join(dir, "catalog.json"), "utf8")) as {
+        stories: Array<Record<string, unknown>>;
+      };
+      expect(manifest.stories).toEqual([{ file: "Advent.z5", gameId: "advent", title: "Advent" }]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("una descripción demasiado larga responde 400 sin tocar el manifiesto", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-curation-"));
+    try {
+      const app = buildApp({ storiesDir: dir });
+      const a = await adminWithSession("curaduria-larga");
+      const res = await patchDescription(app, a, "advent", "a".repeat(2001));
+      expect(res.statusCode).toBe(400);
+      expect(existsSync(join(dir, "catalog.json"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("un gameId fuera del catálogo responde 404 sin tocar el manifiesto", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-curation-"));
+    try {
+      const original = JSON.stringify({ stories: [] });
+      writeFileSync(join(dir, "catalog.json"), original);
+      const app = buildApp({ storiesDir: dir });
+      const a = await adminWithSession("curaduria-404");
+      const res = await patchDescription(app, a, "nadie", "x");
+      expect(res.statusCode).toBe(404);
+      expect(readFileSync(join(dir, "catalog.json"), "utf8")).toBe(original);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("un usuario que no es administrador recibe 403", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-curation-"));
+    try {
+      const app = buildApp({ storiesDir: dir });
+      const a = await userWithSession("curaduria-no-admin");
+      const res = await patchDescription(app, a, "advent", "x");
+      expect(res.statusCode).toBe(403);
+      expect(existsSync(join(dir, "catalog.json"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("un manifiesto ilegible responde 500 sin escribir nada", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-curation-"));
+    try {
+      // catalog.json como directorio: la lectura falla en cualquier plataforma.
+      mkdirSync(join(dir, "catalog.json"));
+      const app = buildApp({ storiesDir: dir });
+      const a = await adminWithSession("curaduria-ilegible");
+      const res = await patchDescription(app, a, "advent", "x");
+      expect(res.statusCode).toBe(500);
+      expect(res.json().error).toBe("manifest_error");
+      expect(statSync(join(dir, "catalog.json")).isDirectory()).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("el listado refleja la descripción sin reiniciar el servidor", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "frotzia-curation-"));
+    try {
+      const original = catalog.find((g) => g.gameId === "advent");
+      if (!original) throw new Error("advent fuera del catálogo de prueba");
+      const reload = vi.fn(async () => {
+        // Simula lo que hace el registro vivo al recargar: sustituir el contenido del catálogo.
+        catalog.length = 0;
+        catalog.push({ ...original, description: "Descripción recargada." });
+      });
+      const app = buildApp({ storiesDir: dir, reloadCatalog: reload });
+      const a = await adminWithSession("curaduria-listado");
+      try {
+        const res = await patchDescription(app, a, "advent", "Descripción recargada.");
+        expect(res.statusCode).toBe(200);
+        const list = await app.inject({
+          method: "GET",
+          url: "/games",
+          headers: { cookie: a.cookie },
+        });
+        const games = list.json().games as Array<{ id: string; description?: string }>;
+        expect(games.find((g) => g.id === "advent")?.description).toBe("Descripción recargada.");
+      } finally {
+        // El catálogo es compartido entre tests del describe: se restaura su contenido.
+        catalog.length = 0;
+        catalog.push(original);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("POST sin token CSRF responde 403 y no borra nada", async () => {
     const app = buildApp();
     const a = await userWithSession("a");
@@ -1877,6 +2096,8 @@ describe("partidas sin guardado (4b)", () => {
       catalog,
       dfrotzPath: "/nonexistent/dfrotz",
       saveTmpDir: join(here, "..", ".tmp-nosave"),
+      storiesDir: join(here, "..", ".tmp-nosave-stories"),
+      reloadCatalog: async () => undefined,
       limits: { turnTimeoutMs: 2000, turnQuiescenceMs: 300, maxOutputChars: 20_000 },
       maxInputChars: 300,
       settingsFor: async () => SETTINGS,

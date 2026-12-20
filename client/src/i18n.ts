@@ -146,6 +146,7 @@ export interface Dict {
   readonly adminTabSessions: string;
   readonly adminTabGames: string;
   readonly adminGamesColGame: string;
+  readonly adminGamesColDescription: string;
   readonly adminGamesColActions: string;
   readonly adminTabStatus: string;
   readonly adminRoleAdmin: string;
@@ -163,6 +164,9 @@ export interface Dict {
   readonly adminSaveVerb: string;
   readonly adminGameNotSet: string;
   readonly adminGameSaved: string;
+  readonly adminGameEdit: string;
+  readonly adminGameFetch: string;
+  readonly adminGameFetchNone: string;
   readonly adminStatusUsers: string;
   readonly adminStatusGames: string;
   readonly adminStatusPlaySessions: string;
@@ -312,6 +316,7 @@ const EN: Dict = {
   adminTabSessions: "Sessions",
   adminTabGames: "Games",
   adminGamesColGame: "Game",
+  adminGamesColDescription: "Description",
   adminGamesColActions: "Actions",
   adminTabStatus: "System status",
   adminRoleAdmin: "Administrator",
@@ -329,6 +334,9 @@ const EN: Dict = {
   adminSaveVerb: "Save verb",
   adminGameNotSet: "Not set",
   adminGameSaved: "Game updated.",
+  adminGameEdit: "Edit game",
+  adminGameFetch: "Get description from IFDB",
+  adminGameFetchNone: "No matches in IFDB.",
   adminStatusUsers: "Users",
   adminStatusGames: "Games",
   adminStatusPlaySessions: "Game sessions",
@@ -478,8 +486,9 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminClose: "Cerrar",
     adminTabUsers: "Usuarios",
     adminTabSessions: "Sesiones",
-    adminTabGames: "Partidas",
+    adminTabGames: "Juegos",
     adminGamesColGame: "Juego",
+    adminGamesColDescription: "Descripción",
     adminGamesColActions: "Acciones",
     adminTabStatus: "Estado del sistema",
     adminRoleAdmin: "Administrador",
@@ -497,6 +506,9 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminSaveVerb: "Verbo de guardar",
     adminGameNotSet: "Sin fijar",
     adminGameSaved: "Partida actualizada.",
+    adminGameEdit: "Editar juego",
+    adminGameFetch: "Obtener descripción de IFDB",
+    adminGameFetchNone: "Sin coincidencias en IFDB.",
     adminStatusUsers: "Usuarios",
     adminStatusGames: "Juegos",
     adminStatusPlaySessions: "Partidas",
@@ -647,8 +659,9 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminClose: "Schließen",
     adminTabUsers: "Benutzer",
     adminTabSessions: "Sitzungen",
-    adminTabGames: "Partien",
+    adminTabGames: "Spiele",
     adminGamesColGame: "Spiel",
+    adminGamesColDescription: "Beschreibung",
     adminGamesColActions: "Aktionen",
     adminTabStatus: "Systemstatus",
     adminRoleAdmin: "Administrator",
@@ -666,6 +679,9 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminSaveVerb: "Speicher-Befehl",
     adminGameNotSet: "Nicht festgelegt",
     adminGameSaved: "Spiel aktualisiert.",
+    adminGameEdit: "Spiel bearbeiten",
+    adminGameFetch: "Beschreibung von IFDB holen",
+    adminGameFetchNone: "Keine Treffer in IFDB.",
     adminStatusUsers: "Benutzer",
     adminStatusGames: "Spiele",
     adminStatusPlaySessions: "Partien",
@@ -814,8 +830,9 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminClose: "Fermer",
     adminTabUsers: "Utilisateurs",
     adminTabSessions: "Sessions",
-    adminTabGames: "Parties",
+    adminTabGames: "Jeux",
     adminGamesColGame: "Jeu",
+    adminGamesColDescription: "Description",
     adminGamesColActions: "Actions",
     adminTabStatus: "État du système",
     adminRoleAdmin: "Administrateur",
@@ -833,6 +850,9 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminSaveVerb: "Verbe de sauvegarde",
     adminGameNotSet: "Non défini",
     adminGameSaved: "Partie mise à jour.",
+    adminGameEdit: "Modifier le jeu",
+    adminGameFetch: "Récupérer la description depuis IFDB",
+    adminGameFetchNone: "Aucune correspondance dans IFDB.",
     adminStatusUsers: "Utilisateurs",
     adminStatusGames: "Jeux",
     adminStatusPlaySessions: "Parties",
@@ -982,8 +1002,9 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminClose: "Chiudi",
     adminTabUsers: "Utenti",
     adminTabSessions: "Sessioni",
-    adminTabGames: "Partite",
+    adminTabGames: "Giochi",
     adminGamesColGame: "Gioco",
+    adminGamesColDescription: "Descrizione",
     adminGamesColActions: "Azioni",
     adminTabStatus: "Stato del sistema",
     adminRoleAdmin: "Amministratore",
@@ -1001,6 +1022,9 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminSaveVerb: "Verbo di salvataggio",
     adminGameNotSet: "Non impostato",
     adminGameSaved: "Partita aggiornata.",
+    adminGameEdit: "Modifica il gioco",
+    adminGameFetch: "Ottieni la descrizione da IFDB",
+    adminGameFetchNone: "Nessuna corrispondenza in IFDB.",
     adminStatusUsers: "Utenti",
     adminStatusGames: "Giochi",
     adminStatusPlaySessions: "Partite",
@@ -1149,8 +1173,9 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminClose: "Fechar",
     adminTabUsers: "Utilizadores",
     adminTabSessions: "Sessões",
-    adminTabGames: "Partidas",
+    adminTabGames: "Jogos",
     adminGamesColGame: "Jogo",
+    adminGamesColDescription: "Descrição",
     adminGamesColActions: "Ações",
     adminTabStatus: "Estado do sistema",
     adminRoleAdmin: "Administrador",
@@ -1168,6 +1193,9 @@ const DICTS: Record<UiLanguage, Dict> = {
     adminSaveVerb: "Verbo de gravar",
     adminGameNotSet: "Não definido",
     adminGameSaved: "Partida atualizada.",
+    adminGameEdit: "Editar jogo",
+    adminGameFetch: "Obter descrição do IFDB",
+    adminGameFetchNone: "Sem correspondências no IFDB.",
     adminStatusUsers: "Utilizadores",
     adminStatusGames: "Jogos",
     adminStatusPlaySessions: "Partidas",

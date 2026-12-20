@@ -4,6 +4,7 @@ import { findRepoRoot } from "./paths.js";
 import { loadCatalog } from "./game/catalog.js";
 import { createCatalogRegistry } from "./game/catalog-registry.js";
 import { discoverStories } from "./game/discovery.js";
+import { createSerialQueue } from "./game/manifest.js";
 import { syncCatalogToStore } from "./game/catalog-sync.js";
 import { dfrotzArgs, type InterpreterLimits } from "./game/interpreter.js";
 import { ProcessPool } from "./game/process-pool.js";
@@ -138,6 +139,9 @@ async function main(): Promise<void> {
     initial: loaded.games,
     warn: (message) => console.warn(message),
   });
+  // Escrituras al manifiesto compartidas entre la importación IFDB y la curaduría de
+  // descripciones del panel de administración (admin-game-curation).
+  const manifestQueue = createSerialQueue();
 
   const authDeps = {
     repos,
@@ -173,6 +177,9 @@ async function main(): Promise<void> {
     catalog: catalogRegistry.games,
     dfrotzPath: config.games.dfrotzPath,
     saveTmpDir: config.games.saveTmpDir,
+    storiesDir: config.games.storiesDir,
+    reloadCatalog: () => catalogRegistry.reload(),
+    manifestQueue,
     limits,
     maxInputChars: config.limits.maxInputChars,
     settingsFor,
@@ -200,6 +207,7 @@ async function main(): Promise<void> {
     },
     storiesDir: config.games.storiesDir,
     reloadCatalog: () => catalogRegistry.reload(),
+    queue: manifestQueue,
     auth: authDeps,
   });
 

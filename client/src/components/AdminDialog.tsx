@@ -1,5 +1,5 @@
 /**
- * Diálogo modal de administración (add-admin-panel, D5): pestañas Usuarios, Sesiones, Partidas y
+ * Diálogo modal de administración (add-admin-panel, D5): pestañas Usuarios, Sesiones, Juegos y
  * Estado. Se inicializa con los datos vigentes de los endpoints admin y cada sección opera de
  * forma independiente; los errores del servidor (salvo las salvaguardas de degradación, con texto
  * propio) se muestran sin cerrarse.
@@ -30,12 +30,17 @@ type RevokeConfirm =
   | { readonly kind: "one"; readonly sessionId: string }
   | { readonly kind: "all"; readonly userId: string };
 
-/** Formulario de una fila de la sección Partidas. */
+/** Formulario de una fila de la sección Juegos. */
 interface GameForm {
   /** "" = sin fijar (solo válido si el juego aún no tiene idioma). */
   readonly language: string;
   readonly saveVerb: string;
+  /** Descripción curada en el manifiesto; "" = sin descripción declarada. */
+  readonly description: string;
 }
+
+/** Tope de la descripción del manifiesto (esquema del servidor, MAX_DESCRIPTION_CHARS). */
+const MAX_DESCRIPTION_CHARS = 2000;
 
 /** Texto de un error admin: las salvaguardas de degradación llevan mensaje propio (D3). */
 function adminErrorText(dict: Dict, err: unknown): string {
@@ -83,6 +88,37 @@ function SaveIcon() {
       <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
       <polyline points="17 21 17 13 7 13 7 21" />
       <polyline points="7 3 7 8 15 8" />
+    </svg>
+  );
+}
+
+/** Icono de editar juego (lápiz). */
+function EditIcon() {
+  return (
+    <svg {...ICON_PROPS}>
+      <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+      <path d="m15 5 4 4" />
+    </svg>
+  );
+}
+
+/** Icono de cancelar edición (aspa simple). */
+function CancelIcon() {
+  return (
+    <svg {...ICON_PROPS}>
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
+    </svg>
+  );
+}
+
+/** Icono de obtener metadatos de IFDB (nube con flecha de descarga). */
+function FetchIcon() {
+  return (
+    <svg {...ICON_PROPS}>
+      <path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2" />
+      <path d="M12 12v9" />
+      <path d="m8 17 4 4 4-4" />
     </svg>
   );
 }
@@ -143,7 +179,7 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
 
   const [games, setGames] = useState<readonly GameItem[] | null>(null);
   const [gameForms, setGameForms] = useState<Record<string, GameForm>>({});
-  /** Fila de Partidas en edición: los controles solo se montan en esta fila. */
+  /** Fila de juegos en edición: los controles solo se montan en esta fila. */
   const [editingGame, setEditingGame] = useState<string | null>(null);
   const [gamesBusy, setGamesBusy] = useState<string | null>(null);
   const [gamesError, setGamesError] = useState<string | null>(null);
@@ -169,12 +205,19 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
     };
   }, [dict]);
 
-  // Los formularios de partidas se inicializan una vez con los valores vigentes del catálogo.
+  // Los formularios de juegos se inicializan una vez con los valores vigentes del catálogo.
   useEffect(() => {
     if (games === null) return;
     setGameForms(
       Object.fromEntries(
-        games.map((g) => [g.id, { language: g.gameLanguage ?? "", saveVerb: g.saveVerb }]),
+        games.map((g) => [
+          g.id,
+          {
+            language: g.gameLanguage ?? "",
+            saveVerb: g.saveVerb,
+            description: g.description ?? "",
+          },
+        ]),
       ),
     );
   }, [games]);
@@ -246,22 +289,80 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
       }
       patch.saveVerb = form.saveVerb;
     }
-    if (Object.keys(patch).length === 0) return;
+    // La descripción se cura en su propio endpoint (admin-game-curation): solo se envía si
+    // cambió tras recortar; vacío significa quitar la declaración del manifiesto.
+    const description = form.description.trim();
+    const descriptionChanged = description !== (game.description ?? "");
+    if (descriptionChanged && description.length > MAX_DESCRIPTION_CHARS) {
+      setGamesError(dict.errorGeneric);
+      return;
+    }
+    const hasPatch = Object.keys(patch).length > 0;
+    if (!hasPatch && !descriptionChanged) return;
     setGamesBusy(game.id);
     setGamesError(null);
     setGamesSaved(null);
     try {
-      const res = await api.updateGameAdmin(game.id, patch);
-      setGames((list) =>
-        list
-          ? list.map((g) =>
-              g.id === game.id
-                ? { ...g, gameLanguage: res.gameLanguage.code, saveVerb: res.saveVerb }
-                : g,
-            )
-          : list,
-      );
+      if (hasPatch) {
+        const res = await api.updateGameAdmin(game.id, patch);
+        setGames((list) =>
+          list
+            ? list.map((g) =>
+                g.id === game.id
+                  ? { ...g, gameLanguage: res.gameLanguage.code, saveVerb: res.saveVerb }
+                  : g,
+              )
+            : list,
+        );
+      }
+      if (descriptionChanged) {
+        const res = await api.updateGameDescription(game.id, description);
+        setGames((list) =>
+          list
+            ? list.map((g) =>
+                g.id === game.id ? { ...g, description: res.description ?? undefined } : g,
+              )
+            : list,
+        );
+      }
       setGamesSaved(game.id);
+    } catch (err) {
+      setGamesError(adminErrorText(dict, err));
+    } finally {
+      setGamesBusy(null);
+    }
+  }
+
+  /** Cancelar la edición: la fila vuelve a los valores vigentes del listado. */
+  function cancelGameEdit(game: GameItem): void {
+    setGameForms((forms) => ({
+      ...forms,
+      [game.id]: {
+        language: game.gameLanguage ?? "",
+        saveVerb: game.saveVerb,
+        description: game.description ?? "",
+      },
+    }));
+    setEditingGame(null);
+  }
+
+  /**
+   * Obtener de IFDB (admin-game-curation): busca por el título del juego y vuelca la
+   * descripción de la primera coincidencia al campo editable. No guarda nada: el administrador
+   * revisa el texto y decide. Sin coincidencias o con error, informa y no toca los campos.
+   */
+  async function fetchDescriptionFromIfdb(game: GameItem): Promise<void> {
+    setGamesBusy(game.id);
+    setGamesError(null);
+    try {
+      const { results } = await api.searchIfdb(game.title);
+      const first = results[0];
+      if (first === undefined) {
+        setGamesError(dict.adminGameFetchNone);
+        return;
+      }
+      const ficha = await api.getIfdbGame(first.tuid);
+      setGameField(game.id, "description", ficha.description ?? "");
     } catch (err) {
       setGamesError(adminErrorText(dict, err));
     } finally {
@@ -272,7 +373,10 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
   function setGameField(gameId: string, field: keyof GameForm, value: string): void {
     setGameForms((forms) => ({
       ...forms,
-      [gameId]: { ...(forms[gameId] ?? { language: "", saveVerb: "" }), [field]: value },
+      [gameId]: {
+        ...(forms[gameId] ?? { language: "", saveVerb: "", description: "" }),
+        [field]: value,
+      },
     }));
   }
 
@@ -486,13 +590,16 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                       <th scope="col" className="px-2 py-1.5 text-left font-medium">
                         {dict.adminGamesColGame}
                       </th>
+                      <th scope="col" className="px-2 py-1.5 text-left font-medium">
+                        {dict.adminGamesColDescription}
+                      </th>
                       <th scope="col" className="w-[9.5rem] px-2 py-1.5 text-left font-medium">
                         {dict.gameLanguage}
                       </th>
                       <th scope="col" className="w-[8rem] px-2 py-1.5 text-left font-medium">
                         {dict.adminSaveVerb}
                       </th>
-                      <th scope="col" className="w-[3.5rem] px-2 py-1.5 text-right font-medium">
+                      <th scope="col" className="w-[6.5rem] px-2 py-1.5 text-right font-medium">
                         {dict.adminGamesColActions}
                       </th>
                     </tr>
@@ -529,6 +636,30 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                                 </span>
                               )}
                             </div>
+                          </td>
+                          <td className="px-2 py-2">
+                            {/* Descripción curada en el manifiesto (admin-game-curation): en
+                                  visualización se trunca; en edición, campo de texto. */}
+                            {editing ? (
+                              <div className="flex h-6 items-center">
+                                <input
+                                  aria-label={dict.adminGamesColDescription}
+                                  className="h-6 w-full rounded-md border border-zinc-300 bg-zinc-100 px-2 text-sm text-zinc-900"
+                                  type="text"
+                                  value={form.description}
+                                  onClick={(e) => e.stopPropagation()}
+                                  onChange={(e) =>
+                                    setGameField(g.id, "description", e.target.value)
+                                  }
+                                />
+                              </div>
+                            ) : (
+                              <div className="flex h-6 items-center">
+                                <span className="truncate text-zinc-700">
+                                  {g.description ?? dict.adminGameNotSet}
+                                </span>
+                              </div>
+                            )}
                           </td>
                           <td className="px-2 py-2">
                             {editing ? (
@@ -577,8 +708,21 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                             )}
                           </td>
                           <td className="px-2 py-2">
-                            {editing && (
-                              <div className="flex h-6 items-center justify-end">
+                            {/* Fuera de edición, el icono de lápiz activa la fila (se ve al
+                                  hover/foco); en edición, cancelar, guardar y obtener. */}
+                            {editing ? (
+                              <div className="flex h-6 items-center justify-end gap-0.5">
+                                <button
+                                  type="button"
+                                  aria-label={dict.cancel}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    cancelGameEdit(g);
+                                  }}
+                                  className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900"
+                                >
+                                  <CancelIcon />
+                                </button>
                                 <button
                                   type="button"
                                   disabled={gamesBusy === g.id}
@@ -591,6 +735,33 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                                   className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50"
                                 >
                                   <SaveIcon />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={gamesBusy === g.id}
+                                  aria-busy={gamesBusy === g.id}
+                                  aria-label={dict.adminGameFetch}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    void fetchDescriptionFromIfdb(g);
+                                  }}
+                                  className="rounded-md p-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-50"
+                                >
+                                  <FetchIcon />
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex h-6 items-center justify-end">
+                                <button
+                                  type="button"
+                                  aria-label={dict.adminGameEdit}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setEditingGame(g.id);
+                                  }}
+                                  className={`rounded-md p-1.5 text-zinc-600 ${HOVER_ACTION_CLASSES}`}
+                                >
+                                  <EditIcon />
                                 </button>
                               </div>
                             )}

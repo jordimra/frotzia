@@ -7,8 +7,11 @@
  * lo duplica: la segunda importación responde el mismo identificador sin descargar nada.
  */
 import { promises as fs } from "node:fs";
-import { join } from "node:path";
-import { MANIFEST_NAME } from "../game/discovery.js";
+import {
+  findManifestEntryIndex,
+  readManifestStories,
+  writeManifestStories,
+} from "../game/manifest.js";
 import type { IfdbClientOptions } from "./client.js";
 import { getIfdbGame, IfdbError } from "./client.js";
 import type { DownloadPolicy } from "./download.js";
@@ -76,62 +79,6 @@ async function findExistingFile(storiesDir: string, gameId: string): Promise<str
 }
 
 /**
- * Lee y valida `catalog.json` antes de descargar: un manifiesto ilegible o con forma inesperada
- * aborta la importación en este punto, sin haber escrito aún ningún fichero de historia.
- */
-async function readManifestStories(storiesDir: string): Promise<unknown[]> {
-  const manifestPath = join(storiesDir, MANIFEST_NAME);
-  let text: string;
-  try {
-    text = await fs.readFile(manifestPath, "utf8");
-  } catch (err) {
-    if ((err as { code?: string }).code !== "ENOENT") {
-      throw new DownloadError(`no se puede leer ${MANIFEST_NAME}; la importación se aborta`);
-    }
-    return [];
-  }
-  if (text.trim() === "") return [];
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    throw new DownloadError(`${MANIFEST_NAME} no es JSON válido; la importación se aborta`);
-  }
-  if (
-    typeof json !== "object" ||
-    json === null ||
-    !Array.isArray((json as { stories?: unknown }).stories)
-  ) {
-    throw new DownloadError(
-      `${MANIFEST_NAME} no tiene la forma esperada; la importación se aborta`,
-    );
-  }
-  return (json as { stories: unknown[] }).stories;
-}
-
-/** Escribe el manifiesto con la entrada de la importación, conservando el resto tal cual. */
-async function writeManifestEntry(
-  storiesDir: string,
-  stories: readonly unknown[],
-  fileName: string,
-  gameId: string,
-  title: string,
-): Promise<void> {
-  const entry = { file: fileName, gameId, title };
-  const isEntry = (s: unknown): boolean =>
-    typeof s === "object" &&
-    s !== null &&
-    ((s as { file?: unknown }).file === fileName || (s as { gameId?: unknown }).gameId === gameId);
-  const replaced = stories.some(isEntry);
-  const next = replaced ? stories.map((s) => (isEntry(s) ? entry : s)) : [...stories, entry];
-  await fs.writeFile(
-    join(storiesDir, MANIFEST_NAME),
-    `${JSON.stringify({ stories: next }, null, 2)}\n`,
-    "utf8",
-  );
-}
-
-/**
  * Importa la opción `linkIndex` de la ficha de IFDB `tuid`: la valida contra la política, la
  * descarga de forma segura, la escribe en el directorio de historias, fija su entrada en el
  * manifiesto y recarga el catálogo vivo. Idempotente por gameId.
@@ -155,31 +102,28 @@ export async function importGameFromIfdb(
   const existing = await findExistingFile(deps.storiesDir, gameId);
   if (existing !== null) return { gameId, title };
 
-  // El manifiesto se valida antes de descargar: si es ilegible, la importación aborta sin
+  // El manifiesto se valida antes de descargar: si no puede leerse, la importación aborta sin
   // haber escrito nada en el directorio de historias.
-  const stories = await readManifestStories(deps.storiesDir);
+  const stories = await readManifestStories(deps.storiesDir).catch((err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new DownloadError(`${message}; la importación se aborta`);
+  });
 
   const bytes = await fetchStoryFile(link.url, deps.policy, deps.fetch ?? fetch);
   const written = await writeStoryFileAtomically(deps.storiesDir, gameId, bytes);
-  await writeManifestEntry(deps.storiesDir, stories, written.fileName, gameId, title);
+  // La entrada de la importación sustituye a la que coincidiera (si la había) y el resto del
+  // manifiesto se conserva tal cual.
+  const entry = { file: written.fileName, gameId, title };
+  const index = findManifestEntryIndex(stories, written.fileName, gameId);
+  const next =
+    index === -1 ? [...stories, entry] : stories.map((s, i) => (i === index ? entry : s));
+  await writeManifestStories(deps.storiesDir, next);
   await deps.reload();
   return { gameId, title };
 }
 
-/**
- * Serializa importaciones concurrentes (D5): evita dos descargas solapadas que duplicaran el
- * fichero o dos recargas del catálogo a la vez. Las llamadas se encoluan en orden.
- */
-export function createSerialQueue(): { run<T>(task: () => Promise<T>): Promise<T> } {
-  let tail: Promise<unknown> = Promise.resolve();
-  return {
-    run<T>(task: () => Promise<T>): Promise<T> {
-      const next = tail.then(task, task);
-      // La cola nunca rechaza: el error viaja sólo a quien llamó a run.
-      tail = next.catch(() => undefined);
-      return next;
-    },
-  };
-}
+// La cola serializada vive en game/manifest.ts (la comparten la importación y la curaduría
+// de descripciones); se reexporta aquí por compatibilidad con sus consumidores.
+export { createSerialQueue } from "../game/manifest.js";
 
 export { DownloadError, IfdbError };
