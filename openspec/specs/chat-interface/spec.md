@@ -667,7 +667,7 @@ En la ficha de un juego de IFDB, las opciones marcadas como descargables MUST of
 
 ### Requirement: Diálogo de nueva partida
 
-Al pulsar «Nueva partida», la interfaz SHALL mostrar un diálogo modal con la lista de juegos del catálogo (filtro por título y orden A–Z/Z–A) y opciones de configuración siempre visibles en una rejilla de dos columnas y dos filas. Elegir un juego MUST marcarlo en la lista y, si no admite guardado, MUST incluir su aviso. Confirmar MUST estar deshabilitado hasta elegir juego y, al confirmarse, el diálogo MUST cerrarse de inmediato.
+Al pulsar «Nueva partida», la interfaz SHALL mostrar un diálogo modal con la lista de juegos del catálogo (filtro por título y orden A–Z/Z–A) y opciones de configuración siempre visibles en una rejilla de dos columnas y dos filas en pantallas anchas, y de una columna en pantallas estrechas. Elegir un juego MUST marcarlo en la lista y, si no admite guardado, MUST incluir su aviso. Confirmar MUST estar deshabilitado hasta elegir juego y, al confirmarse, el diálogo MUST cerrarse de inmediato.
 
 #### Scenario: Lista de juegos con búsqueda y orden
 
@@ -682,7 +682,7 @@ Al pulsar «Nueva partida», la interfaz SHALL mostrar un diálogo modal con la 
 #### Scenario: Opciones visibles sin elegir juego
 
 - **WHEN** el usuario abre el diálogo de configuración inicial
-- **THEN** las opciones se muestran en una rejilla de dos columnas y dos filas —idioma de escritura y estilización en la primera fila, idioma del juego (`auto` por defecto) y streaming en la segunda— sin necesidad de elegir juego, y los dos selectores de idioma tienen el mismo ancho
+- **THEN** las opciones se muestran sin necesidad de elegir juego —idioma de escritura y estilización, idioma del juego (`auto` por defecto) y streaming— en una rejilla de dos columnas y dos filas en pantallas anchas y de una columna en pantallas estrechas, y los dos selectores de idioma tienen el mismo ancho
 
 #### Scenario: Elegir juego marca la selección
 
@@ -731,7 +731,7 @@ Al pulsar «Nueva partida», la interfaz SHALL mostrar un diálogo modal con la 
 
 ### Requirement: Diseño responsivo
 
-En pantallas estrechas la interfaz SHALL ocultar el panel lateral de partidas por defecto y ofrecer un control de cabecera para mostrarlo como superposición, de forma que la conversación ocupe el ancho completo. En pantallas anchas el mismo control SHALL ocultar y mostrar el panel. La entrada de comandos MUST permanecer accesible sin desplazarse por el historial.
+En pantallas estrechas la interfaz SHALL ocultar el panel lateral de partidas por defecto y ofrecer un control de cabecera para mostrarlo como superposición ajustada al viewport, de forma que la conversación ocupe el ancho completo. En pantallas anchas el mismo control SHALL ocultar y mostrar el panel. La entrada de comandos MUST permanecer accesible sin desplazarse por el historial. Ninguna vista ni diálogo SHALL producir desplazamiento horizontal.
 
 #### Scenario: Pantalla estrecha
 
@@ -742,6 +742,26 @@ En pantallas estrechas la interfaz SHALL ocultar el panel lateral de partidas po
 
 - **WHEN** la conversación tiene muchos turnos
 - **THEN** el campo de entrada de comandos sigue visible en la parte inferior de la pantalla
+
+#### Scenario: Panel superpuesto ajustado al viewport
+
+- **WHEN** el usuario abre el panel lateral como superposición en una ventana más estrecha que su anchura habitual
+- **THEN** el panel no excede la anchura de la ventana y todo su contenido es alcanzable sin desplazamiento horizontal
+
+#### Scenario: Sin desplazamiento horizontal
+
+- **WHEN** el usuario navega por la vista de lista, una conversación y los diálogos en una pantalla estrecha
+- **THEN** la ventana no se desplaza horizontalmente en ninguna de las vistas
+
+#### Scenario: Modal adaptado a la ventana visible
+
+- **WHEN** el usuario abre un diálogo modal en un dispositivo con barras de navegador dinámicas
+- **THEN** el panel del diálogo se dimensiona con unidades dinámicas del viewport y su contenido se desplaza dentro del panel sin que este exceda la ventana visible
+
+#### Scenario: Filtros y pestañas se ajustan
+
+- **WHEN** el usuario abre en una pantalla estrecha un diálogo con controles de filtro o una tira de pestañas
+- **THEN** los controles se ajustan en varias líneas sin desbordar el panel del diálogo
 
 ### Requirement: Introducción recibida en streaming
 
@@ -968,3 +988,22 @@ La interfaz SHALL ofrecer atajos: Ctrl/Cmd+K o «/» fuera de campos de texto ab
 
 - **WHEN** el usuario pulsa Enter con una fila del listado enfocada
 - **THEN** se abre la conversación de esa partida
+
+### Requirement: Listados de juegos adaptables
+
+Los listados de juegos que comparten geometría —biblioteca y diálogo «Nueva partida»— SHALL reducir sus columnas en pantallas estrechas y conservar todas en pantallas anchas; la cabecera MUST seguir la misma geometría que las filas y ocultar columnas no MUST privar al usuario de esos datos.
+
+#### Scenario: Lista condensada en pantallas estrechas
+
+- **WHEN** el usuario abre la biblioteca o el diálogo «Nueva partida» en una pantalla estrecha
+- **THEN** cada fila muestra el juego y su acción (o marca de selección) sin la versión ni la descripción, y la cabecera de columnas muestra las mismas columnas
+
+#### Scenario: Lista completa en pantallas anchas
+
+- **WHEN** el usuario abre la biblioteca o el diálogo «Nueva partida» en una pantalla ancha
+- **THEN** cada fila muestra todas sus columnas: juego, versión, descripción y la columna final de acción o marca de selección
+
+#### Scenario: El detalle conserva los datos ocultos
+
+- **WHEN** el usuario pide el detalle de un juego de la biblioteca en una pantalla estrecha
+- **THEN** el detalle muestra su versión, su release y la descripción del manifiesto cuando exista, aunque la lista oculte esas columnas
