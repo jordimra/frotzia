@@ -60,10 +60,10 @@ function renderDialog(gameList: readonly GameItem[] = games, pending = false) {
 }
 
 function titles(dialog: HTMLElement): (string | null)[] {
-  // El título es el primer span directo del botón; debajo van los datos de la entrada.
+  // El título es el primer span anidado de la línea del botón; a su lado van los datos.
   return within(dialog)
     .getAllByRole("listitem")
-    .map((li) => li.querySelector("button > span")?.textContent ?? null);
+    .map((li) => li.querySelector("button span span")?.textContent ?? null);
 }
 
 describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-to-new-game-dialog)", () => {

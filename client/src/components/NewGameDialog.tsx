@@ -35,9 +35,9 @@ interface Props {
  * estilización y streaming) fijas abajo en una rejilla 2×2 (etiqueta | control por columna),
  * ambas fuera del scroll y siempre visibles. Al abrir con un juego preseleccionado (biblioteca o
  * búsqueda) la lista se desplaza hasta él para que su marca sea visible. Elegir un juego lo marca
- * en la lista y, si no admite guardado, muestra su aviso. Cada entrada informa de sus datos:
- * versión y release de la cabecera Z y la descripción del manifiesto cuando se declara. El panel
- * de tamaño fijo y el portal proceden de ModalShell.
+ * en la lista y, si no admite guardado, muestra su aviso. Cada entrada informa de sus datos al
+ * lado del título: versión y release de la cabecera Z y la descripción del manifiesto cuando se
+ * declara. El panel de tamaño fijo y el portal proceden de ModalShell.
  *
  * Los ajustes se recuerdan entre creaciones (última selección guardada en localStorage) y, mientras
  * `pending`, el diálogo queda bloqueado con un indicador de progreso: el POST de creación responde
@@ -135,15 +135,18 @@ export function NewGameDialog({
                       : "text-zinc-700 hover:bg-zinc-100"
                   }`}
                 >
-                  <span className="block truncate">{g.title}</span>
-                  {/* Datos del juego (no de su configuración): versión y release de la cabecera Z
-                      y, cuando se declara, la descripción del manifiesto truncada a una línea. */}
-                  <span className="mt-0.5 flex items-center gap-1.5 text-xs font-normal text-zinc-500">
-                    <span className="shrink-0">
+                  {/* Datos del juego al lado del título (no de su configuración): versión y
+                      release de la cabecera Z y, cuando se declara, la descripción del
+                      manifiesto truncada al espacio restante. */}
+                  <span className="flex items-center gap-2">
+                    <span className="min-w-0 truncate">{g.title}</span>
+                    <span className="shrink-0 text-xs font-normal text-zinc-500">
                       v{g.version} · {dict.libraryRelease} {g.release}
                     </span>
                     {g.description !== undefined && (
-                      <span className="min-w-0 truncate">{g.description}</span>
+                      <span className="min-w-0 flex-1 truncate text-xs font-normal text-zinc-500">
+                        {g.description}
+                      </span>
                     )}
                   </span>
                 </button>
