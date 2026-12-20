@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, setCsrfToken, type GameItem } from "./api.js";
 import { App } from "./App.js";
@@ -1092,5 +1092,131 @@ describe("App: exportación e importación de saves (add-save-export-import)", (
     fireEvent.click(within(dialog).getByRole("button", { name: dict.confirm }));
     expect(await screen.findByText(dict.restoreSaveInvalid)).toBeTruthy();
     expect(screen.queryByText(dict.restoredNotice)).toBeNull();
+  });
+});
+
+describe("App: carga progresiva del listado (add-session-infinite-scroll)", () => {
+  /** Mock de IntersectionObserver: los tests disparan la intersección del centinela a mano. */
+  class MockIntersectionObserver {
+    static instances: MockIntersectionObserver[] = [];
+    private readonly cb: IntersectionObserverCallback;
+    targets: Element[] = [];
+    constructor(cb: IntersectionObserverCallback) {
+      this.cb = cb;
+      MockIntersectionObserver.instances.push(this);
+    }
+    observe(el: Element): void {
+      this.targets.push(el);
+    }
+    unobserve(el: Element): void {
+      this.targets = this.targets.filter((t) => t !== el);
+    }
+    disconnect(): void {
+      this.targets.length = 0;
+    }
+    takeRecords(): IntersectionObserverEntry[] {
+      return [];
+    }
+    /** Simula que el usuario se desplaza cerca del final del listado. */
+    intersect(): void {
+      this.cb(
+        this.targets.map(
+          (target) => ({ target, isIntersecting: true }) as IntersectionObserverEntry,
+        ),
+        this as unknown as IntersectionObserver,
+      );
+    }
+  }
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+
+  afterEach(() => {
+    MockIntersectionObserver.instances.length = 0;
+  });
+
+  /** Resumen de partida con actividad creciente respecto a n (la página 1 llega ordenada). */
+  const makeSummary = (n: number) => ({
+    id: `s${n}`,
+    gameId: "advent",
+    title: `Partida ${n}`,
+    activeTurn: 1,
+    lastActivityAt: new Date(Date.parse("2026-01-01T00:00:00.000Z") + n * 60_000).toISOString(),
+    pinned: false,
+    archived: false,
+    continuable: true,
+  });
+
+  /** Primera página completa (50) y una segunda parcial (3): el acumulado llega a 53. */
+  const page1 = Array.from({ length: 50 }, (_, n) => makeSummary(n));
+  const page2 = [makeSummary(50), makeSummary(51), makeSummary(52)];
+
+  function mockPages(): void {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockImplementation(async (page) =>
+      page?.offset === 0 ? { sessions: page1 } : { sessions: page2 },
+    );
+    vi.mocked(api.listGames).mockResolvedValue({
+      games: [
+        {
+          id: "advent",
+          title: "Advent",
+          savesSupported: true,
+          gameLanguage: null,
+          languageStatus: "pending",
+          saveVerb: "save",
+        },
+      ],
+    });
+  }
+
+  /** Renderiza y espera a que la primera página (50 partidas) esté en el panel. */
+  async function renderWithFullPage(): Promise<void> {
+    mockPages();
+    render(<App />);
+    // Con 50 filas hay 50 botones de menú: se espera directamente por el listado completo.
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(50));
+  }
+
+  it("el centinela acumula la página siguiente sin reiniciar el listado", async () => {
+    await renderWithFullPage();
+    MockIntersectionObserver.instances[0]!.intersect();
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(53));
+    expect(api.listSessions).toHaveBeenLastCalledWith({ limit: 50, offset: 50 });
+    // Fin del listado: la segunda página es parcial, el centinela deja de observarse (D3).
+    expect(MockIntersectionObserver.instances[0]?.targets).toHaveLength(0);
+    expect(api.listSessions).toHaveBeenCalledTimes(2);
+  });
+
+  it("un refresco fusiona la primera página con el acumulado sin perder páginas (D4)", async () => {
+    await renderWithFullPage();
+    MockIntersectionObserver.instances[0]!.intersect();
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(53));
+    // El refresco (foco de ventana) devuelve la primera página con un título actualizado.
+    vi.mocked(api.listSessions).mockImplementation(async (page) =>
+      page?.offset === 0
+        ? { sessions: page1.map((s) => (s.id === "s10" ? { ...s, title: "Actualizada" } : s)) }
+        : { sessions: page2 },
+    );
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    expect(await screen.findByText("Actualizada")).toBeTruthy();
+    // El acumulado se conserva: ni se pierden las páginas previas ni se duplican filas.
+    expect(screen.getAllByRole("listitem")).toHaveLength(53);
+    expect(screen.getByText("Partida 52")).toBeTruthy();
+  });
+
+  it("una partida borrada se retira del acumulado aunque fuera de la primera página", async () => {
+    await renderWithFullPage();
+    MockIntersectionObserver.instances[0]!.intersect();
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(53));
+    vi.mocked(api.deleteSession).mockResolvedValue(undefined);
+    // «Partida 52» solo existe en el acumulado (página 2): debe desaparecer al borrarla.
+    const row = screen.getByText("Partida 52").closest("li") as HTMLElement;
+    fireEvent.click(within(row).getByRole("button", { name: "Partimenü" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Löschen" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Bestätigen" }));
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(52));
+    expect(screen.queryByText("Partida 52")).toBeNull();
+    expect(api.deleteSession).toHaveBeenCalledWith("s52");
   });
 });

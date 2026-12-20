@@ -101,6 +101,8 @@ export interface Dict {
   readonly restoreSaveWarning: string;
   readonly restoreSaveInvalid: string;
   readonly restoredNotice: string;
+  /** Carga progresiva del listado de partidas (add-session-infinite-scroll). */
+  readonly loadingMore: string;
   readonly elapsedSeconds: string;
   readonly logout: string;
   readonly inputPlaceholder: string;
@@ -264,6 +266,7 @@ const EN: Dict = {
     "The game will continue from the state of the imported save and its previous history (turns and saves) will be replaced. This action cannot be undone. Continue?",
   restoreSaveInvalid: "The chosen file is not a valid save for this story.",
   restoredNotice: "The game has been restored from the imported save.",
+  loadingMore: "Loading more…",
   elapsedSeconds: "Elapsed",
   logout: "Sign out",
   inputPlaceholder: "Type a command",
@@ -430,6 +433,7 @@ const DICTS: Record<UiLanguage, Dict> = {
       "La partida continúa desde el estado del save importado y su historial anterior (turnos y saves) se reemplaza. Esta acción no se puede deshacer. ¿Continuar?",
     restoreSaveInvalid: "El fichero elegido no es un save válido de esta historia.",
     restoredNotice: "La partida se ha restaurado desde el save importado.",
+    loadingMore: "Cargando más…",
     elapsedSeconds: "Transcurrido",
     logout: "Cerrar sesión",
     inputPlaceholder: "Escribe un comando",
@@ -595,6 +599,7 @@ const DICTS: Record<UiLanguage, Dict> = {
       "Das Spiel wird vom Zustand des importierten Spielstands fortgesetzt und sein bisheriger Verlauf (Züge und Speicherstände) wird ersetzt. Dieser Schritt kann nicht rückgängig gemacht werden. Fortfahren?",
     restoreSaveInvalid: "Die gewählte Datei ist kein gültiger Spielstand für diese Geschichte.",
     restoredNotice: "Das Spiel wurde vom importierten Spielstand wiederhergestellt.",
+    loadingMore: "Mehr wird geladen…",
     elapsedSeconds: "Vergangen",
     logout: "Abmelden",
     inputPlaceholder: "Befehl eingeben",
@@ -760,6 +765,7 @@ const DICTS: Record<UiLanguage, Dict> = {
       "La partie reprendra depuis l'état de la sauvegarde importée et son historique précédent (tours et sauvegardes) sera remplacé. Cette action est irréversible. Continuer ?",
     restoreSaveInvalid: "Le fichier choisi n'est pas une sauvegarde valide de cette histoire.",
     restoredNotice: "La partie a été restaurée depuis la sauvegarde importée.",
+    loadingMore: "Chargement…",
     elapsedSeconds: "Écoulé",
     logout: "Se déconnecter",
     inputPlaceholder: "Tape une commande",
@@ -927,6 +933,7 @@ const DICTS: Record<UiLanguage, Dict> = {
       "La partita proseguirà dallo stato del salvataggio importato e il suo storico precedente (turni e salvataggi) verrà sostituito. L'azione non può essere annullata. Continuare?",
     restoreSaveInvalid: "Il file scelto non è un salvataggio valido per questa storia.",
     restoredNotice: "La partita è stata ripristinata dal salvataggio importato.",
+    loadingMore: "Caricamento…",
     elapsedSeconds: "Trascorso",
     logout: "Esci",
     inputPlaceholder: "Scrivi un comando",
@@ -1092,6 +1099,7 @@ const DICTS: Record<UiLanguage, Dict> = {
       "A partida continuará a partir do estado do save importado e o seu histórico anterior (turnos e saves) será substituído. Esta ação não pode ser desfeita. Continuar?",
     restoreSaveInvalid: "O ficheiro escolhido não é um save válido desta história.",
     restoredNotice: "A partida foi restaurada a partir do save importado.",
+    loadingMore: "A carregar mais…",
     elapsedSeconds: "Decorrido",
     logout: "Terminar sessão",
     inputPlaceholder: "Escreve um comando",

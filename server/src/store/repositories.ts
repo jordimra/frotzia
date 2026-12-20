@@ -371,9 +371,18 @@ export function createRepositories(db: Db) {
     },
 
     playSessions: {
-      /** Partidas de un usuario, la más reciente primero (listado de la conversación). */
-      async listByUser(userId: string, session?: ClientSession) {
-        return playSessions.find({ userId }, sess(session)).sort({ lastActivityAt: -1 }).toArray();
+      /**
+       * Partidas de un usuario, la más reciente primero (listado de la conversación). Paginación
+       * opcional (add-session-infinite-scroll, D1): `limit`/`offset` sobre el mismo orden.
+       */
+      async listByUser(
+        userId: string,
+        page?: { limit?: number; offset?: number },
+        session?: ClientSession,
+      ) {
+        let query = playSessions.find({ userId }, sess(session)).sort({ lastActivityAt: -1 });
+        if (page?.limit !== undefined) query = query.skip(page.offset ?? 0).limit(page.limit);
+        return query.toArray();
       },
       /**
        * Búsqueda global del usuario (add-global-search, D2): partidas cuyo título efectivo o cuyos

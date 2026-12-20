@@ -1081,3 +1081,110 @@ describe("GameList: exportación e importación de saves (add-save-export-import
     expect(screen.getByRole("menuitem", { name: dict.renameTitle })).toBeTruthy();
   });
 });
+
+describe("GameList: carga progresiva del listado (add-session-infinite-scroll, D2)", () => {
+  /** Mock de IntersectionObserver: los tests disparan la intersección a mano. */
+  class MockIntersectionObserver {
+    static instances: MockIntersectionObserver[] = [];
+    private readonly cb: IntersectionObserverCallback;
+    targets: Element[] = [];
+    constructor(cb: IntersectionObserverCallback) {
+      this.cb = cb;
+      MockIntersectionObserver.instances.push(this);
+    }
+    observe(el: Element): void {
+      this.targets.push(el);
+    }
+    unobserve(el: Element): void {
+      this.targets = this.targets.filter((t) => t !== el);
+    }
+    disconnect(): void {
+      this.targets.length = 0;
+    }
+    takeRecords(): IntersectionObserverEntry[] {
+      return [];
+    }
+    /** Simula que el centinela intersecta (el usuario se acerca al final del listado). */
+    intersect(): void {
+      this.cb(
+        this.targets.map(
+          (target) => ({ target, isIntersecting: true }) as IntersectionObserverEntry,
+        ),
+        this as unknown as IntersectionObserver,
+      );
+    }
+  }
+  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
+
+  afterEach(() => {
+    MockIntersectionObserver.instances.length = 0;
+  });
+
+  function renderList(extra?: {
+    readonly onLoadMore?: () => void;
+    readonly loadingMore?: boolean;
+    readonly sessions?: readonly (typeof sessions)[number][];
+  }) {
+    return render(
+      <GameList
+        dict={dict}
+        sessions={extra?.sessions ?? sessions}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+        onLoadMore={extra?.onLoadMore}
+        loadingMore={extra?.loadingMore}
+      />,
+    );
+  }
+
+  it("el centinela pide la página siguiente cuando intersecta", () => {
+    const onLoadMore = vi.fn();
+    renderList({ onLoadMore });
+    expect(MockIntersectionObserver.instances).toHaveLength(1);
+    MockIntersectionObserver.instances[0]!.intersect();
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+  });
+
+  it("durante la carga se muestra el indicador «Cargando más...» con role=status", () => {
+    renderList({ onLoadMore: vi.fn(), loadingMore: true });
+    expect(screen.getByRole("status").textContent).toBe(dict.loadingMore);
+  });
+
+  it("sin página en vuelo el indicador desaparece", () => {
+    renderList({ onLoadMore: vi.fn(), loadingMore: false });
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("al no quedar partidas (sin onLoadMore) no se observa el centinela", () => {
+    renderList();
+    expect(MockIntersectionObserver.instances).toHaveLength(0);
+  });
+
+  it("las partidas de la página siguiente se reagrupan en sus subsecciones", () => {
+    const { rerender } = renderList();
+    expect(screen.queryByText(dict.sidebarPinned)).toBeNull();
+    const pinned = { ...sessions[0]!, id: "pin", title: "Fijada", pinned: true };
+    rerender(
+      <GameList
+        dict={dict}
+        sessions={[...sessions, pinned]}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    const section = screen.getByText(dict.sidebarPinned).closest("div");
+    expect(within(section!).getByText("Fijada")).toBeTruthy();
+  });
+});

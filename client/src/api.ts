@@ -357,7 +357,15 @@ export const api = {
    */
   downloadIfdbGame: (tuid: string, link: number) =>
     request<{ gameId: string; title: string }>("POST", "/ifdb/download", { tuid, link }),
-  listSessions: () => request<{ sessions: SessionSummary[] }>("GET", "/sessions"),
+  /**
+   * Listado de partidas paginado (add-session-infinite-scroll, D1): sin parámetros el servidor
+   * aplica el defecto (50) desde el primero.
+   */
+  listSessions: (page?: { limit?: number; offset?: number }) =>
+    request<{ sessions: SessionSummary[] }>(
+      "GET",
+      `/sessions?limit=${page?.limit ?? 50}&offset=${page?.offset ?? 0}`,
+    ),
   /** Búsqueda global de partidas por título o conversación (add-global-search, D2). */
   searchSessions: (q: string) =>
     request<{ results: SessionSearchResult[] }>(

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { GameItem, SessionSummary } from "../api.js";
 import type { Dict } from "../i18n.js";
 import { getSessionLastSeen } from "../session-prefs.js";
@@ -37,6 +37,14 @@ interface Props {
   readonly onRestoreSave?: (id: string) => void;
   /** Informa de un fallo (p. ej. al renombrar) para mostrarlo en la app. */
   readonly onError?: (message: string) => void;
+  /**
+   * Carga la página siguiente del listado (add-session-infinite-scroll, D2). Su presencia activa
+   * el centinela; al no quedar partidas por cargar, el padre omite el callback y no se pide nada
+   * más (D3).
+   */
+  readonly onLoadMore?: () => void;
+  /** Mientras se pide la página siguiente se muestra «Cargando más...» (D2). */
+  readonly loadingMore?: boolean;
   /** Acción adicional justo debajo de «Nueva partida» (p. ej. «Biblioteca», placeholder). */
   readonly belowNewGameAction?: ReactNode;
 }
@@ -72,6 +80,8 @@ export function GameList({
   onExportSave,
   onRestoreSave,
   onError,
+  onLoadMore,
+  loadingMore,
   belowNewGameAction,
 }: Props) {
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -85,6 +95,33 @@ export function GameList({
   const [rowMenu, setRowMenu] = useState<{ id: string; anchor: HTMLElement } | null>(null);
   /** Fila en edición de título en línea (D4): null si ninguna. */
   const [renaming, setRenaming] = useState<{ id: string; text: string } | null>(null);
+
+  /** Elemento centinela al final del listado (add-session-infinite-scroll, D2). */
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+
+  // El centinela observa su acercamiento al final del contenedor desplazable del panel y pide la
+  // página siguiente (D2). La raíz es el ancestro que realmente desplaza su contenido; si no lo
+  // hay, se usa el viewport. Al omitirse onLoadMore (fin del listado) no se observa nada (D3).
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (el === null || onLoadMore === undefined) return;
+    let root: Element | null = null;
+    for (let p = el.parentElement; p !== null; p = p.parentElement) {
+      if (p.scrollHeight > p.clientHeight) {
+        root = p;
+        break;
+      }
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) onLoadMore();
+      },
+      // Se dispara antes de tocar el fondo para que la carga no se note (D2).
+      { root, rootMargin: "0px 0px 160px 0px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [onLoadMore]);
 
   // Agrupación por estado (add-session-archive, D2): las archivadas forman su propia subsección,
   // con precedence sobre el fijado (una archivada fijada sale en «Partidas archivadas»).
@@ -303,6 +340,16 @@ export function GameList({
               archivedSessions,
             )}
         </div>
+      )}
+      {/* Carga progresiva (add-session-infinite-scroll, D2): centinela al final del listado e
+          indicador asíncrono mientras se pide la página siguiente. */}
+      {onLoadMore !== undefined && sessions.length > 0 && (
+        <div ref={sentinelRef} aria-hidden="true" className="h-px" />
+      )}
+      {loadingMore === true && (
+        <p role="status" className="m-0 px-2 text-sm text-zinc-500">
+          {dict.loadingMore}
+        </p>
       )}
       {rowMenu !== null && (
         <MenuPopover anchor={rowMenu.anchor} onClose={() => setRowMenu(null)}>

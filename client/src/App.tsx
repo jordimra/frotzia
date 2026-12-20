@@ -28,6 +28,22 @@ import { dictFor, type Dict } from "./i18n.js";
 
 type View = { readonly kind: "list" } | { readonly kind: "conversation"; readonly id: string };
 
+/** Partidas por página del listado (add-session-infinite-scroll, D1; el servidor clampa a 1–100). */
+const SESSIONS_PAGE_SIZE = 50;
+
+/**
+ * Fusiona una página del listado con lo ya cargado (add-session-infinite-scroll, D4): actualiza
+ * las existentes por id, añade las nuevas y conserva el resto de páginas sin reiniciar el scroll.
+ */
+function mergeSessionsPage(
+  prev: readonly SessionSummary[],
+  page: readonly SessionSummary[],
+): SessionSummary[] {
+  const byId = new Map(page.map((s) => [s.id, s]));
+  const known = new Set(prev.map((s) => s.id));
+  return [...prev.map((s) => byId.get(s.id) ?? s), ...page.filter((s) => !known.has(s.id))];
+}
+
 /** Códigos que el servidor devuelve en ?authError= tras un fallo del login (add-local-dev-onboarding). */
 function authErrorText(code: string | null, dict: Dict): string | null {
   switch (code) {
@@ -280,11 +296,68 @@ export function App() {
     void bootstrap();
   }, [bootstrap]);
 
-  const loadList = useCallback(async (): Promise<void> => {
-    const [s, g] = await Promise.all([api.listSessions(), api.listGames()]);
-    setSessions(s.sessions);
-    setGames(g.games);
+  /** ¿Quedan páginas por cargar? Una página completa implica más (add-session-infinite-scroll, D3). */
+  const [hasMoreSessions, setHasMoreSessions] = useState(false);
+  /** Espejo de hasMoreSessions para que loadMoreSessions no cambie de identidad en cada página. */
+  const hasMoreRef = useRef(false);
+  /** Página siguiente en vuelo: el indicador «Cargando más...» la acompaña (D2). */
+  const [loadingMoreSessions, setLoadingMoreSessions] = useState(false);
+  /** Total de partidas solicitadas hasta ahora: sirve de offset de la página siguiente. */
+  const loadedSessionsRef = useRef(0);
+  /** Guarda de una petición «cargar más» a la vez (D2); se libera también en el fallo (D3). */
+  const loadMoreGuardRef = useRef(false);
+
+  /** Actualiza el estado y el espejo de «quedan páginas» a la vez. */
+  const setHasMore = useCallback((value: boolean): void => {
+    hasMoreRef.current = value;
+    setHasMoreSessions(value);
   }, []);
+
+  const loadList = useCallback(async (): Promise<void> => {
+    // El refresco pide la primera página y la fusiona con el acumulado (D4): no reinicia el
+    // scroll ni pierde las páginas ya cargadas.
+    const [s, g] = await Promise.all([
+      api.listSessions({ limit: SESSIONS_PAGE_SIZE, offset: 0 }),
+      api.listGames(),
+    ]);
+    loadedSessionsRef.current = Math.max(loadedSessionsRef.current, s.sessions.length);
+    setSessions((prev) => mergeSessionsPage(prev, s.sessions));
+    setHasMore(s.sessions.length === SESSIONS_PAGE_SIZE);
+    setGames(g.games);
+  }, [setHasMore]);
+
+  /**
+   * Carga la página siguiente del listado cuando el centinela intersecta (D2). Si la petición
+   * falla se informa con el error genérico y el centinela lo reintenta en la siguiente
+   * intersección (D3).
+   */
+  const loadMoreSessions = useCallback(async (): Promise<void> => {
+    if (loadMoreGuardRef.current || !hasMoreRef.current) return;
+    loadMoreGuardRef.current = true;
+    setLoadingMoreSessions(true);
+    try {
+      const page = await api.listSessions({
+        limit: SESSIONS_PAGE_SIZE,
+        offset: loadedSessionsRef.current,
+      });
+      loadedSessionsRef.current += page.sessions.length;
+      setSessions((prev) => {
+        const known = new Set(prev.map((s) => s.id));
+        return [...prev, ...page.sessions.filter((s) => !known.has(s.id))];
+      });
+      setHasMore(page.sessions.length === SESSIONS_PAGE_SIZE);
+    } catch {
+      setError(dict.errorGeneric);
+    } finally {
+      loadMoreGuardRef.current = false;
+      setLoadingMoreSessions(false);
+    }
+  }, [dict, setHasMore]);
+
+  /** Callback estable para el centinela del panel (GameList lo recrea solo al cambiar). */
+  const handleLoadMore = useCallback((): void => {
+    void loadMoreSessions();
+  }, [loadMoreSessions]);
 
   useEffect(() => {
     if (me) loadList().catch(() => setError(dictFor(me.uiLanguage).errorGeneric));
@@ -375,6 +448,10 @@ export function App() {
     try {
       await api.deleteSession(id);
       removeSessionStreaming(id);
+      // La borrada se retira del acumulado de inmediato: el refresco solo pide la primera página
+      // y una partida de una página posterior no volvería a él (add-session-infinite-scroll, D4).
+      setSessions((prev) => prev.filter((s) => s.id !== id));
+      loadedSessionsRef.current = Math.max(0, loadedSessionsRef.current - 1);
       // Si la borrada es la visualizada, se vuelve al estado vacío: la conversación no debe
       // quedar montada con un sessionId muerto (fix-delete-open-session-view).
       if (view.kind === "conversation" && view.id === id) {
@@ -566,6 +643,10 @@ export function App() {
               onExportSave={(id) => void exportSave(id)}
               onRestoreSave={pickRestoreSave}
               onError={setError}
+              // La carga progresiva deja de pedir páginas cuando no quedan (add-session-
+              // infinite-scroll, D3): sin hasMore no se pasa el callback y el centinela se retira.
+              onLoadMore={hasMoreSessions ? handleLoadMore : undefined}
+              loadingMore={loadingMoreSessions}
               belowNewGameAction={
                 <button
                   type="button"

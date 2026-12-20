@@ -212,6 +212,44 @@ describe("repositorios y transacciones (integración)", () => {
     expect(await repos.saves.count()).toBe(3);
   });
 
+  it("listByUser pagina por limit/offset sobre el orden de actividad descendente", async () => {
+    const userId = "u-paged";
+    const base = Date.parse("2026-01-01T00:00:00.000Z");
+    for (let n = 0; n < 4; n++) {
+      await repos.playSessions.create({
+        _id: `ps-paged-${n}`,
+        userId,
+        gameId: "advent",
+        playerLanguage: "en",
+        stylingEnabled: false,
+        activeTurn: 0,
+        version: 0,
+        createdAt: new Date(base),
+        // Actividad creciente con n: el orden descendente deja ps-paged-3 primero.
+        lastActivityAt: new Date(base + n * 60_000),
+      });
+    }
+    const ids = (list: Awaited<ReturnType<Repositories["playSessions"]["listByUser"]>>) =>
+      list.map((s) => s._id);
+
+    expect(ids(await repos.playSessions.listByUser(userId))).toEqual([
+      "ps-paged-3",
+      "ps-paged-2",
+      "ps-paged-1",
+      "ps-paged-0",
+    ]);
+    expect(ids(await repos.playSessions.listByUser(userId, { limit: 2 }))).toEqual([
+      "ps-paged-3",
+      "ps-paged-2",
+    ]);
+    expect(ids(await repos.playSessions.listByUser(userId, { limit: 2, offset: 2 }))).toEqual([
+      "ps-paged-1",
+      "ps-paged-0",
+    ]);
+    // Un offset más allá del final devuelve vacío, sin solaparse con la página anterior.
+    expect(await repos.playSessions.listByUser(userId, { limit: 2, offset: 4 })).toEqual([]);
+  });
+
   it("un state de OAuth solo se consume una vez", async () => {
     await repos.oauthStates.insert({
       state: "st-1",

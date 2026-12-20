@@ -383,6 +383,39 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect(res.statusCode).toBe(404);
   });
 
+  // Paginación del listado (add-session-infinite-scroll, D1).
+
+  it("GET /sessions pagina con limit/offset, mantiene el orden y clampa los valores", async () => {
+    const app = buildApp();
+    const u = await userWithSession("a");
+    const base = Date.parse("2026-01-01T00:00:00.000Z");
+    const ids: string[] = [];
+    for (let n = 0; n < 5; n++) {
+      ids.push(await seedSession(u.id, { lastActivityAt: new Date(base + n * 60_000) }));
+    }
+    const get = async (qs: string): Promise<string[]> => {
+      const res = await app.inject({
+        method: "GET",
+        url: `/sessions${qs}`,
+        headers: { cookie: u.cookie },
+      });
+      expect(res.statusCode).toBe(200);
+      return (res.json() as { sessions: Array<{ id: string }> }).sessions.map((s) => s.id);
+    };
+
+    // Sin parámetros: defecto 50, el listado completo en orden de actividad descendente.
+    expect(await get("")).toEqual([...ids].reverse());
+    // Las páginas no se solapan y cubren el listado en orden estable.
+    expect(await get("?limit=2")).toEqual([ids[4], ids[3]]);
+    expect(await get("?limit=2&offset=2")).toEqual([ids[2], ids[1]]);
+    expect(await get("?limit=2&offset=4")).toEqual([ids[0]]);
+    // Clamp: por encima del máximo se recorta al total; por debajo del mínimo, a 1; offset
+    // negativo cae en 0.
+    expect(await get("?limit=500")).toHaveLength(5);
+    expect(await get("?limit=0")).toHaveLength(1);
+    expect(await get("?limit=-3&offset=-7")).toEqual([ids[4]]);
+  });
+
   // Exportación e importación de saves (add-save-export-import).
 
   /** Construye un save IFZS mínimo con IFhd coherente con la cabecera de Advent. */

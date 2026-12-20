@@ -341,24 +341,42 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     });
   });
 
-  app.get("/sessions", { preHandler: auth }, async (req) => {
-    const list = await deps.repos.playSessions.listByUser(req.auth!.userId);
-    return {
-      sessions: list.map((s) => ({
-        id: s._id,
-        gameId: s.gameId,
-        // Título efectivo (redesign-main-layout, D4): el personalizado o el del juego del catálogo.
-        title: sessionTitle(s, gameById(s.gameId)?.title ?? s.gameId),
-        activeTurn: s.activeTurn,
-        lastActivityAt: s.lastActivityAt,
-        pinned: isSessionPinned(s),
-        // Estado archivado (add-session-archive, D1): el sidebar agrupa las archivadas aparte.
-        archived: isSessionArchived(s),
-        // Con guardado la partida siempre se puede rehidratar; sin guardado solo si no terminó.
-        continuable: gameById(s.gameId)?.saves !== false ? true : s.finished !== true,
-      })),
-    };
-  });
+  app.get<{ Querystring: { limit?: string; offset?: string } }>(
+    "/sessions",
+    { preHandler: auth },
+    async (req) => {
+      // Paginación del listado (add-session-infinite-scroll, D1): `limit` se clampa a 1–100 con
+      // defecto 50 y `offset` se fija en 0 si viene vacío, negativo o no numérico.
+      const limitRaw = Number(req.query.limit);
+      const offsetRaw = Number(req.query.offset);
+      const limit =
+        req.query.limit !== undefined && req.query.limit.trim() !== "" && Number.isFinite(limitRaw)
+          ? Math.min(100, Math.max(1, Math.trunc(limitRaw)))
+          : 50;
+      const offset =
+        req.query.offset !== undefined &&
+        req.query.offset.trim() !== "" &&
+        Number.isFinite(offsetRaw)
+          ? Math.max(0, Math.trunc(offsetRaw))
+          : 0;
+      const list = await deps.repos.playSessions.listByUser(req.auth!.userId, { limit, offset });
+      return {
+        sessions: list.map((s) => ({
+          id: s._id,
+          gameId: s.gameId,
+          // Título efectivo (redesign-main-layout, D4): el personalizado o el del juego del catálogo.
+          title: sessionTitle(s, gameById(s.gameId)?.title ?? s.gameId),
+          activeTurn: s.activeTurn,
+          lastActivityAt: s.lastActivityAt,
+          pinned: isSessionPinned(s),
+          // Estado archivado (add-session-archive, D1): el sidebar agrupa las archivadas aparte.
+          archived: isSessionArchived(s),
+          // Con guardado la partida siempre se puede rehidratar; sin guardado solo si no terminó.
+          continuable: gameById(s.gameId)?.saves !== false ? true : s.finished !== true,
+        })),
+      };
+    },
+  );
 
   // Estática antes que el paramétrico /sessions/:id (find-my-way ya da prioridad a la estática,
   // pero el orden explícito documenta la intención): búsqueda global del panel (add-global-search).
