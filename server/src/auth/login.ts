@@ -75,6 +75,7 @@ async function establishSession(
   const user = await deps.repos.users.upsertByIdentity(provider, externalId, {
     ...(profile.name !== undefined ? { name: profile.name } : {}),
     ...(profile.email !== undefined ? { email: profile.email } : {}),
+    ...(profile.avatarUrl !== undefined ? { avatarUrl: profile.avatarUrl } : {}),
     uiLanguage: languageFromAcceptLanguage(acceptLanguage),
   });
 

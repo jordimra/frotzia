@@ -16,6 +16,8 @@ export interface UserDoc {
   externalId: string;
   name?: string;
   email?: string;
+  /** Avatar (URL http(s)) que aporta el perfil del proveedor; se refresca en el login (add-user-avatar). */
+  avatarUrl?: string;
   uiLanguage: string;
   isAdmin: boolean;
 }
@@ -320,12 +322,13 @@ export function createRepositories(db: Db) {
       async upsertByIdentity(
         provider: string,
         externalId: string,
-        fields: { name?: string; email?: string; uiLanguage: string },
+        fields: { name?: string; email?: string; avatarUrl?: string; uiLanguage: string },
         session?: ClientSession,
       ) {
-        const profile: { name?: string; email?: string } = {};
+        const profile: { name?: string; email?: string; avatarUrl?: string } = {};
         if (fields.name !== undefined) profile.name = fields.name;
         if (fields.email !== undefined) profile.email = fields.email;
+        if (fields.avatarUrl !== undefined) profile.avatarUrl = fields.avatarUrl;
         const res = await users.findOneAndUpdate(
           { provider, externalId },
           {

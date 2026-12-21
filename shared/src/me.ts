@@ -10,6 +10,8 @@ export const meSchema = z.object({
   provider: z.string(),
   name: z.string().nullable(),
   email: z.string().nullable(),
+  /** URL del avatar (add-user-avatar); nula si el usuario no tiene (p. ej. login de desarrollo). */
+  avatarUrl: z.string().nullable(),
   uiLanguage: z.string(),
   isAdmin: z.boolean(),
   csrfToken: z.string(),

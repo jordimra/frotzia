@@ -513,4 +513,44 @@ describe("autenticación (integración)", () => {
       expect(await repos.settings.claimBootstrap("u2")).toBe(false);
     });
   });
+
+  describe("avatar del perfil OAuth (add-user-avatar)", () => {
+    const avatar = "https://avatars.example/ana.png";
+    const otro = "https://avatars.example/ana2.png";
+
+    async function avatarUrlDe(app: FastifyInstance, token: string): Promise<string | null> {
+      const res = await app.inject({
+        method: "GET",
+        url: "/me",
+        headers: { cookie: `${SESSION_COOKIE}=${token}` },
+      });
+      expect(res.statusCode).toBe(200);
+      return (res.json() as { avatarUrl: string | null }).avatarUrl;
+    }
+
+    it("login con avatar en el perfil: /me lo informa", async () => {
+      profiles.set("google:c1", { ...ana("g-1"), avatarUrl: avatar });
+      const app = buildApp();
+      const { token } = await login(app, "google", "c1");
+      expect(await avatarUrlDe(app, token!)).toBe(avatar);
+    });
+
+    it("re-login con avatar cambiado lo refresca (usuario recurrente)", async () => {
+      profiles.set("google:c1", { ...ana("g-1"), avatarUrl: avatar });
+      profiles.set("google:c2", { ...ana("g-1"), avatarUrl: otro });
+      const app = buildApp();
+      await login(app, "google", "c1");
+      const { token } = await login(app, "google", "c2");
+      expect(await avatarUrlDe(app, token!)).toBe(otro);
+    });
+
+    it("perfil sin avatar conserva el guardado precedentemente", async () => {
+      profiles.set("google:c1", { ...ana("g-1"), avatarUrl: avatar });
+      profiles.set("google:c2", ana("g-1"));
+      const app = buildApp();
+      await login(app, "google", "c1");
+      const { token } = await login(app, "google", "c2");
+      expect(await avatarUrlDe(app, token!)).toBe(avatar);
+    });
+  });
 });

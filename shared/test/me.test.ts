@@ -15,6 +15,7 @@ describe("meSchema", () => {
     provider: "google",
     name: "Ana",
     email: "ana@example.com",
+    avatarUrl: "https://avatars.example/ana.png",
     uiLanguage: "es",
     isAdmin: false,
     csrfToken: "tok",
@@ -26,6 +27,7 @@ describe("meSchema", () => {
       "provider",
       "name",
       "email",
+      "avatarUrl",
       "uiLanguage",
       "isAdmin",
       "csrfToken",
@@ -35,10 +37,15 @@ describe("meSchema", () => {
   it("rechaza tipos erróneos", () => {
     expectRejects(meSchema, { ...valid, id: 1 }, "id numérico");
     expectRejects(meSchema, { ...valid, isAdmin: "yes" }, "isAdmin no booleano");
+    expectRejects(meSchema, { ...valid, avatarUrl: 5 }, "avatarUrl numérico");
   });
 
   it("acepta name y email nulos (usuario sin nombre ni email declarados)", () => {
     expectAccepts(meSchema, { ...valid, name: null, email: null }, "name/email nulos");
+  });
+
+  it("acepta avatarUrl nulo (usuario sin avatar, p. ej. login de desarrollo)", () => {
+    expectAccepts(meSchema, { ...valid, avatarUrl: null }, "avatarUrl nulo");
   });
 });
 

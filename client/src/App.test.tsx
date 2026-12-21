@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, setCsrfToken, type GameItem, type SessionDetail } from "./api.js";
+import { api, ApiError, setCsrfToken, type GameItem, type Me, type SessionDetail } from "./api.js";
 import { App } from "./App.js";
 import { dictFor } from "./i18n.js";
 import {
@@ -63,6 +63,7 @@ const me = {
   provider: "google",
   name: "Ana",
   email: "a@x",
+  avatarUrl: null,
   uiLanguage: "de",
   isAdmin: false,
   csrfToken: "tok",
@@ -652,6 +653,57 @@ describe("App: ventana inicial (logotipo)", () => {
     // Encima del aviso: el texto lo sigue en el DOM.
     const aviso = screen.getByText("Wähle ein Spiel oder starte ein neues.");
     expect(logo!.compareDocumentPosition(aviso) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("App: avatar de usuario (add-user-avatar)", () => {
+  const avatarUrl = "https://avatars.example/ana.png";
+
+  async function renderApp(meValue: Me = me) {
+    vi.mocked(api.me).mockResolvedValue(meValue);
+    vi.mocked(api.listSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    render(<App />);
+    await screen.findByText("Du hast noch keine Spiele.");
+  }
+
+  it("la sección de usuario muestra la imagen del avatar cuando /me informa avatarUrl", async () => {
+    await renderApp({ ...me, avatarUrl });
+    const button = screen.getByRole("button", { name: "Ana" });
+    const img = button.querySelector("img");
+    expect(img?.getAttribute("src")).toBe(avatarUrl);
+    // La imagen es decorativa: el nombre accesible lo da el botón (label de usuario).
+    expect(img?.getAttribute("alt")).toBe("");
+  });
+
+  it("el control de usuario del minirrail muestra la imagen con el panel colapsado", async () => {
+    await renderApp({ ...me, avatarUrl });
+    fireEvent.click(screen.getByRole("button", { name: "Deine Spiele" }));
+    const rail = screen.getByRole("navigation").nextElementSibling as HTMLElement;
+    const railUser = within(rail).getByRole("button", { name: "Ana" });
+    expect(railUser.querySelector("img")?.getAttribute("src")).toBe(avatarUrl);
+  });
+
+  it("sin avatar la sección de usuario y el minirrail muestran el icono genérico", async () => {
+    await renderApp();
+    const button = screen.getByRole("button", { name: "Ana" });
+    expect(button.querySelector("img")).toBeNull();
+    expect(button.querySelector("svg")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Deine Spiele" }));
+    const rail = screen.getByRole("navigation").nextElementSibling as HTMLElement;
+    const railUser = within(rail).getByRole("button", { name: "Ana" });
+    expect(railUser.querySelector("img")).toBeNull();
+    expect(railUser.querySelector("svg")).toBeTruthy();
+  });
+
+  it("una imagen que falla al cargar conmuta al icono genérico", async () => {
+    await renderApp({ ...me, avatarUrl });
+    const button = screen.getByRole("button", { name: "Ana" });
+    const img = button.querySelector("img");
+    expect(img).toBeTruthy();
+    fireEvent.error(img!);
+    expect(button.querySelector("img")).toBeNull();
+    expect(button.querySelector("svg")).toBeTruthy();
   });
 });
 

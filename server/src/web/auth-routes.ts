@@ -216,6 +216,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       provider: ctx.user.provider,
       name: ctx.user.name ?? null,
       email: ctx.user.email ?? null,
+      avatarUrl: ctx.user.avatarUrl ?? null,
       uiLanguage: ctx.user.uiLanguage,
       isAdmin: ctx.isAdmin,
       csrfToken: ctx.csrfToken,

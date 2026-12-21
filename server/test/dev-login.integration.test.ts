@@ -130,6 +130,16 @@ describe("login de desarrollo y métodos de inicio de sesión (integración)", (
       expect(user?.provider).toBe("dev");
     });
 
+    it("el login de desarrollo no aporta avatar: /me informa avatarUrl nulo (add-user-avatar)", async () => {
+      const app = buildApp({ devLogin: true });
+      const res = await post(app, { name: "Ana" });
+      const cookie = sessionCookie(res.headers["set-cookie"]);
+      expect(cookie).toBeTruthy();
+      const me = await app.inject({ method: "GET", url: "/me", headers: { cookie: cookie! } });
+      expect(me.statusCode).toBe(200);
+      expect((me.json() as { avatarUrl: string | null }).avatarUrl).toBeNull();
+    });
+
     it("reutiliza el usuario si se entra de nuevo con el mismo nombre", async () => {
       const app = buildApp({ devLogin: true });
       await post(app, { name: "ana" });

@@ -51,6 +51,24 @@ describe("repositorios y transacciones (integración)", () => {
     expect(await stack.db.collection("users").countDocuments({})).toBe(1);
   });
 
+  it("upsertByIdentity persista el avatarUrl y lo conserva si un upsert posterior no lo trae (add-user-avatar)", async () => {
+    const url = "https://avatars.example/42";
+    const a = await repos.users.upsertByIdentity("github", "42", {
+      name: "Ana",
+      avatarUrl: url,
+      uiLanguage: "es",
+    });
+    expect(a.avatarUrl).toBe(url);
+    // Un perfil sin avatar no pisa el guardado (misma semántica que name/email).
+    const b = await repos.users.upsertByIdentity("github", "42", { uiLanguage: "en" });
+    expect(b.avatarUrl).toBe(url);
+    const c = await repos.users.upsertByIdentity("github", "42", {
+      avatarUrl: "https://avatars.example/42-nuevo",
+      uiLanguage: "en",
+    });
+    expect(c.avatarUrl).toBe("https://avatars.example/42-nuevo");
+  });
+
   it("un abort de transacción no deja turno ni save parciales", async () => {
     const playSessionId = "ps-abort";
     await expect(

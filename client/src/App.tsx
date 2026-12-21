@@ -40,6 +40,27 @@ function userLabel(me: Me): string {
   return me.name || me.email || me.provider;
 }
 
+/**
+ * Avatar de usuario (add-user-avatar, D4): la imagen que informa `/me`; si el usuario no tiene
+ * URL o la imagen falla al cargar, fallback al icono genérico. Decorativa (`alt=""` y
+ * `aria-hidden`): el nombre accesible de la sección y del minirrail lo da el botón (`userLabel`).
+ * `referrerPolicy="no-referrer"` para no filtrar el origen de la app a las CDN del proveedor.
+ */
+function UserAvatar({ url }: { readonly url: string | null }) {
+  const [failed, setFailed] = useState(false);
+  if (url === null || failed) return <UserIcon />;
+  return (
+    <img
+      src={url}
+      alt=""
+      aria-hidden="true"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="h-6 w-6 shrink-0 rounded-full bg-zinc-200 object-cover"
+    />
+  );
+}
+
 export function App() {
   const {
     me,
@@ -477,7 +498,7 @@ export function App() {
               onClick={() => setUserMenuOpen((v) => !v)}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-zinc-100"
             >
-              <UserIcon />
+              <UserAvatar url={me.avatarUrl} />
               <span className="flex min-w-0 flex-col">
                 <span className="truncate text-sm text-zinc-800">{userLabel(me)}</span>
                 {me.isAdmin && (
@@ -546,7 +567,7 @@ export function App() {
                 : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
             }`}
           >
-            <UserIcon />
+            <UserAvatar url={me.avatarUrl} />
           </button>
           {userMenuOpen && railUserBtnRef.current !== null && (
             <MenuPopover

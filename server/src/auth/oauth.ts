@@ -14,6 +14,8 @@ export interface ExternalProfile {
   externalId: string;
   name?: string;
   email?: string;
+  /** URL del avatar (http(s)) del perfil del proveedor; ausente si no viene o no es válida (add-user-avatar). */
+  avatarUrl?: string;
 }
 
 export class ProviderError extends Error {
@@ -43,6 +45,49 @@ function str(value: unknown): string | undefined {
 }
 
 /**
+ * Solo acepta URLs `http(s)`: el avatar acaba en un `<img>` del cliente, así que cualquier otro
+ * valor se descarta (add-user-avatar, D1).
+ */
+function httpUrl(value: unknown): string | undefined {
+  const s = str(value);
+  if (s === undefined) return undefined;
+  try {
+    const url = new URL(s);
+    return url.protocol === "http:" || url.protocol === "https:" ? s : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Mapea el userinfo de Google (OpenID Connect) al perfil externo (add-user-avatar, D1). */
+export function googleProfile(info: Record<string, unknown>): ExternalProfile {
+  const externalId = str(info["sub"]);
+  if (!externalId) throw new ProviderError("userinfo sin sub");
+  const profile: ExternalProfile = { externalId };
+  const name = str(info["name"]);
+  const email = str(info["email"]);
+  const avatarUrl = httpUrl(info["picture"]);
+  if (name !== undefined) profile.name = name;
+  if (email !== undefined) profile.email = email;
+  if (avatarUrl !== undefined) profile.avatarUrl = avatarUrl;
+  return profile;
+}
+
+/** Mapea el perfil de GitHub (`api.github.com/user`) al perfil externo (add-user-avatar, D1). */
+export function githubProfile(info: Record<string, unknown>): ExternalProfile {
+  const id = info["id"];
+  if (typeof id !== "number" && typeof id !== "string") throw new ProviderError("perfil sin id");
+  const profile: ExternalProfile = { externalId: String(id) };
+  const name = str(info["name"]);
+  const email = str(info["email"]);
+  const avatarUrl = httpUrl(info["avatar_url"]);
+  if (name !== undefined) profile.name = name;
+  if (email !== undefined) profile.email = email;
+  if (avatarUrl !== undefined) profile.avatarUrl = avatarUrl;
+  return profile;
+}
+
+/**
  * Google (OpenID Connect) con PKCE nativo de arctic. El perfil se lee de userinfo.
  */
 export function createGoogleProvider(
@@ -63,14 +108,7 @@ export function createGoogleProvider(
       const info = (await getJson("https://openidconnect.googleapis.com/v1/userinfo", {
         Authorization: `Bearer ${tokens.accessToken()}`,
       })) as Record<string, unknown>;
-      const externalId = str(info["sub"]);
-      if (!externalId) throw new ProviderError("userinfo sin sub");
-      const profile: ExternalProfile = { externalId };
-      const name = str(info["name"]);
-      const email = str(info["email"]);
-      if (name !== undefined) profile.name = name;
-      if (email !== undefined) profile.email = email;
-      return profile;
+      return googleProfile(info);
     },
   };
 }
@@ -97,15 +135,7 @@ export function createGitHubProvider(
         Accept: "application/vnd.github+json",
         "User-Agent": "frotzia",
       })) as Record<string, unknown>;
-      const id = info["id"];
-      if (typeof id !== "number" && typeof id !== "string")
-        throw new ProviderError("perfil sin id");
-      const profile: ExternalProfile = { externalId: String(id) };
-      const name = str(info["name"]);
-      const email = str(info["email"]);
-      if (name !== undefined) profile.name = name;
-      if (email !== undefined) profile.email = email;
-      return profile;
+      return githubProfile(info);
     },
   };
 }
