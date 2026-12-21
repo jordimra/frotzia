@@ -254,15 +254,15 @@ export function GameList({
             iconos de «Nueva partida» y «Biblioteca», cuyos botones llevan px-2) que el resto de
             la sidebar. Prioridad (redesign-session-row-icons, D2): la archivada SUSTITUYE el mando
             por la caja de archivo (aunque el juego esté deshabilitado), el juego deshabilitado
-            (disable-games-from-admin, D7) muestra el icono de prohibido y el resto el mando. Los
-            iconos de estado (caja y prohibido) llevan el tono atenuado zinc-400; el mando,
-            zinc-800. La marca de finalizada va después para no desplazar el icono de fila. */}
+            (disable-games-from-admin, D7) muestra el icono de prohibido y el resto el mando. La caja
+            conserva el tono del mando (zinc-800); solo el prohibido lleva el atenuado zinc-400. La
+            marca de finalizada va después para no desplazar el icono de fila. */}
         {archived ? (
           <span
             role="img"
             aria-label={dict.archivedGame}
             title={dict.archivedGame}
-            className="ml-2 mt-2.5 shrink-0 text-zinc-400"
+            className="ml-2 mt-2.5 shrink-0 text-zinc-800"
           >
             <ArchivedBoxIcon />
           </span>

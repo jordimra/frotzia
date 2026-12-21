@@ -442,7 +442,10 @@ describe("GameList: icono de fila de partidas archivadas (redesign-session-row-i
 
   it("la fila archivada muestra la caja de archivo con nombre accesible en lugar del mando", () => {
     renderWith([archivedSession]);
-    expect(screen.getByRole("img", { name: dict.archivedGame })).toBeTruthy();
+    const box = screen.getByRole("img", { name: dict.archivedGame }) as HTMLElement;
+    expect(box).toBeTruthy();
+    // El tono de la caja sigue al del mando (zinc-800), no al del icono de prohibido.
+    expect(box.className).toContain("text-zinc-800");
     const row = screen.getByText("Archivada").closest("li") as HTMLElement;
     expect(row.querySelector(".gamepad")).toBeNull();
   });
