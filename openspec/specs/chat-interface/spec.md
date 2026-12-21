@@ -701,7 +701,7 @@ Las filas de resultados de la búsqueda de IFDB MUST incluir el año y la valora
 
 ### Requirement: Diálogo de nueva partida
 
-Al pulsar «Nueva partida», la interfaz SHALL mostrar un diálogo modal con la lista de juegos del catálogo (filtro por título y orden A–Z/Z–A) y opciones de configuración siempre visibles en una rejilla de dos columnas y dos filas en pantallas anchas, y de una columna en pantallas estrechas. Elegir un juego MUST marcarlo en la lista y, si no admite guardado, MUST incluir su aviso. Confirmar MUST estar deshabilitado hasta elegir juego y, al confirmarse, el diálogo MUST cerrarse de inmediato.
+Al pulsar «Nueva partida», la interfaz SHALL mostrar un diálogo modal con la lista de juegos del catálogo (filtro por título y orden A–Z/Z–A) y opciones de configuración siempre visibles en una rejilla de dos columnas en pantallas anchas, y de una columna en pantallas estrechas. Elegir un juego MUST marcarlo en la lista y, si no admite guardado, MUST incluir su aviso. Confirmar MUST estar deshabilitado hasta elegir juego y, al confirmarse, el diálogo MUST cerrarse de inmediato.
 
 #### Scenario: Lista de juegos con búsqueda y orden
 
@@ -716,7 +716,7 @@ Al pulsar «Nueva partida», la interfaz SHALL mostrar un diálogo modal con la 
 #### Scenario: Opciones visibles sin elegir juego
 
 - **WHEN** el usuario abre el diálogo de configuración inicial
-- **THEN** las opciones se muestran sin necesidad de elegir juego —idioma de escritura y estilización, idioma del juego (`auto` por defecto) y streaming— en una rejilla de dos columnas y dos filas en pantallas anchas y de una columna en pantallas estrechas, y los dos selectores de idioma tienen el mismo ancho
+- **THEN** las opciones se muestran sin necesidad de elegir juego —idioma de escritura y estilización, idioma del juego (`auto` por defecto), normalización conversacional y streaming— en una rejilla de dos columnas en pantallas anchas y de una columna en pantallas estrechas, y los dos selectores de idioma tienen el mismo ancho
 
 #### Scenario: Elegir juego marca la selección
 
@@ -730,8 +730,8 @@ Al pulsar «Nueva partida», la interfaz SHALL mostrar un diálogo modal con la 
 
 #### Scenario: Crear partida con configuración inicial personalizada
 
-- **WHEN** el usuario pulsa «Nueva partida», elige un juego en la lista del diálogo, elige idioma de escritura `es`, activa la estilización y activa la salida en streaming, y pulsa confirmar
-- **THEN** se crea la partida con el idioma de escritura y la estilización elegidos, se guarda la preferencia de streaming para esa partida y se abre la conversación con esos tres ajustes aplicados
+- **WHEN** el usuario pulsa «Nueva partida», elige un juego en la lista del diálogo, elige idioma de escritura `es`, activa la estilización, activa la normalización conversacional y activa la salida en streaming, y pulsa confirmar
+- **THEN** se crea la partida con el idioma de escritura, la estilización y la normalización elegidos, se guarda la preferencia de streaming para esa partida y se abre la conversación con esos cuatro ajustes aplicados
 
 #### Scenario: El diálogo incluye el idioma del juego
 
@@ -1060,3 +1060,17 @@ Los listados de juegos que comparten geometría —biblioteca y diálogo «Nueva
 
 - **WHEN** el usuario pide el detalle de un juego de la biblioteca en una pantalla estrecha
 - **THEN** el detalle muestra su versión, su release y la descripción del manifiesto cuando exista, aunque la lista oculte esas columnas
+
+### Requirement: Conmutador de normalización conversacional por partida
+
+La interfaz SHALL permitir activar y desactivar la normalización conversacional por partida desde la conversación, con el mismo patrón que la estilización. El estado MUST conservarse a nivel de partida al cambiar entre partidas o recargar la aplicación.
+
+#### Scenario: Conmutador en la conversación
+
+- **WHEN** el usuario desactiva la normalización conversacional en una partida
+- **THEN** las entradas siguientes de esa partida no se normalizan con el LLM aunque parezcan conversacionales
+
+#### Scenario: Persistencia por partida
+
+- **WHEN** el usuario desactiva la normalización en la partida A, la deja activada en la partida B y alterna entre ambas partidas o recarga la página
+- **THEN** la partida A conserva la normalización desactivada y la partida B la conserva activada
