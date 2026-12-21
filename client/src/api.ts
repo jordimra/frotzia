@@ -77,6 +77,8 @@ export interface GameDetail {
 export interface TurnView {
   readonly number: number;
   readonly input: string;
+  /** Comando enviado a dfrotz; puede diferir de `input` (normalización, traducción). */
+  readonly command: string;
   readonly rawOutput: string;
   readonly styledOutput: string | null;
   readonly fallbackReason: string | null;

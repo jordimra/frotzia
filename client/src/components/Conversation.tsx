@@ -539,21 +539,33 @@ export function Conversation({
                       <p className="player m-0 whitespace-pre-wrap rounded-2xl bg-zinc-100 px-4 py-2 text-zinc-900">
                         <span>{t.input}</span>
                       </p>
-                      {/* La edición de mensajes queda deshabilitada en solo lectura (D3). */}
-                      {detail.savesSupported && !readOnly && (
-                        <button
-                          type="button"
-                          aria-label={dict.edit}
-                          title={dict.edit}
-                          disabled={busy}
-                          onClick={() =>
-                            setEditing({ turn: t.number, text: originalInput(t.number) })
-                          }
-                          className="rounded p-1 text-zinc-400 opacity-0 hover:text-zinc-800 focus-visible:opacity-100 group-hover:opacity-100 no-hover:opacity-100 disabled:opacity-0"
-                        >
-                          <PencilIcon />
-                        </button>
-                      )}
+                      {/* Comando enviado junto al control de edición cuando difiere de la entrada
+                          registrada: misma visibilidad por hover que el icono (D4). */}
+                      <div className="flex max-w-full items-center gap-1">
+                        {t.command !== t.input && (
+                          <span
+                            className="min-w-0 truncate text-xs text-zinc-400 opacity-0 group-hover:opacity-100 no-hover:opacity-100"
+                            title={t.command}
+                          >
+                            {t.command}
+                          </span>
+                        )}
+                        {/* La edición de mensajes queda deshabilitada en solo lectura (D3). */}
+                        {detail.savesSupported && !readOnly && (
+                          <button
+                            type="button"
+                            aria-label={dict.edit}
+                            title={dict.edit}
+                            disabled={busy}
+                            onClick={() =>
+                              setEditing({ turn: t.number, text: originalInput(t.number) })
+                            }
+                            className="rounded p-1 text-zinc-400 opacity-0 hover:text-zinc-800 focus-visible:opacity-100 group-hover:opacity-100 no-hover:opacity-100 disabled:opacity-0"
+                          >
+                            <PencilIcon />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   )
                 )}

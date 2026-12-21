@@ -44,12 +44,12 @@ function opts(
 describe("resolveInput", () => {
   it("envía tal cual cuando playerLanguage coincide con gameLanguage", async () => {
     const res = await resolveInput(opts({ rawInput: "x lamp", playerLanguage: "en" }));
-    expect(res).toEqual({ kind: "send", command: "x lamp" });
+    expect(res).toEqual({ kind: "send", command: "x lamp", sanitizedInput: "x lamp" });
   });
 
   it("traduce cuando los idiomas difieren", async () => {
     const res = await resolveInput(opts({ translate: tr() }));
-    expect(res).toEqual({ kind: "send", command: "open mailbox" });
+    expect(res).toEqual({ kind: "send", command: "open mailbox", sanitizedInput: "abre el buzón" });
   });
 
   it("en modo auto y mismo idioma detectado respeta la entrada original", async () => {
@@ -61,7 +61,7 @@ describe("resolveInput", () => {
         translate: tr({ sourceLanguage: "es", command: "east" }),
       }),
     );
-    expect(res).toEqual({ kind: "send", command: "e" });
+    expect(res).toEqual({ kind: "send", command: "e", sanitizedInput: "e" });
   });
 
   it("pide desambiguación si la traducción es ambigua y no envía nada", async () => {
@@ -143,7 +143,11 @@ describe("resolveInput", () => {
         }),
       }),
     );
-    expect(res).toEqual({ kind: "send", command: "open mailbox" });
+    expect(res).toEqual({
+      kind: "send",
+      command: "open mailbox",
+      sanitizedInput: "abre el buzón",
+    });
   });
 
   it("colapsa al comando principal cuando solo queda una candidata distinta", async () => {
@@ -155,19 +159,27 @@ describe("resolveInput", () => {
         }),
       }),
     );
-    expect(res).toEqual({ kind: "send", command: "open mailbox" });
+    expect(res).toEqual({
+      kind: "send",
+      command: "open mailbox",
+      sanitizedInput: "abre el buzón",
+    });
   });
 
   it("ambiguous con candidatas vacías envía el comando principal", async () => {
     const res = await resolveInput(
       opts({ translate: tr({ ambiguous: true, confidence: 0.2, alternatives: [] }) }),
     );
-    expect(res).toEqual({ kind: "send", command: "open mailbox" });
+    expect(res).toEqual({
+      kind: "send",
+      command: "open mailbox",
+      sanitizedInput: "abre el buzón",
+    });
   });
 
   it("envía sin traducir cuando el idioma del juego es desconocido", async () => {
     const res = await resolveInput(opts({ gameLanguage: { code: null }, rawInput: "look" }));
-    expect(res).toEqual({ kind: "send", command: "look" });
+    expect(res).toEqual({ kind: "send", command: "look", sanitizedInput: "look" });
   });
 
   it("rechaza una respuesta del LLM que no cumple el esquema", async () => {
@@ -194,7 +206,11 @@ describe("resolveInput", () => {
         translate: tr({ command: "go north", sourceLanguage: "es" }),
       }),
     );
-    expect(res).toEqual({ kind: "send", command: "go north" });
+    expect(res).toEqual({
+      kind: "send",
+      command: "go north",
+      sanitizedInput: "vamos a intentar avanzar hacia el norte, a ver qué ocurre",
+    });
   });
 
   it("no llama al LLM para un comando corto mismo-idioma con normalización activada", async () => {
@@ -202,7 +218,7 @@ describe("resolveInput", () => {
     const res = await resolveInput(
       opts({ rawInput: "x lamp", playerLanguage: "en", gameLanguage: { code: "en" }, calls }),
     );
-    expect(res).toEqual({ kind: "send", command: "x lamp" });
+    expect(res).toEqual({ kind: "send", command: "x lamp", sanitizedInput: "x lamp" });
     expect(calls.n).toBe(0);
   });
 
@@ -217,7 +233,11 @@ describe("resolveInput", () => {
         calls,
       }),
     );
-    expect(res).toEqual({ kind: "send", command: "vamos a avanzar al norte, a ver qué ocurre" });
+    expect(res).toEqual({
+      kind: "send",
+      command: "vamos a avanzar al norte, a ver qué ocurre",
+      sanitizedInput: "vamos a avanzar al norte, a ver qué ocurre",
+    });
     expect(calls.n).toBe(0);
   });
 
@@ -230,7 +250,11 @@ describe("resolveInput", () => {
         translate: tr({ command: "north", sourceLanguage: "en" }),
       }),
     );
-    expect(res).toEqual({ kind: "send", command: "north" });
+    expect(res).toEqual({
+      kind: "send",
+      command: "north",
+      sanitizedInput: "let's try to go north and see what happens",
+    });
   });
 
   it("hace fallback silencioso a la entrada cruda sin LLM configurado", async () => {
@@ -242,7 +266,11 @@ describe("resolveInput", () => {
         translate: new LlmUnavailableError(),
       }),
     );
-    expect(res).toEqual({ kind: "send", command: "let's try to go north" });
+    expect(res).toEqual({
+      kind: "send",
+      command: "let's try to go north",
+      sanitizedInput: "let's try to go north",
+    });
   });
 
   it("hace fallback con aviso cuando el límite se agota normalizando", async () => {
@@ -257,6 +285,7 @@ describe("resolveInput", () => {
     expect(res).toEqual({
       kind: "send",
       command: "let's try to go north",
+      sanitizedInput: "let's try to go north",
       normalizedFallback: true,
     });
   });
@@ -273,6 +302,7 @@ describe("resolveInput", () => {
     expect(res).toEqual({
       kind: "send",
       command: "let's try to go north",
+      sanitizedInput: "let's try to go north",
       normalizedFallback: true,
     });
   });
@@ -289,6 +319,7 @@ describe("resolveInput", () => {
     expect(res).toEqual({
       kind: "send",
       command: "let's try to go north",
+      sanitizedInput: "let's try to go north",
       normalizedFallback: true,
     });
   });

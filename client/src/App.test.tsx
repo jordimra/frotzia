@@ -202,7 +202,16 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     finished: false,
     status: "ready" as const,
     activeTurn: 0,
-    turns: [{ number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null }],
+    turns: [
+      {
+        number: 0,
+        input: "",
+        command: "",
+        rawOutput: "Intro",
+        styledOutput: null,
+        fallbackReason: null,
+      },
+    ],
   };
 
   it("«Buscar» junto al panel y «Biblioteca» debajo de «Nueva partida», ambos activos", async () => {
@@ -370,7 +379,16 @@ describe("App: búsqueda global en un modal (move-search-to-modal)", () => {
     finished: false,
     status: "ready" as const,
     activeTurn: 0,
-    turns: [{ number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null }],
+    turns: [
+      {
+        number: 0,
+        input: "",
+        command: "",
+        rawOutput: "Intro",
+        styledOutput: null,
+        fallbackReason: null,
+      },
+    ],
   };
 
   function mockLoggedIn(games: GameItem[]): void {
@@ -468,7 +486,16 @@ describe("App: biblioteca de juegos (add-game-library)", () => {
     finished: false,
     status: "ready" as const,
     activeTurn: 0,
-    turns: [{ number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null }],
+    turns: [
+      {
+        number: 0,
+        input: "",
+        command: "",
+        rawOutput: "Intro",
+        styledOutput: null,
+        fallbackReason: null,
+      },
+    ],
   };
 
   function mockLoggedIn(): void {
@@ -648,7 +675,16 @@ describe("App: crear partida con configuración inicial", () => {
     finished: false,
     status: "ready" as const,
     activeTurn: 0,
-    turns: [{ number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null }],
+    turns: [
+      {
+        number: 0,
+        input: "",
+        command: "",
+        rawOutput: "Intro",
+        styledOutput: null,
+        fallbackReason: null,
+      },
+    ],
   };
 
   function mockLoggedIn(): void {
@@ -1045,7 +1081,16 @@ describe("App: archivo de partidas (add-session-archive)", () => {
     finished: false,
     status: "ready" as const,
     activeTurn: 1,
-    turns: [{ number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null }],
+    turns: [
+      {
+        number: 0,
+        input: "",
+        command: "",
+        rawOutput: "Intro",
+        styledOutput: null,
+        fallbackReason: null,
+      },
+    ],
   };
 
   it("archivar la partida abierta la vuelve de solo lectura; desarchivar la restaura", async () => {
@@ -1374,7 +1419,16 @@ describe("App: atajos de teclado (add-keyboard-shortcuts)", () => {
     finished: false,
     status: "ready" as const,
     activeTurn: 0,
-    turns: [{ number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null }],
+    turns: [
+      {
+        number: 0,
+        input: "",
+        command: "",
+        rawOutput: "Intro",
+        styledOutput: null,
+        fallbackReason: null,
+      },
+    ],
   };
 
   function mockEmpty(): void {

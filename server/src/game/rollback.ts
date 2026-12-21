@@ -97,7 +97,8 @@ function fail(
 /**
  * Edita la entrada del turno k (k ≥ 1): rollback al save de k-1 y la entrada editada como turno k.
  * Las deps son las del orquestador completo (`TurnDeps`): la reejecución estiliza igual que un
- * turno normal (fix-edit-turn-parity, D1).
+ * turno normal (fix-edit-turn-parity, D1). `input` es el comando reejecutado y `originalInput` la
+ * entrada del jugador registrada en el turno (por defecto, el comando).
  */
 export async function editTurn(
   deps: TurnDeps,
@@ -106,6 +107,7 @@ export async function editTurn(
   input: string,
   old: LiveGame,
   opts: RestoreOptions,
+  originalInput?: string,
 ): Promise<
   | {
       readonly ok: true;
@@ -122,7 +124,7 @@ export async function editTurn(
 
   const rolled = await rollbackTo(deps, sessionId, k - 1, old, opts);
   if (!rolled.ok) return rolled;
-  const turn = await runTurn(deps, sessionId, input, rolled.live);
+  const turn = await runTurn(deps, sessionId, input, rolled.live, originalInput);
   return { ok: true, live: rolled.live, turn, notices: rolled.notices };
 }
 

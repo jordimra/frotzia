@@ -27,6 +27,8 @@ export type ResolveInputResult =
   | {
       readonly kind: "send";
       readonly command: string;
+      /** La entrada del jugador saneada: lo que se registra como entrada del turno (D1). */
+      readonly sanitizedInput: string;
       /** La normalización conversacional no pudo completarse y se envió la entrada cruda (D6). */
       readonly normalizedFallback?: boolean;
     }
@@ -62,35 +64,45 @@ export async function resolveInput(opts: ResolveInputOptions): Promise<ResolveIn
 
   const gameCode = opts.gameLanguage.code;
   if (gameCode === null) {
-    return { kind: "send", command: sanitized.command };
+    return { kind: "send", command: sanitized.command, sanitizedInput: sanitized.command };
   }
   if (opts.playerLanguage === gameCode) {
     if (!opts.normalizationEnabled || !looksConversational(sanitized.command, gameCode)) {
-      return { kind: "send", command: sanitized.command };
+      return { kind: "send", command: sanitized.command, sanitizedInput: sanitized.command };
     }
     // Normalización conversacional mismo-idioma (D4): la entrada cruda es interpretable por el
     // parser, así que sin LLM configurado el fallback es silencioso y el resto se notifica (D6).
     const outcome = await translateOnce(opts, sanitized.command, gameCode);
     if (!outcome.ok) {
       if (outcome.reason === "unavailable") {
-        return { kind: "send", command: sanitized.command };
+        return { kind: "send", command: sanitized.command, sanitizedInput: sanitized.command };
       }
-      return { kind: "send", command: sanitized.command, normalizedFallback: true };
+      return {
+        kind: "send",
+        command: sanitized.command,
+        sanitizedInput: sanitized.command,
+        normalizedFallback: true,
+      };
     }
     const clarified = clarifyIfAmbiguous(opts, outcome.translation, sanitized.command);
     if (clarified) return clarified;
     const finalCommand = sanitizeCommand(outcome.translation.command, opts.maxInputChars);
     if (!finalCommand.ok) {
-      return { kind: "send", command: sanitized.command, normalizedFallback: true };
+      return {
+        kind: "send",
+        command: sanitized.command,
+        sanitizedInput: sanitized.command,
+        normalizedFallback: true,
+      };
     }
-    return { kind: "send", command: finalCommand.command };
+    return { kind: "send", command: finalCommand.command, sanitizedInput: sanitized.command };
   }
 
   const outcome = await translateOnce(opts, sanitized.command, gameCode);
   if (!outcome.ok) {
     // Sin LLM configurado la entrada se envía tal cual (runtime-config): no hay traducción posible.
     if (outcome.reason === "unavailable") {
-      return { kind: "send", command: sanitized.command };
+      return { kind: "send", command: sanitized.command, sanitizedInput: sanitized.command };
     }
     if (outcome.reason === "limited") {
       return { kind: "rejected", error: "llm_limited", limit: outcome.limit };
@@ -113,7 +125,7 @@ export async function resolveInput(opts: ResolveInputOptions): Promise<ResolveIn
   const commandSource = useOriginal ? sanitized.command : translation.command;
   const finalCommand = sanitizeCommand(commandSource, opts.maxInputChars);
   if (!finalCommand.ok) return { kind: "rejected", error: "translation_invalid" };
-  return { kind: "send", command: finalCommand.command };
+  return { kind: "send", command: finalCommand.command, sanitizedInput: sanitized.command };
 }
 
 /** Llama al proveedor y valida el esquema; traduce los fallos a una causa tipificada (D6). */

@@ -36,11 +36,26 @@ function detailWith(turns: SessionDetail["turns"]): SessionDetail {
 }
 
 const base: SessionDetail["turns"] = [
-  { number: 0, input: "", rawOutput: "Intro", styledOutput: null, fallbackReason: null },
-  { number: 1, input: "north", rawOutput: "Forest", styledOutput: "Bosque", fallbackReason: null },
+  {
+    number: 0,
+    input: "",
+    command: "",
+    rawOutput: "Intro",
+    styledOutput: null,
+    fallbackReason: null,
+  },
+  {
+    number: 1,
+    input: "north",
+    command: "north",
+    rawOutput: "Forest",
+    styledOutput: "Bosque",
+    fallbackReason: null,
+  },
   {
     number: 2,
     input: "look",
+    command: "look",
     rawOutput: "<script>alert(1)</script>",
     styledOutput: null,
     fallbackReason: "validation_failed",
@@ -161,6 +176,7 @@ describe("Conversation: streaming (11.3)", () => {
           {
             number: 3,
             input: "look",
+            command: "look",
             rawOutput: "Hello",
             styledOutput: "Hola",
             fallbackReason: null,
@@ -196,6 +212,7 @@ describe("Conversation: streaming (11.3)", () => {
           {
             number: 3,
             input: "look",
+            command: "look",
             rawOutput: "Hello",
             styledOutput: null,
             fallbackReason: "provider_unavailable",
@@ -345,6 +362,7 @@ describe("Conversation: indicador de progreso de estilización", () => {
           {
             number: 3,
             input: "look",
+            command: "look",
             rawOutput: "Hello",
             styledOutput: "Hola",
             fallbackReason: null,
@@ -706,6 +724,7 @@ describe("Conversation: edición (11.4)", () => {
           {
             number: 2,
             input: "south",
+            command: "south",
             rawOutput: "Final",
             styledOutput: "Final estilado",
             fallbackReason: null,
@@ -968,5 +987,42 @@ describe("Conversation: partida archivada en solo lectura (add-session-archive, 
     // (fix-touch-action-visibility).
     expect(editButtons[0]!.className).toContain("no-hover:opacity-100");
     expect(screen.queryByText(dict.archivedReadOnly)).toBeNull();
+  });
+});
+
+describe("Conversation: comando enviado junto a la edición (preserve-original-input, D4)", () => {
+  it("muestra el comando cuando difiere de la entrada, con la visibilidad por hover del edit", async () => {
+    vi.mocked(api.getSession).mockResolvedValue(
+      detailWith([
+        ...base,
+        {
+          number: 3,
+          input: "mira el poster y luego elmacetero",
+          command: "examine poster",
+          rawOutput: "Hello",
+          styledOutput: null,
+          fallbackReason: null,
+        },
+      ]),
+    );
+    await open();
+    const command = screen.getByText("examine poster");
+    // Oculto hasta el hover; siempre visible sin soporte de hover, como el icono de edición.
+    expect(command.className).toContain("opacity-0");
+    expect(command.className).toContain("group-hover:opacity-100");
+    expect(command.className).toContain("no-hover:opacity-100");
+    // El title completo respalda el texto truncado.
+    expect(command.getAttribute("title")).toBe("examine poster");
+    // Junto al control de edición del mismo turno.
+    const turn = command.closest("li");
+    expect(turn).toBeTruthy();
+    expect(within(turn!).getByRole("button", { name: dict.edit })).toBeTruthy();
+  });
+
+  it("no muestra comando adicional cuando coincide con la entrada", async () => {
+    await open();
+    // El fixture base tiene los turnos 1 y 2 con command == input: solo se muestra la entrada.
+    expect(screen.getAllByText("north").length).toBe(1);
+    expect(screen.getAllByText("look").length).toBe(1);
   });
 });

@@ -115,6 +115,36 @@ describe("orquestador de turno (integración)", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
+  it("el turno registra la entrada original del jugador y el comando enviado", async () => {
+    const sid = await createSession();
+    const dir = await mkdtemp(join(tmpdir(), "frotzia-turn-input-"));
+    const fake = {
+      send: async () => ({ output: "The end of story.", endReason: "prompt", truncated: false }),
+    };
+    const live = {
+      interpreter: fake as unknown as Interpreter,
+      story,
+      saveVerb: "save",
+      saveDir: dir,
+      savesSupported: false,
+    } satisfies LiveGame;
+
+    // Con `originalInput` (comando normalizado o traducido): entrada y comando se conservan por
+    // separado. Sin `originalInput`, la entrada registrada es el comando.
+    const one = await runTurn({ client: conn.client, repos }, sid, "north", live, "mirar el mapa");
+    expect(one).toMatchObject({ ok: true, turnNumber: 0 });
+    const two = await runTurn({ client: conn.client, repos }, sid, "look", live);
+    expect(two).toMatchObject({ ok: true, turnNumber: 1 });
+
+    const first = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 0 });
+    expect(first?.input).toBe("mirar el mapa");
+    expect(first?.command).toBe("north");
+    const second = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 1 });
+    expect(second?.input).toBe("look");
+    expect(second?.command).toBe("look");
+    await rm(dir, { recursive: true, force: true });
+  });
+
   it("el turno 0 de un juego sin guardado se persiste sin save", async () => {
     const sid = await createSession();
     const dir = await mkdtemp(join(tmpdir(), "frotzia-start-nosave-"));

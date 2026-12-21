@@ -916,6 +916,8 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
           return { status: 200, body: { kind: "clarify", alternatives: resolution.alternatives } };
         }
         const command = resolution.command;
+        // La entrada registrada es el texto editado, aunque la resolución cambie el comando.
+        const originalInput = resolution.sanitizedInput;
         // Fallback de normalización (add-input-normalization, D6): la edición se aplica con la
         // entrada cruda y se avisa de que no se normalizó.
         const normalizedFallback = resolution.normalizedFallback === true;
@@ -929,6 +931,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
             command,
             slot.live,
             restoreOptsOf(deps, game, session._id),
+            originalInput,
           );
           if (!edited.ok) {
             console.error(`[edición] partida ${session._id}, turno ${n}:`, {
@@ -1137,6 +1140,9 @@ async function handleInput(r: InputRequest): Promise<Reply> {
   // La configuración efectiva del usuario se resuelve una vez por turno (defaults + overrides).
   const settings = await deps.settingsFor(session.userId);
   let command: string;
+  // La entrada registrada en el turno: lo que escribió el jugador, aunque el comando difiera
+  // (normalización, traducción). En la vía `resolved` la entrada es el comando elegido.
+  let originalInput: string;
   let normalizedFallback = false;
   if (r.resolved) {
     // Entrada ya resuelta (elección de una alternativa de desambiguación, design D4): el comando
@@ -1145,6 +1151,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
     const sanitized = sanitizeCommand(r.input, deps.maxInputChars);
     if (!sanitized.ok) return { status: 400, body: { error: sanitized.error } };
     command = sanitized.command;
+    originalInput = sanitized.command;
   } else {
     const translation = await resolveInput({
       rawInput: r.input,
@@ -1161,6 +1168,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
       return { status: 200, body: { kind: "clarify", alternatives: translation.alternatives } };
     }
     command = translation.command;
+    originalInput = translation.sanitizedInput;
     normalizedFallback = translation.normalizedFallback === true;
   }
 
@@ -1170,6 +1178,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
       session._id,
       command,
       slot.live,
+      originalInput,
     );
     let languageChanged = false;
     if (turn.ok) {
@@ -1354,6 +1363,8 @@ function editStatus(reason: string): number {
 interface TurnRow {
   number: number;
   input: string;
+  /** Comando enviado a dfrotz; puede diferir de `input` (normalización, traducción). */
+  command: string;
   rawOutput: string;
   styledOutput?: string | undefined;
   fallbackReason?: string | undefined;
@@ -1364,6 +1375,7 @@ function turnView(t: TurnRow | null | undefined, suppress = false) {
   return {
     number: t.number,
     input: t.input,
+    command: t.command,
     rawOutput: t.rawOutput,
     styledOutput: t.styledOutput ?? null,
     fallbackReason: suppress ? null : (t.fallbackReason ?? null),

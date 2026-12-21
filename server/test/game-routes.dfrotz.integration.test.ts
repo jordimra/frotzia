@@ -355,9 +355,10 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
         const persisted = await conn.db
           .collection("turns")
           .findOne({ playSessionId: esid, number: 1 });
-        // El comando reejecutado y persistido es la traducción ("south"), no "sur".
+        // El comando reejecutado es la traducción ("south"); la entrada registrada es el texto
+        // editado ("sur").
         expect(persisted?.command).toBe("south");
-        expect(persisted?.input).toBe("south");
+        expect(persisted?.input).toBe("sur");
         const del = await call("DELETE", `/sessions/${esid}`);
         expect(del.statusCode).toBe(204);
       } finally {

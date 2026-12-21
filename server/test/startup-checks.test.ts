@@ -84,7 +84,7 @@ describe("sin LLM configurado (runtime-config, 3.1)", () => {
       confidenceThreshold: 0.7,
       translator: new DisabledLlmProvider(),
     });
-    expect(result).toEqual({ kind: "send", command: "mira" });
+    expect(result).toEqual({ kind: "send", command: "mira", sanitizedInput: "mira" });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

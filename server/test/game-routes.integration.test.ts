@@ -1290,7 +1290,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     });
   });
 
-  it("normalización: la prosa mismo-idioma se normaliza y el turno persiste el comando", async () => {
+  it("normalización: la prosa mismo-idioma se normaliza y el turno conserva la entrada original", async () => {
     translate = async () => ({
       command: "north",
       sourceLanguage: "en",
@@ -1306,8 +1306,22 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     });
     expect(res.statusCode).toBe(200);
     expect(noticeCodes(res.json())).not.toContain("input_not_normalized");
+    // El comando enviado es el normalizado; la entrada registrada es la del jugador.
     const persisted = await conn.db.collection("turns").findOne({ playSessionId: id, number: 1 });
     expect(persisted?.["command"]).toBe("north");
+    expect(persisted?.["input"]).toBe("let's try to go north and see what happens");
+    // El detalle de sesión expone ambos por turno.
+    const detail = (
+      await app.inject({
+        method: "GET",
+        url: `/sessions/${id}`,
+        headers: { cookie: a.cookie },
+      })
+    ).json();
+    expect(detail.turns[1]).toMatchObject({
+      input: "let's try to go north and see what happens",
+      command: "north",
+    });
   });
 
   it("normalización: el fallback envía la entrada cruda y avisa en el turno", async () => {

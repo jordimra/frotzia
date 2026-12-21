@@ -79,12 +79,17 @@ export type TurnOutcome =
 /**
  * Turno del usuario: envía la entrada, guarda y persiste si todo va bien. Si el intérprete falla,
  * no hay salida que persistir y el llamador debe reconstruir la partida desde el último save.
+ *
+ * `input` es el comando enviado a dfrotz; `originalInput` es la entrada del jugador tal como la
+ * escribió (saneada), que se registra como entrada del turno aunque el comando difiera
+ * (normalización, traducción). Si se omite, la entrada registrada es el propio comando.
  */
 export async function runTurn(
   deps: TurnDeps,
   sessionId: string,
   input: string,
   live: LiveGame,
+  originalInput?: string,
 ): Promise<TurnOutcome> {
   const session = await deps.repos.playSessions.findById(sessionId);
   if (!session) {
@@ -115,6 +120,7 @@ export async function runTurn(
     expectedVersion: session.version,
     turnNumber: session.activeTurn + 1,
     input,
+    ...(originalInput !== undefined ? { originalInput } : {}),
     rawOutput: played.output,
     stylingEnabled: session.stylingEnabled,
     live,
@@ -155,7 +161,10 @@ interface PersistArgs {
   readonly sessionId: string;
   readonly expectedVersion: number;
   readonly turnNumber: number;
+  /** Comando enviado a dfrotz: se registra como `command` del turno. */
   readonly input: string;
+  /** Entrada del jugador registrada como `input`; por defecto, el comando. */
+  readonly originalInput?: string;
   readonly rawOutput: string;
   readonly stylingEnabled: boolean;
   readonly live: LiveGame;
@@ -227,7 +236,7 @@ async function persistTurn(deps: TurnDeps, args: PersistArgs): Promise<TurnOutco
         {
           playSessionId: args.sessionId,
           number: args.turnNumber,
-          input: args.input,
+          input: args.originalInput ?? args.input,
           command: args.input,
           rawOutput: args.rawOutput,
           ...(styledOutput !== null ? { styledOutput } : {}),
