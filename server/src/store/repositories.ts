@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { Binary, type ClientSession, type Db, type Filter } from "mongodb";
+import { Binary, type ClientSession, type Collection, type Db, type Filter } from "mongodb";
 import type {
   LlmSettingsOverride,
   QuotasOverride,
@@ -214,6 +214,22 @@ function sess(session?: ClientSession): { session?: ClientSession } {
   return session ? { session } : {};
 }
 
+/**
+ * Setter monótono de campo (sin guarda de versión): `updateOne({_id}, {$set: patch})`. El parche
+ * se tipa como `Partial<TDoc>`, de modo que nombre de colección y de campo se comprueban en
+ * compilación en cada llamada.
+ */
+async function setField<TDoc extends { _id: string }>(
+  collection: Collection<TDoc>,
+  id: string,
+  patch: Partial<TDoc>,
+  session?: ClientSession,
+): Promise<void> {
+  // La asignación del filtro no se resuelve para TDoc genérico (mapped type diferido del
+  // driver): la aserción tipada mantiene la comprobación en cada llamada concreta.
+  await collection.updateOne({ _id: id } as Filter<TDoc>, { $set: patch }, sess(session));
+}
+
 interface BootstrapDoc {
   _id: string;
   userId?: string;
@@ -266,6 +282,25 @@ export function createRepositories(db: Db) {
   const userSettings = db.collection<UserSettingsDoc>("userSettings");
   const glossary = db.collection<GlossaryDoc>("glossary");
 
+  /**
+   * Avance optimista de la versión de la partida (guarda compartida, D5): aplica `patch` y
+   * `version+1` solo si el documento sigue en `expectedVersion`. Si otra operación la avanzó
+   * antes, lanza VersionConflictError y no escribe nada.
+   */
+  async function advanceVersionGuarded(
+    id: string,
+    expectedVersion: number,
+    patch: Partial<Pick<PlaySessionDoc, "activeTurn" | "lastActivityAt">>,
+    session?: ClientSession,
+  ): Promise<void> {
+    const res = await playSessions.updateOne(
+      { _id: id, version: expectedVersion },
+      { $set: patch, $inc: { version: 1 } },
+      sess(session),
+    );
+    if (res.matchedCount === 0) throw new VersionConflictError(id, expectedVersion);
+  }
+
   return {
     users: {
       async findByIdentity(provider: string, externalId: string, session?: ClientSession) {
@@ -305,10 +340,10 @@ export function createRepositories(db: Db) {
         return res;
       },
       async setUiLanguage(id: string, uiLanguage: string, session?: ClientSession) {
-        await users.updateOne({ _id: id }, { $set: { uiLanguage } }, sess(session));
+        await setField(users, id, { uiLanguage }, session);
       },
       async setAdmin(id: string, isAdmin: boolean, session?: ClientSession) {
-        await users.updateOne({ _id: id }, { $set: { isAdmin } }, sess(session));
+        await setField(users, id, { isAdmin }, session);
       },
       /** Todos los usuarios (listado de administración), por identificador interno. */
       async list(session?: ClientSession) {
@@ -391,7 +426,7 @@ export function createRepositories(db: Db) {
        * persiste entre arranques.
        */
       async setDisabled(id: string, disabled: boolean, session?: ClientSession) {
-        await games.updateOne({ _id: id }, { $set: { disabled } }, sess(session));
+        await setField(games, id, { disabled }, session);
       },
     },
 
@@ -465,35 +500,31 @@ export function createRepositories(db: Db) {
         return hits;
       },
       async setPlayerLanguage(id: string, playerLanguage: string, session?: ClientSession) {
-        await playSessions.updateOne({ _id: id }, { $set: { playerLanguage } }, sess(session));
+        await setField(playSessions, id, { playerLanguage }, session);
       },
       /** Idioma del juego de la partida (add-session-game-language, D1). */
       async setGameLanguage(id: string, gameLanguage: string, session?: ClientSession) {
-        await playSessions.updateOne({ _id: id }, { $set: { gameLanguage } }, sess(session));
+        await setField(playSessions, id, { gameLanguage }, session);
       },
       /** Activa o desactiva la estilización de la partida (9.4). */
       async setStyling(id: string, stylingEnabled: boolean, session?: ClientSession) {
-        await playSessions.updateOne({ _id: id }, { $set: { stylingEnabled } }, sess(session));
+        await setField(playSessions, id, { stylingEnabled }, session);
       },
       /** Activa o desactiva la normalización conversacional de la partida (add-input-normalization, D2). */
       async setNormalization(id: string, normalizationEnabled: boolean, session?: ClientSession) {
-        await playSessions.updateOne(
-          { _id: id },
-          { $set: { normalizationEnabled } },
-          sess(session),
-        );
+        await setField(playSessions, id, { normalizationEnabled }, session);
       },
       /** Fija o desfija la partida (redesign-main-layout, D3). */
       async setPinned(id: string, pinned: boolean, session?: ClientSession) {
-        await playSessions.updateOne({ _id: id }, { $set: { pinned } }, sess(session));
+        await setField(playSessions, id, { pinned }, session);
       },
       /** Archiva o desarchiva la partida (add-session-archive, D1). */
       async setArchived(id: string, archived: boolean, session?: ClientSession) {
-        await playSessions.updateOne({ _id: id }, { $set: { archived } }, sess(session));
+        await setField(playSessions, id, { archived }, session);
       },
       /** Cambia el título personalizado de la partida (redesign-main-layout, D4). */
       async setCustomTitle(id: string, customTitle: string, session?: ClientSession) {
-        await playSessions.updateOne({ _id: id }, { $set: { customTitle } }, sess(session));
+        await setField(playSessions, id, { customTitle }, session);
       },
       async create(doc: PlaySessionDoc, session?: ClientSession) {
         await playSessions.insertOne(doc, sess(session));
@@ -511,19 +542,14 @@ export function createRepositories(db: Db) {
         patch: Partial<Pick<PlaySessionDoc, "activeTurn" | "lastActivityAt">>,
         session?: ClientSession,
       ) {
-        const res = await playSessions.updateOne(
-          { _id: id, version: expectedVersion },
-          { $set: patch, $inc: { version: 1 } },
-          sess(session),
-        );
-        if (res.matchedCount === 0) throw new VersionConflictError(id, expectedVersion);
+        await advanceVersionGuarded(id, expectedVersion, patch, session);
       },
       async touch(id: string, at: Date, session?: ClientSession) {
-        await playSessions.updateOne({ _id: id }, { $set: { lastActivityAt: at } }, sess(session));
+        await setField(playSessions, id, { lastActivityAt: at }, session);
       },
       /** Marca la partida como terminada (juego sin guardado: proceso perdido o juego acabado). */
       async setFinished(id: string, finished: boolean, session?: ClientSession) {
-        await playSessions.updateOne({ _id: id }, { $set: { finished } }, sess(session));
+        await setField(playSessions, id, { finished }, session);
       },
       /**
        * Fija el estado de preparación (fix-new-game-startup-and-header-title, D1): la tarea de
@@ -538,7 +564,7 @@ export function createRepositories(db: Db) {
       ) {
         const set: { status: PlaySessionStatus; statusError?: string } = { status };
         if (statusError !== undefined) set.statusError = statusError;
-        await playSessions.updateOne({ _id: id }, { $set: set }, sess(session));
+        await setField(playSessions, id, set, session);
       },
       /**
        * Barrido de arranque: las partidas atrapadas en `creating` no tienen tarea viva que las
@@ -651,12 +677,12 @@ export function createRepositories(db: Db) {
           },
           sess(session),
         );
-        const up = await playSessions.updateOne(
-          { _id: playSessionId, version: expectedVersion },
-          { $set: { activeTurn: 0, lastActivityAt: now }, $inc: { version: 1 } },
-          sess(session),
+        await advanceVersionGuarded(
+          playSessionId,
+          expectedVersion,
+          { activeTurn: 0, lastActivityAt: now },
+          session,
         );
-        if (up.matchedCount === 0) throw new VersionConflictError(playSessionId, expectedVersion);
         return _id;
       },
       /** Borra los saves de la partida con número de turno mayor que `afterNumber`. */
