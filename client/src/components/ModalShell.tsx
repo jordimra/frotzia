@@ -35,6 +35,11 @@ interface Props {
    * fijo grande. El resto de modales mantiene la geometría por defecto.
    */
   readonly compact?: boolean;
+  /**
+   * Geometría del panel personalizada en vez de la por defecto o compacta (p. ej. NewGameDialog,
+   * que reduce el ancho a 2/3 del panel compartido manteniendo el resto de la geometría).
+   */
+  readonly panelClassName?: string;
   /** Contenido del panel debajo del título; cada diálogo gestiona su zona de scroll interna. */
   readonly children: ReactNode;
 }
@@ -44,7 +49,15 @@ interface Props {
  * fijo (o compacto con `compact`) y título. Se renderiza en document.body mediante portal para
  * cubrir toda la ventana aunque el panel lateral esté inert (patrón heredado de NewGameDialog).
  */
-export function ModalShell({ titleId, title, titleAccessory, onEscape, compact, children }: Props) {
+export function ModalShell({
+  titleId,
+  title,
+  titleAccessory,
+  onEscape,
+  compact,
+  panelClassName,
+  children,
+}: Props) {
   return createPortal(
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 p-2 md:p-4"
@@ -57,7 +70,7 @@ export function ModalShell({ titleId, title, titleAccessory, onEscape, compact, 
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={compact ? COMPACT_PANEL_CLASS : MODAL_PANEL_CLASS}
+        className={panelClassName ?? (compact ? COMPACT_PANEL_CLASS : MODAL_PANEL_CLASS)}
       >
         {/* Cabecera: título a la izquierda y accesorio opcional a la derecha. */}
         <div className="flex shrink-0 items-center justify-between gap-2">

@@ -126,6 +126,16 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
     );
   });
 
+  it("el panel usa 2/3 del ancho compartido y streaming se alinea a la derecha", () => {
+    const { dialog } = renderDialog();
+    // Ancho reducido a 2/3 del panel compartido (max-w-4xl → 37.5rem), resto de la geometría igual.
+    expect(dialog.className).toContain("max-w-[37.5rem]");
+    expect(dialog.className).toContain("h-[75dvh]");
+    // El checkbox de streaming ocupa la columna derecha de la rejilla bajo md.
+    const streamingLabel = within(dialog).getByText(dict.streaming).parentElement as HTMLElement;
+    expect(streamingLabel.className).toContain("md:col-start-2");
+  });
+
   it("elegir un juego lo marca en la lista sin alterar las opciones", () => {
     const { dialog } = renderDialog();
     fireEvent.click(within(dialog).getByRole("button", { name: /Advent/ }));

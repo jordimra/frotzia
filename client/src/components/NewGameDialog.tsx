@@ -9,6 +9,13 @@ import {
 } from "./game-row-grid.js";
 import { ModalShell } from "./ModalShell.js";
 
+/**
+ * Geometría del panel de «Nueva partida»: la misma del panel compartido pero con el ancho
+ * reducido a 2/3 (max-w-4xl = 56rem → 37.5rem); el contenido gestiona su scroll interno.
+ */
+const NEW_GAME_PANEL_CLASS =
+  "dialog flex h-[75dvh] w-full max-w-[37.5rem] flex-col gap-4 rounded-xl border border-zinc-300 bg-white p-4 shadow-2xl md:p-5";
+
 /** Ajustes iniciales elegidos en el diálogo de nueva partida (chat-styling-progress-and-game-settings, D3). */
 export interface NewGameOptions {
   readonly playerLanguage: string;
@@ -101,6 +108,8 @@ export function NewGameDialog({
     <ModalShell
       titleId="new-game-title"
       title={dict.newGame}
+      // Panel al 2/3 del ancho compartido: la lista de juegos no justifica 56rem.
+      panelClassName={NEW_GAME_PANEL_CLASS}
       // En creación el diálogo está bloqueado (como el botón de cancelación): Escape no cancela.
       onEscape={pending ? undefined : onCancel}
     >
@@ -185,7 +194,8 @@ export function NewGameDialog({
         {games.length > 0 && (
           /* Rejilla de opciones: dos columnas en pantallas anchas con filas que fluyen (5
              opciones: idioma de escritura | estilización / idioma del juego | normalización /
-             streaming, con los dos idiomas a la izquierda y sus desplegables —etiquetas de
+             streaming a la derecha, con los dos idiomas a la izquierda y sus desplegables
+             —etiquetas de
              ancho fijo para que los dos select midan lo mismo—) y una columna en pantallas
              estrechas (add-responsive-ui, D4; add-input-normalization, D9). */
           <div className="grid grid-cols-1 gap-x-4 gap-y-2 md:grid-cols-2">
@@ -235,7 +245,9 @@ export function NewGameDialog({
                 onChange={(e) => setNormalizationEnabled(e.target.checked)}
               />
             </label>
-            <label className="flex min-w-0 items-center justify-between gap-2 text-sm text-zinc-700">
+            {/* Streaming ocupa la segunda columna (derecha) de la tercera fila: `md:col-start-2`
+                lo alinea con estilización y normalización; en una columna se apila como el resto. */}
+            <label className="flex min-w-0 items-center justify-between gap-2 text-sm text-zinc-700 md:col-start-2">
               <span>{dict.streaming}</span>
               <input
                 type="checkbox"
