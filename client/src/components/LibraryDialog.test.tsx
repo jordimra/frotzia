@@ -618,6 +618,44 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
     expect(about?.textContent).toBe("Primera parte.\n\nSegunda parte & más.");
     expect(dialog.textContent).not.toContain("<br>");
   });
+
+  it("la ficha acota su alto y scrollea dentro: la «x» queda fija fuera del scroll", async () => {
+    vi.mocked(api.searchIfdb).mockResolvedValue({
+      results: [
+        {
+          tuid: "abc123",
+          title: "Mi juego",
+          author: "Ana",
+          devsys: "Z-machine",
+          year: null,
+          rating: null,
+        },
+      ],
+    });
+    vi.mocked(api.getIfdbGame).mockResolvedValue({
+      ...ifdbGame,
+      description: "Texto largo. ".repeat(60),
+    });
+    const { dialog } = renderDialog();
+    openIfdbTab(dialog);
+    fireEvent.change(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
+      target: { value: "juego" },
+    });
+    await clickResultRow(dialog, "Mi juego");
+    await waitFor(() => expect(api.getIfdbGame).toHaveBeenCalledWith("abc123"));
+    // La ficha limita su alto (el contenido largo no desborda el modal) y scrollea dentro de sí.
+    const close = within(dialog).getByRole("button", { name: `${dict.close}: Mi juego` });
+    const card = close.parentElement as HTMLElement;
+    expect(card.className).toContain("max-h-");
+    const scroller = card.querySelector(".overflow-y-auto") as HTMLElement;
+    expect(scroller).toBeTruthy();
+    // La «x» queda fuera del scroll: siempre visible al recorrer una ficha larga.
+    expect(scroller.contains(close)).toBe(false);
+    // La descripción ya no scrollea por separado: una única superficie de scroll en la ficha.
+    expect(dialog.querySelector(".whitespace-pre-line")?.className).not.toContain(
+      "overflow-y-auto",
+    );
+  });
 });
 
 describe("ifdbDescriptionToText (enrich-ifdb-data)", () => {

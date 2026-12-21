@@ -376,7 +376,8 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
       {!searching && !searchError && query.trim() !== "" && results.length === 0 && (
         <p className="m-0 text-sm text-zinc-500">{dict.ifdbNoResults}</p>
       )}
-      {/* Resultados: la única zona con scroll del panel; la ficha va fija abajo (redesign-ifdb-view). */}
+      {/* Resultados: la zona de scroll del listado; la ficha va fija abajo y scrollea dentro de sí
+            misma si su contenido excede el tope (redesign-ifdb-view). */}
       <ul className="m-0 flex min-h-0 flex-1 list-none flex-col gap-1 overflow-y-auto p-0">
         {results.map((r) => {
           const selected = selectedTuid === r.tuid;
@@ -426,9 +427,11 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
         })}
       </ul>
       {/* Ficha del juego seleccionado: panel fijo abajo del modal, misma geometría que la ficha
-            del catálogo local; su «x» cierra la ficha y deselecciona la fila. */}
+            del catálogo local; su «x» cierra la ficha y deselecciona la fila. Con contenido largo
+            (metadatos, etiquetas o descripción extensas) el alto se acota y el contenido scrollea
+            dentro de la ficha; la «x» queda fija, fuera del scroll. */}
       {selectedTuid !== null && game !== null && (
-        <div className="relative shrink-0 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2">
+        <div className="relative flex max-h-[55%] shrink-0 flex-col rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2">
           <button
             type="button"
             aria-label={`${dict.close}: ${game.title}`}
@@ -442,123 +445,125 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
           >
             <CloseIcon />
           </button>
-          <div className="flex gap-3">
-            {game.coverArtUrl !== null && (
-              <img
-                src={game.coverArtUrl}
-                alt=""
-                width={48}
-                height={64}
-                loading="lazy"
-                onError={(e) => {
-                  e.currentTarget.style.display = "none";
-                }}
-                className="h-16 w-12 shrink-0 rounded object-cover"
-              />
-            )}
-            <div className="min-w-0 flex-1">
-              <p className="m-0 pr-7 text-sm font-medium text-zinc-900">{game.title}</p>
-              <dl className="m-0 mt-1 flex flex-col gap-1 text-sm">
-                {game.author !== "" && (
-                  <div className="flex gap-2">
-                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbAuthor}</dt>
-                    <dd className="m-0 text-zinc-900">{game.author}</dd>
-                  </div>
-                )}
-                {game.format !== null && (
-                  <div className="flex gap-2">
-                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbSystem}</dt>
-                    <dd className="m-0 text-zinc-900">{game.format}</dd>
-                  </div>
-                )}
-                {game.series !== null && (
-                  <div className="flex gap-2">
-                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbSeries}</dt>
-                    <dd className="m-0 text-zinc-900">{game.series}</dd>
-                  </div>
-                )}
-                {yearOf(game.firstPublished) !== null && (
-                  <div className="flex gap-2">
-                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbYear}</dt>
-                    <dd className="m-0 text-zinc-900">{yearOf(game.firstPublished)}</dd>
-                  </div>
-                )}
-                {game.genre !== null && (
-                  <div className="flex gap-2">
-                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbGenre}</dt>
-                    <dd className="m-0 text-zinc-900">{game.genre}</dd>
-                  </div>
-                )}
-                {game.language !== null && (
-                  <div className="flex gap-2">
-                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbLanguage}</dt>
-                    <dd className="m-0 text-zinc-900">{languageName(game.language)}</dd>
-                  </div>
-                )}
-                {game.tags.length > 0 && (
-                  <div className="flex gap-2">
-                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbTags}</dt>
-                    <dd className="m-0 text-zinc-900">{game.tags.join(", ")}</dd>
-                  </div>
-                )}
-                {game.rating !== null && (
-                  <div className="flex gap-2">
-                    <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbRating}</dt>
-                    <dd className="m-0 text-zinc-900" title={dict.ifdbRatingsCount}>
-                      ★ {formatStars(game.rating)}/5
-                      {game.ratingCount > 0 ? ` (${String(game.ratingCount)})` : ""}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            </div>
-          </div>
-          {game.description !== undefined && (
-            <div className="mt-2">
-              <p className="m-0 text-xs font-medium uppercase tracking-wide text-zinc-500">
-                {dict.ifdbAbout}
-              </p>
-              <div className="mt-1 max-h-36 overflow-y-auto whitespace-pre-line text-sm text-zinc-800">
-                {ifdbDescriptionToText(game.description)}
+          <div className="min-h-0 overflow-y-auto">
+            <div className="flex gap-3">
+              {game.coverArtUrl !== null && (
+                <img
+                  src={game.coverArtUrl}
+                  alt=""
+                  width={48}
+                  height={64}
+                  loading="lazy"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                  className="h-16 w-12 shrink-0 rounded object-cover"
+                />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="m-0 pr-7 text-sm font-medium text-zinc-900">{game.title}</p>
+                <dl className="m-0 mt-1 flex flex-col gap-1 text-sm">
+                  {game.author !== "" && (
+                    <div className="flex gap-2">
+                      <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbAuthor}</dt>
+                      <dd className="m-0 text-zinc-900">{game.author}</dd>
+                    </div>
+                  )}
+                  {game.format !== null && (
+                    <div className="flex gap-2">
+                      <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbSystem}</dt>
+                      <dd className="m-0 text-zinc-900">{game.format}</dd>
+                    </div>
+                  )}
+                  {game.series !== null && (
+                    <div className="flex gap-2">
+                      <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbSeries}</dt>
+                      <dd className="m-0 text-zinc-900">{game.series}</dd>
+                    </div>
+                  )}
+                  {yearOf(game.firstPublished) !== null && (
+                    <div className="flex gap-2">
+                      <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbYear}</dt>
+                      <dd className="m-0 text-zinc-900">{yearOf(game.firstPublished)}</dd>
+                    </div>
+                  )}
+                  {game.genre !== null && (
+                    <div className="flex gap-2">
+                      <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbGenre}</dt>
+                      <dd className="m-0 text-zinc-900">{game.genre}</dd>
+                    </div>
+                  )}
+                  {game.language !== null && (
+                    <div className="flex gap-2">
+                      <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbLanguage}</dt>
+                      <dd className="m-0 text-zinc-900">{languageName(game.language)}</dd>
+                    </div>
+                  )}
+                  {game.tags.length > 0 && (
+                    <div className="flex gap-2">
+                      <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbTags}</dt>
+                      <dd className="m-0 text-zinc-900">{game.tags.join(", ")}</dd>
+                    </div>
+                  )}
+                  {game.rating !== null && (
+                    <div className="flex gap-2">
+                      <dt className="w-40 shrink-0 text-zinc-500">{dict.ifdbRating}</dt>
+                      <dd className="m-0 text-zinc-900" title={dict.ifdbRatingsCount}>
+                        ★ {formatStars(game.rating)}/5
+                        {game.ratingCount > 0 ? ` (${String(game.ratingCount)})` : ""}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
               </div>
             </div>
-          )}
-          {game.downloads.length > 0 && (
-            <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
-              {game.downloads.map((d, i) => (
-                <li key={`${d.url}-${String(i)}`} className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-sm text-zinc-800">
-                    {d.title ?? d.url}
-                  </span>
-                  {d.downloadable ? (
-                    <button
-                      type="button"
-                      disabled={downloading !== null}
-                      aria-label={`${dict.ifdbDownload}: ${d.title ?? d.url}`}
-                      onClick={() => void download(i)}
-                      className="shrink-0 rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
-                    >
-                      {downloading === i ? dict.ifdbDownloading : dict.ifdbDownload}
-                    </button>
-                  ) : (
-                    <a
-                      href={d.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="shrink-0 rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
-                    >
-                      {dict.ifdbExternalLink}
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {downloadError && (
-            <p role="alert" className="m-0 text-sm text-red-700">
-              {dict.ifdbDownloadError}
-            </p>
-          )}
+            {game.description !== undefined && (
+              <div className="mt-2">
+                <p className="m-0 text-xs font-medium uppercase tracking-wide text-zinc-500">
+                  {dict.ifdbAbout}
+                </p>
+                <div className="mt-1 whitespace-pre-line text-sm text-zinc-800">
+                  {ifdbDescriptionToText(game.description)}
+                </div>
+              </div>
+            )}
+            {game.downloads.length > 0 && (
+              <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0">
+                {game.downloads.map((d, i) => (
+                  <li key={`${d.url}-${String(i)}`} className="flex items-center gap-2">
+                    <span className="min-w-0 flex-1 truncate text-sm text-zinc-800">
+                      {d.title ?? d.url}
+                    </span>
+                    {d.downloadable ? (
+                      <button
+                        type="button"
+                        disabled={downloading !== null}
+                        aria-label={`${dict.ifdbDownload}: ${d.title ?? d.url}`}
+                        onClick={() => void download(i)}
+                        className="shrink-0 rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
+                      >
+                        {downloading === i ? dict.ifdbDownloading : dict.ifdbDownload}
+                      </button>
+                    ) : (
+                      <a
+                        href={d.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="shrink-0 rounded-md border border-zinc-300 px-2 py-1 text-xs text-zinc-700 hover:bg-zinc-100"
+                      >
+                        {dict.ifdbExternalLink}
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {downloadError && (
+              <p role="alert" className="m-0 text-sm text-red-700">
+                {dict.ifdbDownloadError}
+              </p>
+            )}
+          </div>
         </div>
       )}
     </div>
