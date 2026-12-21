@@ -164,9 +164,16 @@ afterEach(() => {
 });
 
 /** Renderiza el diálogo (usuario actual u1) y espera a que carguen los datos. */
-async function openDialog(games: GameItem[] = GAMES) {
+async function openDialog(games: GameItem[] = GAMES, onGamesChanged?: () => void) {
   mockAll(games);
-  render(<AdminDialog dict={dict} currentUserId="u1" onCancel={vi.fn()} />);
+  render(
+    <AdminDialog
+      dict={dict}
+      currentUserId="u1"
+      onCancel={vi.fn()}
+      onGamesChanged={onGamesChanged}
+    />,
+  );
   const dialog = await screen.findByRole("dialog");
   await waitFor(() => expect(within(dialog).getByText("Ana")).toBeTruthy());
   return dialog;
@@ -346,7 +353,8 @@ describe("AdminDialog: juegos", () => {
 
   it("deshabilitar un juego exige aviso y confirmación con el título exacto (D5)", async () => {
     vi.mocked(api.setGameDisabled).mockResolvedValue({ gameId: "advent", disabled: true });
-    const dialog = await openDialog();
+    const onGamesChanged = vi.fn();
+    const dialog = await openDialog(GAMES, onGamesChanged);
     clickTab(dialog, dict.adminTabGames);
     // El botón es visible en dispositivos sin hover (fix-touch-action-visibility).
     const disable = within(dialog).getByRole("button", { name: dict.disableGame });
@@ -368,33 +376,45 @@ describe("AdminDialog: juegos", () => {
     expect(confirm).toHaveProperty("disabled", false);
     fireEvent.click(confirm);
     await waitFor(() => expect(api.setGameDisabled).toHaveBeenCalledWith("advent", true));
-    // La fila queda marcada: etiqueta de deshabilitado (el título se atenúa).
-    expect(await within(dialog).findByText(dict.gameDisabled)).toBeTruthy();
+    // La fila queda marcada solo con el título atenuado: sin etiqueta «deshabilitado» que
+    // tape el título; la acción pasa a «Habilitar».
+    expect(await within(dialog).findByRole("button", { name: dict.enableGame })).toBeTruthy();
+    expect(within(dialog).getByText("Advent").className).toContain("text-zinc-400");
+    // La app se entera para refrescar el readOnly de las filas del panel lateral.
+    expect(onGamesChanged).toHaveBeenCalledTimes(1);
   });
 
   it("habilitar un juego deshabilitado es una acción directa", async () => {
     vi.mocked(api.setGameDisabled).mockResolvedValue({ gameId: "off", disabled: false });
-    const dialog = await openDialog([
-      {
-        id: "off",
-        title: "Off",
-        savesSupported: true,
-        version: 5,
-        release: 1,
-        gameLanguage: null,
-        languageStatus: "pending",
-        saveVerb: "save",
-        disabled: true,
-      },
-    ]);
+    const onGamesChanged = vi.fn();
+    const dialog = await openDialog(
+      [
+        {
+          id: "off",
+          title: "Off",
+          savesSupported: true,
+          version: 5,
+          release: 1,
+          gameLanguage: null,
+          languageStatus: "pending",
+          saveVerb: "save",
+          disabled: true,
+        },
+      ],
+      onGamesChanged,
+    );
     clickTab(dialog, dict.adminTabGames);
-    // La fila llega marcada como deshabilitada.
-    expect(within(dialog).getByText(dict.gameDisabled)).toBeTruthy();
+    // La fila llega con el título atenuado (sin etiqueta) y la acción es «Habilitar».
+    expect(within(dialog).getByText("Off").className).toContain("text-zinc-400");
     fireEvent.click(within(dialog).getByRole("button", { name: dict.enableGame }));
     await waitFor(() => expect(api.setGameDisabled).toHaveBeenCalledWith("off", false));
-    // Sin diálogo de confirmación y la fila pierde la marca.
+    // Sin diálogo de confirmación y la fila pierde la atenuación.
     expect(screen.queryByRole("dialog", { name: dict.disableGame })).toBeNull();
-    await waitFor(() => expect(within(dialog).queryByText(dict.gameDisabled)).toBeNull());
+    await waitFor(() =>
+      expect(within(dialog).getByText("Off").className).not.toContain("text-zinc-400"),
+    );
+    // También al habilitar se refresca el listado del panel lateral.
+    expect(onGamesChanged).toHaveBeenCalledTimes(1);
   });
 
   it("la pestaña de juegos se titula con el equivalente de «Juegos» en cada idioma", async () => {

@@ -994,7 +994,14 @@ export function App() {
         />
       )}
       {adminOpen && (
-        <AdminDialog dict={dict} currentUserId={me.id} onCancel={() => setAdminOpen(false)} />
+        <AdminDialog
+          dict={dict}
+          currentUserId={me.id}
+          onCancel={() => setAdminOpen(false)}
+          // Tras deshabilitar/habilitar un juego se refresca el listado: las filas del panel
+          // lateral reflejan al instante el modo solo lectura (disable-games-from-admin, D7).
+          onGamesChanged={() => void loadList().catch(() => undefined)}
+        />
       )}
       {/* «Nueva partida» desde el panel: con el juego elegido, sea un resultado de búsqueda o la
           biblioteca (add-game-library, D3). */}

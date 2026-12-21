@@ -230,10 +230,22 @@ export function GameList({
         {/* Icono de fila: ancla a la izquierda con el mismo tono (zinc-800) y arranque (ml-2,
             alineado con los iconos de «Nueva partida» y «Biblioteca», cuyos botones llevan
             px-2) que el resto de la sidebar; el candado va después para no desplazar el mando
-            en las filas con y sin guardado. */}
-        <span aria-hidden="true" className="gamepad ml-2 mt-2.5 shrink-0 text-zinc-800">
-          <GamepadIcon />
-        </span>
+            en las filas con y sin guardado. El juego deshabilitado (disable-games-from-admin,
+            D7) SUSTITUYE el mando por el icono de bloqueo. */}
+        {gameDisabled ? (
+          <span
+            role="img"
+            aria-label={dict.gameDisabled}
+            title={dict.gameDisabled}
+            className="ml-2 mt-2.5 shrink-0 text-zinc-400"
+          >
+            <BanIcon />
+          </span>
+        ) : (
+          <span aria-hidden="true" className="gamepad ml-2 mt-2.5 shrink-0 text-zinc-800">
+            <GamepadIcon />
+          </span>
+        )}
         {locked && (
           <span
             role="img"
@@ -242,16 +254,6 @@ export function GameList({
             className="mt-2.5 shrink-0 text-zinc-400"
           >
             <LockIcon />
-          </span>
-        )}
-        {gameDisabled && (
-          <span
-            role="img"
-            aria-label={dict.gameDisabled}
-            title={dict.gameDisabled}
-            className="mt-2.5 shrink-0 text-zinc-400"
-          >
-            <BanIcon />
           </span>
         )}
         {/* px-1 en vez de px-2 en el título y en la edición en línea: el texto de la fila

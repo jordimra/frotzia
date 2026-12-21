@@ -139,7 +139,7 @@ En la pestaña de juegos, cada fila SHALL ofrecer en sustitución del icono de e
 #### Scenario: Fila deshabilitada marcada y reactivable
 
 - **WHEN** el listado de la pestaña incluye un juego deshabilitado
-- **THEN** la fila se marca visualmente como deshabilitado y ofrece la acción de habilitar
+- **THEN** la fila muestra el título atenuado, sin etiquetas que oculten el título, y ofrece la acción de habilitar
 - **AND** al habilitarlo, la marca desaparece y el juego vuelve al funcionamiento normal
 
 #### Scenario: Sin icono de editar en las filas

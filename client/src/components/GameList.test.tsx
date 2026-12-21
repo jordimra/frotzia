@@ -1157,6 +1157,8 @@ describe("GameList: partidas de juegos deshabilitados (disable-games-from-admin,
     renderDisabled();
     const icon = screen.getByRole("img", { name: dict.gameDisabled });
     expect(icon.className).toContain("text-zinc-400");
+    // El icono de bloqueo SUSTITUYE al del mando, no se suma a él.
+    expect(document.querySelectorAll(".gamepad")).toHaveLength(0);
     const title = screen.getByText("Off");
     expect(title.className).toContain("text-zinc-400");
   });

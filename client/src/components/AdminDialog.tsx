@@ -32,6 +32,11 @@ interface Props {
   /** Identificador del usuario actual: marca qué sesión es la suya (aviso de revocación). */
   readonly currentUserId: string;
   readonly onCancel: () => void;
+  /**
+   * Se invoca tras deshabilitar o habilitar un juego con éxito: la app refresca el listado de
+   * partidas para reflejar al instante el estado de solo lectura (disable-games-from-admin, D7).
+   */
+  readonly onGamesChanged?: () => void;
 }
 
 type Tab = "users" | "sessions" | "games" | "status";
@@ -183,7 +188,7 @@ function DemoteIcon() {
 const HOVER_ACTION_CLASSES =
   "opacity-0 transition-opacity hover:bg-zinc-100 hover:text-zinc-900 focus-visible:opacity-100 group-hover:opacity-100 no-hover:opacity-100";
 
-export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
+export function AdminDialog({ dict, currentUserId, onCancel, onGamesChanged }: Props) {
   const [tab, setTab] = useState<Tab>("users");
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -440,6 +445,8 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
       setGames((list) =>
         list ? list.map((g) => (g.id === game.id ? { ...g, disabled: next } : g)) : list,
       );
+      // El panel lateral depende de este aviso para refrescar el readOnly de sus filas.
+      onGamesChanged?.();
     } catch (err) {
       setGamesError(adminErrorText(dict, err));
     } finally {
@@ -761,21 +768,15 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                           selected ? "bg-zinc-100" : "hover:bg-zinc-50"
                         }`}
                       >
-                        {/* Título atenuado y etiqueta cuando el juego está deshabilitado
-                              (disable-games-from-admin, D6). */}
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <span
-                            className={`truncate text-sm font-medium ${
-                              g.disabled === true ? "text-zinc-400" : "text-zinc-900"
-                            }`}
-                          >
-                            {g.title}
-                          </span>
-                          {g.disabled === true && (
-                            <span className="shrink-0 rounded bg-zinc-200 px-1.5 py-0.5 text-xs text-zinc-500">
-                              {dict.gameDisabled}
-                            </span>
-                          )}
+                        {/* El juego deshabilitado se marca solo con el título atenuado
+                              (disable-games-from-admin, D6): sin etiqueta, que taparía el título.
+                              La acción de la fila («Habilitar») deja el estado claro. */}
+                        <span
+                          className={`truncate text-sm font-medium ${
+                            g.disabled === true ? "text-zinc-400" : "text-zinc-900"
+                          }`}
+                        >
+                          {g.title}
                         </span>
                         <span className="hidden text-xs text-zinc-500 md:block">
                           v{g.version} · {dict.libraryRelease} {g.release}

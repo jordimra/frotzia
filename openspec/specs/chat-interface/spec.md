@@ -1127,7 +1127,7 @@ Las partidas de un juego deshabilitado SHALL mostrarse en el panel lateral con u
 #### Scenario: Fila con icono y título atenuado
 
 - **WHEN** el panel lateral lista una partida cuyo juego está deshabilitado
-- **THEN** su fila muestra un icono de juego deshabilitado y el título con texto atenuado
+- **THEN** su fila muestra en su lugar un icono de juego deshabilitado, en sustitución del icono del mando, y el título con texto atenuado
 
 #### Scenario: Aviso en la cabecera de la conversación
 

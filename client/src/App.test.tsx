@@ -701,6 +701,86 @@ describe("App: administración en el menú de usuario (add-admin-panel, redesign
     fireEvent.click(within(dialog).getByRole("button", { name: "Schließen" }));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+
+  it("deshabilitar un juego refresca el listado de partidas del panel lateral", async () => {
+    const dict = dictFor("de");
+    vi.mocked(api.me).mockResolvedValue({ ...me, isAdmin: true });
+    vi.mocked(api.listSessions).mockResolvedValue({
+      sessions: [
+        {
+          id: "off1",
+          gameId: "advent",
+          title: "Apagada",
+          activeTurn: 1,
+          lastActivityAt: "2026-01-02T10:00:00.000Z",
+          pinned: false,
+          archived: false,
+          continuable: true,
+          readOnly: false,
+          savesSupported: true,
+        },
+      ],
+    });
+    vi.mocked(api.listGames).mockResolvedValue({
+      games: [
+        {
+          id: "advent",
+          title: "Advent",
+          savesSupported: true,
+          version: 5,
+          release: 287,
+          gameLanguage: "en",
+          languageStatus: "resolved",
+          saveVerb: "save",
+        },
+      ],
+    });
+    vi.mocked(api.listAdminUsers).mockResolvedValue({ users: [] });
+    vi.mocked(api.listAdminSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listAdminGames).mockResolvedValue({
+      games: [
+        {
+          id: "advent",
+          title: "Advent",
+          savesSupported: true,
+          version: 5,
+          release: 287,
+          gameLanguage: "en",
+          languageStatus: "resolved",
+          saveVerb: "save",
+          disabled: false,
+        },
+      ],
+    });
+    vi.mocked(api.adminStatus).mockResolvedValue({
+      users: 1,
+      games: 1,
+      playSessions: 1,
+      turns: 0,
+      saves: 0,
+      version: "0.1.0",
+      llmConfigured: false,
+    });
+    vi.mocked(api.setGameDisabled).mockResolvedValue({ gameId: "advent", disabled: true });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /Ana/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Administration" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("tab", { name: dict.adminTabGames }));
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.disableGame }));
+    const confirmDialog = await screen.findByRole("dialog", { name: dict.disableGame });
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: dict.confirm }));
+    const input = within(confirmDialog).getByRole("textbox", {
+      name: dict.disableGameConfirmPrompt,
+    }) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "Advent" } });
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: dict.confirm }));
+    await waitFor(() => expect(api.setGameDisabled).toHaveBeenCalledWith("advent", true));
+    // El panel lateral se refresca: el listado se vuelve a pedir tras conmutar.
+    await waitFor(() =>
+      expect(vi.mocked(api.listSessions).mock.calls.length).toBeGreaterThanOrEqual(2),
+    );
+  });
 });
 
 describe("App: crear partida con configuración inicial", () => {
