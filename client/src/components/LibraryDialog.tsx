@@ -605,23 +605,53 @@ function languageName(code: string): string {
   }
 }
 
+/** Entidades con nombre que pueden aparecer en las descripciones de IFDB. */
+const NAMED_ENTITIES: Readonly<Record<string, string>> = {
+  nbsp: " ",
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+};
+
+/**
+ * Decodifica entidades HTML en una sola pasada —lo decodificado no se vuelve a procesar—:
+ * con nombre (conjunto acotado) o numérica decimal/hexadecimal con ceros iniciales
+ * opcionales (`&#039;`, `&#x27`; la forma que emite IFDB es `&#039;`). Las no reconocidas
+ * o inválidas se conservan tal cual, de modo que `&amp;#39;` no acaba en apóstrofo.
+ */
+function decodeHtmlEntities(text: string): string {
+  return text.replace(/&(#?[xX]?0*[0-9A-Za-z]+);/g, (match, body: string) => {
+    if (!body.startsWith("#")) {
+      return NAMED_ENTITIES[body] ?? match;
+    }
+    const isHex = body[1] === "x" || body[1] === "X";
+    const digits = body.slice(isHex ? 2 : 1).replace(/^0+/, "");
+    if (!/^[0-9A-Fa-f]+$/.test(digits)) return match;
+    const cp = isHex ? parseInt(digits, 16) : Number(digits);
+    if (!Number.isInteger(cp) || cp < 0 || cp > 0x10ffff) return match;
+    try {
+      return String.fromCodePoint(cp);
+    } catch {
+      return match;
+    }
+  });
+}
+
 /**
  * Convierte la descripción HTML de IFDB en texto plano: los saltos (`<br>` y cierres de bloque)
  * se conservan como saltos de línea y el resto de etiquetas se elimina. Las entidades se
  * decodifican DESPUÉS de quitar las etiquetas, de modo que ningún HTML vuelve a procesarse.
  */
 export function ifdbDescriptionToText(html: string): string {
-  return html
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(?:p|div|li|ul|ol|h[1-6]|table|tr|blockquote)\s*>/gi, "\n")
-    .replace(/<li[^>]*>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/g, "'")
+  return decodeHtmlEntities(
+    html
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(?:p|div|li|ul|ol|h[1-6]|table|tr|blockquote)\s*>/gi, "\n")
+      .replace(/<li[^>]*>/gi, "\n")
+      .replace(/<[^>]+>/g, ""),
+  )
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n[ \t]+/g, "\n")
     .replace(/\n{3,}/g, "\n\n")

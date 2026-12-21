@@ -645,6 +645,17 @@ describe("ifdbDescriptionToText (enrich-ifdb-data)", () => {
       "<script>alert(1)</script>",
     );
   });
+
+  it("decodifica las numéricas de IFDB: decimal con ceros y hexadecimal", () => {
+    // Forma real emitida por IFDB (verificado sobre 5 fichas, 2026-12-21): &#039;.
+    expect(ifdbDescriptionToText("If you&#039;re &amp; it&#x27;s &#039;ok&#039;")).toBe(
+      "If you're & it's 'ok'",
+    );
+  });
+
+  it("conserva las entidades no reconocidas y no doble-decodifica", () => {
+    expect(ifdbDescriptionToText("&foo; &#99999999; &amp;#39;")).toBe("&foo; &#99999999; &#39;");
+  });
 });
 
 describe("LibraryDialog: Escape (add-keyboard-shortcuts)", () => {
