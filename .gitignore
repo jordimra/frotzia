@@ -5,3 +5,5 @@ coverage/
 *.log
 .claude
 deploy.config.json
+# Salida del proceso `openspec apply`; nunca debe versionarse.
+apply-output.json
