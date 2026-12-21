@@ -272,3 +272,37 @@ Cuerpo `{ "input": "south" }`. Reconstruye desde el save del turno `n-1` y ejecu
 turno `n`, descartando los turnos posteriores. `n` debe ser ≥ 1 y ≤ turno activo. Responde
 `{ turn, notices }`. 400 para el turno 0, 404 si no existe, 422 `save_unavailable` si la partida es
 de un juego sin guardado (no hay save desde el que reconstruir).
+
+## IFDB
+
+Búsqueda y descarga de juegos desde la Interactive Fiction Database (IFDB). Todas exigen sesión.
+La descarga se referencia por el índice de la opción dentro de la ficha de IFDB: el servidor nunca
+acepta URLs de ficheros del cliente. Las llamadas a IFDB salen del servidor (IFDB no emite
+cabeceras CORS) con timeout y User-Agent propio.
+
+### GET /ifdb/search · sesión
+
+Query `q` (1 a 200 caracteres, con `trim`). 400 `invalid_request` si no es válida. 200 con
+`{ "results": [ { tuid, title, author, devsys, year, rating } ] }`; `year` y `rating` son `null`
+cuando el juego no los declara. Sin coincidencias responde una lista vacía, no un error. Errores
+explícitos de upstream: 502 `ifdb_unavailable` (fallo de red, timeout o bloqueo 1010 de Cloudflare)
+y 502 `ifdb_invalid_response` (JSON inválido o contrato incumplido).
+
+### GET /ifdb/games/:tuid · sesión
+
+`TUID` de 1 a 32 caracteres alfanuméricos; fuera de eso, 400 `invalid_request`. 200 con la ficha:
+`{ tuid, title, author, format, description?, series, firstPublished, genre, language, tags,
+coverArtUrl, rating, ratingCount, downloads }`. `description` solo viaja cuando IFDB la declara y
+los campos no declarados son `null` (`tags` es `[]` y `ratingCount` es `0`). Cada elemento de
+`downloads` trae `title`, `format`, `url` y `downloadable`: `true` si el servidor puede descargarlo
+según la política (es un juego, formato Z-code y host permitido). Mismos errores 502 de búsqueda.
+
+### POST /ifdb/download · sesión
+
+Cuerpo `{ "tuid": "…", "link": 0 }`: descarga la opción `link` de la ficha y la importa a
+`STORIES_DIR` con `gameId` estable derivado del TUID (`ifdb-<tuid>`), escribe el manifiesto de
+forma atómica y recarga el catálogo vivo. Idempotente por `gameId`: importar dos veces el mismo
+juego no duplica el fichero. Las importaciones se serializan (una descarga a la vez). 200 con
+`{ gameId, title }`; 400 `invalid_request` (cuerpo inválido) o `not_downloadable` (la opción no es
+un juego jugable o queda fuera de la política), 422 `download_failed` (fallo de red, tamaño o
+contrato durante la descarga) y los 502 `ifdb_unavailable` / `ifdb_invalid_response` de la ficha.

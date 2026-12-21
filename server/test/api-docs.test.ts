@@ -7,6 +7,7 @@ import { registerAuthRoutes } from "../src/web/auth-routes.js";
 import { registerAdminRoutes } from "../src/web/admin-routes.js";
 import { registerGameRoutes } from "../src/web/game-routes.js";
 import { registerSettingsRoutes } from "../src/web/settings-routes.js";
+import { registerIfdbRoutes } from "../src/web/ifdb-routes.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const DOC = join(here, "..", "..", "docs", "api.md");
@@ -84,6 +85,19 @@ describe("docs/api.md (10.3)", () => {
     },
     quota: stub,
   });
+  registerIfdbRoutes(app, {
+    client: stub,
+    policy: stub,
+    storiesDir: "/x",
+    reloadCatalog: async () => undefined,
+    auth: {
+      repos: stub,
+      providers: stub,
+      admins: [],
+      ttlDays: 30,
+      publicOrigin: "http://localhost:3000",
+    },
+  });
 
   it("documenta al menos las rutas de auth, usuario, partidas y turnos", () => {
     expect(documentedRoutes().length).toBeGreaterThanOrEqual(15);
@@ -107,6 +121,9 @@ describe("docs/api.md (10.3)", () => {
       "POST /sessions",
       "POST /sessions/:id/turns",
       "DELETE /sessions/:id",
+      "GET /ifdb/search",
+      "GET /ifdb/games/:tuid",
+      "POST /ifdb/download",
     ]) {
       expect(docKeys.has(key)).toBe(true);
     }
