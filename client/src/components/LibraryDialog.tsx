@@ -6,7 +6,7 @@ import {
   GAME_ROW_BASE_CLASS,
   GAME_ROW_COLS_CLASS,
 } from "./game-row-grid.js";
-import { ModalShell } from "./ModalShell.js";
+import { ModalShell, TWO_THIRDS_PANEL_CLASS } from "./ModalShell.js";
 
 interface Props {
   readonly dict: Dict;
@@ -60,6 +60,8 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
       titleId="library-title"
       title={dict.library}
       onEscape={onCancel}
+      // Panel al 2/3 del ancho compartido (mismo criterio que «Nueva partida»).
+      panelClassName={TWO_THIRDS_PANEL_CLASS}
       // Pestañas catálogo/IFDB (add-ifdb-download): acompañan al título del modal (arriba a la
       // derecha) y conmutan el cuerpo del diálogo.
       titleAccessory={

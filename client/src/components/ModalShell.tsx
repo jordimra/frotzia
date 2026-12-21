@@ -15,6 +15,13 @@ export const MODAL_PANEL_CLASS =
 export const COMPACT_PANEL_CLASS =
   "dialog flex max-h-[85dvh] w-full max-w-md flex-col gap-4 overflow-y-auto rounded-xl border border-zinc-300 bg-white p-4 shadow-2xl md:p-5";
 
+/**
+ * Panel con el ancho reducido a 2/3 del compartido (max-w-4xl = 56rem → 37.5rem); el resto de la
+ * geometría es idéntica. Lo usan los modales con lista de juegos («Nueva partida», «Biblioteca»).
+ */
+export const TWO_THIRDS_PANEL_CLASS =
+  "dialog flex h-[75dvh] w-full max-w-[37.5rem] flex-col gap-4 rounded-xl border border-zinc-300 bg-white p-4 shadow-2xl md:p-5";
+
 interface Props {
   readonly titleId: string;
   readonly title: string;

@@ -7,14 +7,7 @@ import {
   GAME_ROW_BASE_CLASS,
   GAME_ROW_COLS_CLASS,
 } from "./game-row-grid.js";
-import { ModalShell } from "./ModalShell.js";
-
-/**
- * Geometría del panel de «Nueva partida»: la misma del panel compartido pero con el ancho
- * reducido a 2/3 (max-w-4xl = 56rem → 37.5rem); el contenido gestiona su scroll interno.
- */
-const NEW_GAME_PANEL_CLASS =
-  "dialog flex h-[75dvh] w-full max-w-[37.5rem] flex-col gap-4 rounded-xl border border-zinc-300 bg-white p-4 shadow-2xl md:p-5";
+import { ModalShell, TWO_THIRDS_PANEL_CLASS } from "./ModalShell.js";
 
 /** Ajustes iniciales elegidos en el diálogo de nueva partida (chat-styling-progress-and-game-settings, D3). */
 export interface NewGameOptions {
@@ -109,7 +102,7 @@ export function NewGameDialog({
       titleId="new-game-title"
       title={dict.newGame}
       // Panel al 2/3 del ancho compartido: la lista de juegos no justifica 56rem.
-      panelClassName={NEW_GAME_PANEL_CLASS}
+      panelClassName={TWO_THIRDS_PANEL_CLASS}
       // En creación el diálogo está bloqueado (como el botón de cancelación): Escape no cancela.
       onEscape={pending ? undefined : onCancel}
     >

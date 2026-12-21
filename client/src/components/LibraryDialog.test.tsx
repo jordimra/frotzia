@@ -96,6 +96,12 @@ describe("LibraryDialog: listado del catálogo (add-game-library)", () => {
     expect(items[2]!.querySelector("span span span")).toBeNull();
   });
 
+  it("el panel usa 2/3 del ancho compartido (mismo criterio que «Nueva partida»)", () => {
+    const { dialog } = renderDialog();
+    expect(dialog.className).toContain("max-w-[37.5rem]");
+    expect(dialog.className).toContain("h-[75dvh]");
+  });
+
   it("cada fila muestra los mismos campos que la lista de nueva partida en rejilla compartida", () => {
     const { dialog } = renderDialog();
     const items = within(dialog).getAllByRole("listitem");
