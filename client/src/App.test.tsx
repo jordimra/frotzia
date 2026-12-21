@@ -573,12 +573,14 @@ describe("App: biblioteca de juegos (add-game-library)", () => {
   it("«Biblioteca» abre el diálogo y en ventana estrecha cierra el panel", async () => {
     mockLoggedIn();
     render(<App />);
-    await screen.findByText("Du hast noch keine Spiele.");
+    // Timeout ampliado: la cadena me → loadList → render puede exceder el budget por defecto
+    // (1000 ms) bajo contention de workers sin que haya regresión (estabilización de flakiness).
+    await screen.findByText("Du hast noch keine Spiele.", undefined, { timeout: 3000 });
     const library = screen.getByRole("button", { name: "Bibliothek" });
     expect(library).toHaveProperty("disabled", false);
     fireEvent.click(library);
-    // El diálogo lista el catálogo del servidor.
-    const dialog = screen.getByRole("dialog");
+    // El diálogo lista el catálogo del servidor. Consulta sondeada tras la apertura (estabilización).
+    const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("heading", { name: "Bibliothek" })).toBeTruthy();
     expect(within(dialog).getByText("Advent")).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Schließen" }));
@@ -590,7 +592,7 @@ describe("App: biblioteca de juegos (add-game-library)", () => {
       const nav = screen.getByRole("navigation", { name: "Deine Spiele" });
       expect(nav.className).toContain("-translate-x-full");
       fireEvent.click(
-        within(screen.getByRole("dialog")).getByRole("button", { name: "Schließen" }),
+        within(await screen.findByRole("dialog")).getByRole("button", { name: "Schließen" }),
       );
     } finally {
       Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
@@ -600,14 +602,15 @@ describe("App: biblioteca de juegos (add-game-library)", () => {
   it("«Jugar» abre «Nueva partida» preseleccionada; cancelar no crea partidas", async () => {
     mockLoggedIn();
     render(<App />);
-    await screen.findByText("Du hast noch keine Spiele.");
+    // Timeout ampliado por contention de workers (mismo motivo que en «Biblioteca…»).
+    await screen.findByText("Du hast noch keine Spiele.", undefined, { timeout: 3000 });
     fireEvent.click(screen.getByRole("button", { name: "Bibliothek" }));
     // «Spielen: Aisle» cierra la biblioteca y abre la creación con el juego preseleccionado.
     fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Spielen: Aisle" }),
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Spielen: Aisle" }),
     );
-    expect(screen.queryByRole("dialog", { name: "Bibliothek" })).toBeNull();
-    const newGame = screen.getByRole("dialog");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Bibliothek" })).toBeNull());
+    const newGame = await screen.findByRole("dialog");
     expect(within(newGame).getByRole("heading", { name: "Neues Spiel" })).toBeTruthy();
     // El nombre accesible de la entrada incluye sus datos (versión Z): se busca por regex.
     expect(
@@ -622,11 +625,14 @@ describe("App: biblioteca de juegos (add-game-library)", () => {
     vi.mocked(api.getSession).mockResolvedValue(createdSession);
     fireEvent.click(screen.getByRole("button", { name: "Bibliothek" }));
     fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Spielen: Aisle" }),
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Spielen: Aisle" }),
     );
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Bestätigen" }));
-    await waitFor(() =>
-      expect(api.createSession).toHaveBeenCalledWith("aisle", "auto", "auto", true),
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Bestätigen" }),
+    );
+    await waitFor(
+      () => expect(api.createSession).toHaveBeenCalledWith("aisle", "auto", "auto", true),
+      { timeout: 3000 },
     );
   });
 });
@@ -840,8 +846,9 @@ describe("App: crear partida con configuración inicial", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Neues Spiel" }));
     const dialog = screen.getByRole("dialog");
-    // La elección del juego ocurre dentro del diálogo (add-game-picker-to-new-game-dialog).
-    fireEvent.click(within(dialog).getByRole("button", { name: /Advent/ }));
+    // La elección del juego ocurre dentro del diálogo (add-game-picker-to-new-game-dialog). El
+    // catálogo llega con loadList, asíncrono respecto a la detección del diálogo: consulta sondeada.
+    fireEvent.click(await within(dialog).findByRole("button", { name: /Advent/ }));
     // El diálogo tiene dos selectores: idioma de escritura y idioma del juego (add-session-game-language).
     fireEvent.change(within(dialog).getAllByRole("combobox")[0]!, { target: { value: "es" } });
     // La estilización viene activada por defecto y el streaming desactivado.
@@ -879,8 +886,9 @@ describe("App: crear partida con configuración inicial", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Neues Spiel" }));
     const dialog = screen.getByRole("dialog");
-    // Confirmar exige un juego elegido: se elige Advent antes de configurar.
-    fireEvent.click(within(dialog).getByRole("button", { name: /Advent/ }));
+    // Confirmar exige un juego elegido: se elige Advent antes de configurar. El catálogo llega
+    // con loadList, asíncrono respecto a la detección del diálogo: consulta sondeada.
+    fireEvent.click(await within(dialog).findByRole("button", { name: /Advent/ }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Bestätigen" }));
 
     // La conversación se abre aunque el PATCH de ajustes falle, con un aviso explícito.
@@ -901,8 +909,9 @@ describe("App: crear partida con configuración inicial", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Neues Spiel" }));
     const dialog = screen.getByRole("dialog");
-    // La elección del juego ocurre dentro del diálogo (add-game-picker-to-new-game-dialog).
-    fireEvent.click(within(dialog).getByRole("button", { name: /Advent/ }));
+    // La elección del juego ocurre dentro del diálogo (add-game-picker-to-new-game-dialog). El
+    // catálogo llega con loadList, asíncrono respecto a la detección del diálogo: consulta sondeada.
+    fireEvent.click(await within(dialog).findByRole("button", { name: /Advent/ }));
     fireEvent.change(within(dialog).getAllByRole("combobox")[0]!, { target: { value: "es" } });
     fireEvent.click(within(dialog).getByLabelText("Stilisierung"));
     fireEvent.click(within(dialog).getByLabelText("Ausgabe streamen"));
@@ -1454,13 +1463,32 @@ describe("App: carga progresiva del listado (add-session-infinite-scroll)", () =
     mockPages();
     render(<App />);
     // Con 50 filas hay 50 botones de menú: se espera directamente por el listado completo.
-    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(50));
+    // Timeout ampliado: la cadena de carga puede exceder el budget por defecto (1000 ms) bajo
+    // contention de workers sin que haya regresión (estabilización de flakiness).
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(50), {
+      timeout: 3000,
+    });
+  }
+
+  /**
+   * Espera a que el centinela quede conectado al observer mock: el efecto pasivo que lo crea
+   * (GameList: construcción + `observe()` en el mismo efecto) corre en una tarea del scheduler
+   * que puede ser posterior a la detección del test, dejando `instances` vacía o sin `targets`
+   * (estabilización de flakiness).
+   */
+  async function sentinelReady(): Promise<void> {
+    await waitFor(() => expect(MockIntersectionObserver.instances[0]?.targets).toHaveLength(1), {
+      timeout: 3000,
+    });
   }
 
   it("el centinela acumula la página siguiente sin reiniciar el listado", async () => {
     await renderWithFullPage();
+    await sentinelReady();
     MockIntersectionObserver.instances[0]!.intersect();
-    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(53));
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(53), {
+      timeout: 3000,
+    });
     expect(api.listSessions).toHaveBeenLastCalledWith({ limit: 50, offset: 50 });
     // Fin del listado: la segunda página es parcial, el centinela deja de observarse (D3).
     expect(MockIntersectionObserver.instances[0]?.targets).toHaveLength(0);
@@ -1469,8 +1497,11 @@ describe("App: carga progresiva del listado (add-session-infinite-scroll)", () =
 
   it("un refresco fusiona la primera página con el acumulado sin perder páginas (D4)", async () => {
     await renderWithFullPage();
+    await sentinelReady();
     MockIntersectionObserver.instances[0]!.intersect();
-    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(53));
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(53), {
+      timeout: 3000,
+    });
     // El refresco (foco de ventana) devuelve la primera página con un título actualizado.
     vi.mocked(api.listSessions).mockImplementation(async (page) =>
       page?.offset === 0
@@ -1488,15 +1519,20 @@ describe("App: carga progresiva del listado (add-session-infinite-scroll)", () =
 
   it("una partida borrada se retira del acumulado aunque fuera de la primera página", async () => {
     await renderWithFullPage();
+    await sentinelReady();
     MockIntersectionObserver.instances[0]!.intersect();
-    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(53));
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(53), {
+      timeout: 3000,
+    });
     vi.mocked(api.deleteSession).mockResolvedValue(undefined);
     // «Partida 52» solo existe en el acumulado (página 2): debe desaparecer al borrarla.
     const row = screen.getByText("Partida 52").closest("li") as HTMLElement;
     fireEvent.click(within(row).getByRole("button", { name: "Partimenü" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Löschen" }));
     fireEvent.click(await screen.findByRole("button", { name: "Bestätigen" }));
-    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(52));
+    await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(52), {
+      timeout: 3000,
+    });
     expect(screen.queryByText("Partida 52")).toBeNull();
     expect(api.deleteSession).toHaveBeenCalledWith("s52");
   });
@@ -1558,7 +1594,10 @@ describe("App: atajos de teclado (add-keyboard-shortcuts)", () => {
     render(<App />);
     await screen.findByText("Du hast noch keine Spiele.");
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    await screen.findByRole("dialog");
+    // Timeout ampliado: setSearchOpen desde un listener nativo se planifica en la lane
+    // DefaultPriority y el flush puede exceder el budget por defecto bajo contention
+    // (estabilización de flakiness; fallo capturado en este test).
+    await screen.findByRole("dialog", undefined, { timeout: 3000 });
     expect(document.activeElement).toBe(searchInput());
   });
 
@@ -1567,7 +1606,8 @@ describe("App: atajos de teclado (add-keyboard-shortcuts)", () => {
     render(<App />);
     await screen.findByText("Du hast noch keine Spiele.");
     fireEvent.keyDown(window, { key: "/" });
-    await screen.findByRole("dialog");
+    // Timeout ampliado: misma cadena de apertura que Ctrl+K (estabilización de flakiness).
+    await screen.findByRole("dialog", undefined, { timeout: 3000 });
     expect(document.activeElement).toBe(searchInput());
   });
 
