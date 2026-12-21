@@ -60,6 +60,26 @@ function authErrorText(code: string | null, dict: Dict): string | null {
   }
 }
 
+/**
+ * Nombre del fichero exportado de una partida: `<título>_<yyyyMMdd_hhmmss>.qzl` — el título como
+ * prefijo y la última actividad (marca de tiempo local) como sufijo. El título se sanea de los
+ * caracteres no válidos en nombres de fichero; si queda vacío, se conserva el nombre del servidor.
+ */
+function exportFilename(session: SessionSummary | undefined, serverName: string): string {
+  // Sanea el título: fuera los caracteres prohibidos en nombres de fichero y los saltos de
+  // línea/tabulaciones (colapsados a un espacio); el trim descarta los espacios sobrantes.
+  const title = (session?.title ?? "")
+    .replaceAll(/[\\/:*?"<>|\r\n\t]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const ext = serverName.slice(serverName.lastIndexOf("."));
+  if (!title || session === undefined) return serverName;
+  const d = new Date(session.lastActivityAt);
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  return `${title}_${stamp}${ext}`;
+}
+
 /** Lee ?authError= una sola vez y lo retira de la URL para que no vuelva a mostrarse al recargar. */
 function takeAuthErrorFromUrl(): string | null {
   const url = new URL(window.location.href);
@@ -602,7 +622,10 @@ export function App() {
       const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
       const a = document.createElement("a");
       a.href = url;
-      a.download = filename;
+      a.download = exportFilename(
+        sessions.find((s) => s.id === id),
+        filename,
+      );
       document.body.appendChild(a);
       a.click();
       a.remove();

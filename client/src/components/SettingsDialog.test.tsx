@@ -6,6 +6,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsDialog } from "./SettingsDialog.js";
+import { COMPACT_PANEL_CLASS } from "./ModalShell.js";
 import { dictFor } from "../i18n.js";
 import { api, ApiError, type MySettings } from "../api.js";
 
@@ -57,6 +58,16 @@ async function openDialog() {
 }
 
 describe("SettingsDialog", () => {
+  it("usa un panel compacto: ancho a la mitad y altura ajustada al contenido", async () => {
+    vi.mocked(api.getMySettings).mockResolvedValue(SETTINGS);
+    await openDialog();
+    // max-w-md (28rem) es la mitad del panel compartido; la altura se ajusta al contenido en vez
+    // del alto fijo de 75dvh, de modo que «Avanzado» colapsado no deja zona vacía.
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.className).toBe(COMPACT_PANEL_CLASS);
+    expect(dialog.className).not.toContain("h-[75dvh]");
+  });
+
   it("abre con un formulario inicializado con los valores efectivos", async () => {
     vi.mocked(api.getMySettings).mockResolvedValue(SETTINGS);
     const { onSaved } = await openDialog();

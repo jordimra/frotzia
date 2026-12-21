@@ -214,8 +214,11 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
 
   const testing = test.kind === "testing";
 
+  // Panel compacto: el ancho se reduce a la mitad del panel compartido (max-w-md = 28rem) y la
+  // altura se ajusta al contenido, de modo que la sección «Avanzado» colapsada cabe sin zona
+  // vacía (el formulario conserva su scroll interno si el contenido excede el viewport).
   return (
-    <ModalShell titleId="settings-title" title={dict.settings} onEscape={onCancel}>
+    <ModalShell titleId="settings-title" title={dict.settings} onEscape={onCancel} compact>
       {loadError !== null && (
         <p role="alert" className="m-0 shrink-0 text-sm text-red-700">
           {loadError}

@@ -1343,9 +1343,12 @@ describe("App: exportación e importación de saves (add-save-export-import)", (
     const revokeObjectURL = vi.fn();
     urlWithStubs.createObjectURL = createObjectURL;
     urlWithStubs.revokeObjectURL = revokeObjectURL;
-    const anchorClick = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(() => undefined);
+    let anchorDownload = "";
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      anchorDownload = this.download;
+    });
     try {
       const menuBtn = await renderWithSession();
       fireEvent.click(menuBtn);
@@ -1354,6 +1357,12 @@ describe("App: exportación e importación de saves (add-save-export-import)", (
       expect(createObjectURL).toHaveBeenCalled();
       expect(anchorClick).toHaveBeenCalled();
       expect(revokeObjectURL).toHaveBeenCalledWith("blob:fake");
+      // Nombre del fichero: título como prefijo y última actividad como sufijo _yyyyMMdd_hhmmss
+      // (la marca se formatea en hora local, así que se recalcula con la misma fuente).
+      const d = new Date(summary.lastActivityAt);
+      const pad = (n: number): string => String(n).padStart(2, "0");
+      const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+      expect(anchorDownload).toBe(`Partida_${stamp}.qzl`);
     } finally {
       delete urlWithStubs.createObjectURL;
       delete urlWithStubs.revokeObjectURL;
