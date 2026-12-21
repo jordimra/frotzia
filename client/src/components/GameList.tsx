@@ -9,8 +9,26 @@ import type { GameItem, SessionSummary } from "../api.js";
 import type { Dict } from "../i18n.js";
 import { getSessionLastSeen } from "../session-prefs.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
+import { InlineRename } from "./InlineRename.js";
+import { formatTimestamp } from "../date-format.js";
 import { MenuPopover } from "./MenuPopover.js";
 import { NewGameDialog, type NewGameOptions } from "./NewGameDialog.js";
+import {
+  ArchiveIcon,
+  BanIcon,
+  ChevronIcon,
+  DotsIcon,
+  DownloadIcon,
+  GamepadIcon,
+  LockIcon,
+  PencilIcon,
+  PinIcon,
+  PlusIcon,
+  SpinnerIcon,
+  TrashIcon,
+  UnarchiveIcon,
+  UploadIcon,
+} from "../icons.js";
 
 /** Orden de la lista: última actividad descendente (no depende del orden que llegue del servidor). */
 export function sortSessions(list: readonly SessionSummary[]): SessionSummary[] {
@@ -198,9 +216,9 @@ export function GameList({
   }
 
   /** Guarda la edición en línea (Enter o blur); Escape cancela. Ante error se conserva el título. */
-  function commitRename(): void {
+  function commitRename(text: string): void {
     if (renaming === null) return;
-    const { id, text } = renaming;
+    const { id } = renaming;
     const original = sessions.find((s) => s.id === id)?.title ?? "";
     const trimmed = text.trim();
     setRenaming(null);
@@ -261,20 +279,15 @@ export function GameList({
             (px-2 + icono + gap-2); el gap-1 del li aporta los otros 4px. */}
         {renaming?.id === s.id ? (
           <div className="flex min-w-0 flex-1 flex-col gap-0.5 px-1 py-2">
-            <input
-              aria-label={dict.renameTitle}
+            <InlineRename
               value={renaming.text}
-              autoFocus
-              onChange={(e) => setRenaming({ id: s.id, text: e.target.value })}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") commitRename();
-                if (e.key === "Escape") setRenaming(null);
-              }}
-              onBlur={() => commitRename()}
-              className="w-full rounded border border-zinc-300 bg-white px-1 py-0.5 text-sm text-zinc-900 focus:outline-none"
+              ariaLabel={dict.renameTitle}
+              onChange={(text) => setRenaming({ id: s.id, text })}
+              onCommit={(text) => commitRename(text)}
+              onCancel={() => setRenaming(null)}
             />
             <time className="text-xs text-zinc-400" dateTime={s.lastActivityAt}>
-              {dict.lastActivity}: {new Date(s.lastActivityAt).toLocaleString()}
+              {dict.lastActivity}: {formatTimestamp(s.lastActivityAt)}
             </time>
           </div>
         ) : (
@@ -292,7 +305,7 @@ export function GameList({
               {s.title || dict.untitled}
             </span>
             <time className="text-xs text-zinc-400" dateTime={s.lastActivityAt}>
-              {dict.lastActivity}: {new Date(s.lastActivityAt).toLocaleString()}
+              {dict.lastActivity}: {formatTimestamp(s.lastActivityAt)}
             </time>
           </button>
         )}
@@ -556,279 +569,5 @@ export function GameList({
         />
       )}
     </section>
-  );
-}
-
-function PlusIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2.5"
-      strokeLinecap="round"
-    >
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
-}
-
-function LockIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="4" y="10" width="16" height="11" rx="2" />
-      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-    </svg>
-  );
-}
-
-/** Icono de juego deshabilitado (círculo con raya, disable-games-from-admin D7). */
-function BanIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="12" cy="12" r="10" />
-      <line x1="5" y1="5" x2="19" y2="19" />
-    </svg>
-  );
-}
-
-/** Icono de mando (identificador de fila, redesign-main-layout D7). */
-function GamepadIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M6 12h4M8 10v4M15 11h.01M18 13h.01" />
-      <path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z" />
-    </svg>
-  );
-}
-
-/** Icono de chincheta (fijar/desfijar); rellena cuando la partida está fijada. */
-function PinIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="currentColor"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M12 17v5" />
-      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z" />
-    </svg>
-  );
-}
-
-/** Icono de menú «...» (tres puntos). */
-function DotsIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="currentColor"
-      stroke="none"
-    >
-      <circle cx="5" cy="12" r="1.6" />
-      <circle cx="12" cy="12" r="1.6" />
-      <circle cx="19" cy="12" r="1.6" />
-    </svg>
-  );
-}
-
-/** Chevron de subsección plegable. */
-function ChevronIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M6 9l6 6 6-6" />
-    </svg>
-  );
-}
-
-/** Icono de borrado (menú de la fila). */
-function TrashIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />
-    </svg>
-  );
-}
-
-/** Icono de renombrar (lápiz; menú de la fila). */
-function PencilIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M12 20h9" />
-      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-    </svg>
-  );
-}
-
-/** Icono de exportar save (flecha hacia abajo; menú de la fila, add-save-export-import D4). */
-function DownloadIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <path d="M7 10l5 5 5-5" />
-      <path d="M12 15V3" />
-    </svg>
-  );
-}
-
-/** Icono de restaurar save (flecha hacia arriba; menú de la fila, add-save-export-import D4). */
-function UploadIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <path d="M17 8l-5-5-5 5" />
-      <path d="M12 3v12" />
-    </svg>
-  );
-}
-function ArchiveIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="3" y="4" width="18" height="4" rx="1" />
-      <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" />
-      <path d="M10 12h4" />
-    </svg>
-  );
-}
-
-/** Icono de desarchivar (caja con flecha hacia arriba; menú de la fila archivada). */
-function UnarchiveIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="3" y="4" width="18" height="4" rx="1" />
-      <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8" />
-      <path d="M12 17v-6" />
-      <path d="M9 13.5l3-3 3 3" />
-    </svg>
-  );
-}
-
-/** Spinner de partida ocupada (mismo estilo que Conversation). */
-function SpinnerIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      className="animate-spin"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-    >
-      <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-    </svg>
   );
 }

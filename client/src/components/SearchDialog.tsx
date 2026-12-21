@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { api, type GameItem, type SessionSearchResult } from "../api.js";
+import { useState } from "react";
+import { api, type GameItem } from "../api.js";
 import type { Dict } from "../i18n.js";
+import { useDebouncedQuery } from "../use-debounced-query.js";
 import { ModalShell } from "./ModalShell.js";
 
 interface Props {
@@ -24,43 +25,15 @@ interface Props {
 export function SearchDialog({ dict, games, onOpenSession, onPlayGame, onClose }: Props) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "games" | "sessions">("all");
-  /** Partidas coincidentes devueltas por el endpoint de búsqueda. */
-  const [results, setResults] = useState<readonly SessionSearchResult[]>([]);
-  /** La búsqueda de partidas está en curso (debounce pendiente o petición en vuelo). */
-  const [loading, setLoading] = useState(false);
-
   // Búsqueda de partidas con debounce de 300 ms (add-global-search, D3): solo con consulta
   // activa y un filtro que no excluya juegos. Alternar «Todo» y «Partidas» no vuelve a
-  // consultar (la consulta es la misma). Las respuestas obsoletas se descartan por secuencia:
-  // el usuario puede seguir escribiendo mientras la petición anterior vuela.
-  const seq = useRef(0);
+  // consultar (la consulta es la misma). El hook descarta las respuestas obsoletas por
+  // secuencia: el usuario puede seguir escribiendo mientras la petición anterior vuela.
   const excludesGames = filter === "games";
-  useEffect(() => {
-    const q = query.trim();
-    if (q === "" || excludesGames) {
-      seq.current += 1;
-      setResults([]);
-      setLoading(false);
-      return;
-    }
-    const current = ++seq.current;
-    setLoading(true);
-    const timer = setTimeout(() => {
-      api
-        .searchSessions(q)
-        .then((res) => {
-          if (seq.current !== current) return;
-          setResults(res.results);
-          setLoading(false);
-        })
-        .catch(() => {
-          if (seq.current !== current) return;
-          setResults([]);
-          setLoading(false);
-        });
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [query, excludesGames]);
+  /** Partidas coincidentes devueltas por el endpoint de búsqueda. */
+  const { results, loading } = useDebouncedQuery(query, (q) => api.searchSessions(q), {
+    enabled: !excludesGames,
+  });
 
   const needle = query.trim().toLowerCase();
   /** Juegos del catálogo cuyo título contiene la consulta (filtrado en cliente). */

@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { api, type GameItem, type IfdbGame, type IfdbSearchResult } from "../api.js";
+import { useEffect, useState } from "react";
+import { api, type GameItem, type IfdbGame } from "../api.js";
 import type { Dict } from "../i18n.js";
+import { useDebouncedQuery } from "../use-debounced-query.js";
 import {
   GAME_LIST_HEADER_CLASS,
   GAME_ROW_BASE_CLASS,
   GAME_ROW_COLS_CLASS,
 } from "./game-row-grid.js";
 import { ModalShell, TWO_THIRDS_PANEL_CLASS } from "./ModalShell.js";
+import { CloseIcon, ExternalLinkIcon, PlayIcon } from "../icons.js";
 
 interface Props {
   readonly dict: Dict;
@@ -286,9 +288,6 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
  */
 function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImported: () => void }) {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<readonly IfdbSearchResult[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState(false);
   /** tuid de la fila seleccionada (ficha abierta abajo); null sin selección. */
   const [selectedTuid, setSelectedTuid] = useState<string | null>(null);
   const [game, setGame] = useState<IfdbGame | null>(null);
@@ -298,39 +297,17 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
 
   // Búsqueda con debounce y control de secuencia: las respuestas obsoletas se descartan. Una
   // consulta nueva deselecciona la fila (la ficha abierta quedaría huérfana de resultados).
-  const seq = useRef(0);
-  useEffect(() => {
-    setSelectedTuid(null);
-    setGame(null);
-    setDownloadError(false);
-    const q = query.trim();
-    if (q === "") {
-      seq.current += 1;
-      setResults([]);
-      setSearching(false);
-      setSearchError(false);
-      return;
-    }
-    const current = ++seq.current;
-    setSearching(true);
-    const timer = setTimeout(() => {
-      api
-        .searchIfdb(q)
-        .then((res) => {
-          if (seq.current !== current) return;
-          setResults(res.results);
-          setSearchError(false);
-          setSearching(false);
-        })
-        .catch(() => {
-          if (seq.current !== current) return;
-          setResults([]);
-          setSearchError(true);
-          setSearching(false);
-        });
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [query]);
+  const {
+    results,
+    loading: searching,
+    error: searchError,
+  } = useDebouncedQuery(query, (q) => api.searchIfdb(q), {
+    onQueryChange: () => {
+      setSelectedTuid(null);
+      setGame(null);
+      setDownloadError(false);
+    },
+  });
 
   // La ficha se consulta a demanda de la selección; si falla se deselecciona la fila.
   useEffect(() => {
@@ -658,64 +635,4 @@ export function ifdbDescriptionToText(html: string): string {
     .replace(/\n[ \t]+/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-}
-
-/** Icono de cerrar (x): cierra la ficha del juego seleccionado (deselecciona la fila). */
-function CloseIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="14"
-      height="14"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M18 6 6 18" />
-      <path d="m6 6 12 12" />
-    </svg>
-  );
-}
-
-/** Icono de jugar (triángulo): acción de fila del catálogo. */
-function PlayIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M6 4.5v15l13-7.5-13-7.5Z" />
-    </svg>
-  );
-}
-
-/** Icono de enlace externo (cuadro con flecha): abre el juego en IFDB en una pestaña nueva. */
-function ExternalLinkIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="14"
-      height="14"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M15 3h6v6" />
-      <path d="M10 14 21 3" />
-      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-    </svg>
-  );
 }

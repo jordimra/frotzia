@@ -10,14 +10,7 @@
  * las acciones cancelar, guardar y obtener.
  */
 import { useEffect, useMemo, useState } from "react";
-import {
-  api,
-  ApiError,
-  type AdminSession,
-  type AdminStatus,
-  type AdminUser,
-  type GameItem,
-} from "../api.js";
+import { api, type AdminSession, type AdminStatus, type AdminUser, type GameItem } from "../api.js";
 import { UI_LANGUAGES, type Dict } from "../i18n.js";
 import {
   GAME_LIST_HEADER_CLASS,
@@ -26,6 +19,16 @@ import {
 } from "./game-row-grid.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { ModalShell } from "./ModalShell.js";
+import {
+  BanIcon as DisableIcon,
+  CancelIcon,
+  DemoteIcon,
+  EnableIcon,
+  PromoteIcon,
+  RevokeIcon,
+} from "../icons.js";
+import { apiErrorText } from "../error-text.js";
+import { formatTimestamp } from "../date-format.js";
 
 interface Props {
   readonly dict: Dict;
@@ -79,19 +82,11 @@ function sameIntroInputs(a: readonly string[], b: readonly string[]): boolean {
 
 /** Texto de un error admin: las salvaguardas de degradación llevan mensaje propio (D3). */
 function adminErrorText(dict: Dict, err: unknown): string {
-  if (err instanceof ApiError) {
-    switch (err.code) {
-      case "self_demotion":
-        return dict.adminErrorSelfDemotion;
-      case "allowlisted_admin":
-        return dict.adminErrorAllowlisted;
-      case "last_admin":
-        return dict.adminErrorLastAdmin;
-      default:
-        break;
-    }
-  }
-  return dict.errorGeneric;
+  return apiErrorText(dict, err, {
+    self_demotion: dict.adminErrorSelfDemotion,
+    allowlisted_admin: dict.adminErrorAllowlisted,
+    last_admin: dict.adminErrorLastAdmin,
+  });
 }
 
 function userLabel(u: {
@@ -101,83 +96,6 @@ function userLabel(u: {
   fallback: string;
 }): string {
   return u.name ?? u.email ?? u.provider ?? u.fallback;
-}
-
-/** Base común de los iconos de acción (siguiendo el estilo de App.tsx y GameList.tsx). */
-const ICON_PROPS = {
-  "aria-hidden": "true",
-  viewBox: "0 0 24 24",
-  width: 16,
-  height: 16,
-  fill: "none",
-  stroke: "currentColor",
-  strokeWidth: 2,
-  strokeLinecap: "round",
-  strokeLinejoin: "round",
-} as const;
-
-/** Icono de deshabilitar juego (círculo con raya): bloquear del catálogo (D6). */
-function DisableIcon() {
-  return (
-    <svg {...ICON_PROPS}>
-      <circle cx="12" cy="12" r="10" />
-      <line x1="5" y1="5" x2="19" y2="19" />
-    </svg>
-  );
-}
-
-/** Icono de habilitar juego (cerradura abierta): reactivar la presencia en el catálogo (D6). */
-function EnableIcon() {
-  return (
-    <svg {...ICON_PROPS}>
-      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-      <path d="M7 11V7a5 5 0 0 1 9.9-1" />
-    </svg>
-  );
-}
-
-/** Icono de quitar una entrada (aspa simple). */
-function CancelIcon() {
-  return (
-    <svg {...ICON_PROPS}>
-      <line x1="18" y1="6" x2="6" y2="18" />
-      <line x1="6" y1="6" x2="18" y2="18" />
-    </svg>
-  );
-}
-
-/** Icono de revocar sesión (aspa en círculo). */
-function RevokeIcon() {
-  return (
-    <svg {...ICON_PROPS}>
-      <circle cx="12" cy="12" r="10" />
-      <line x1="15" y1="9" x2="9" y2="15" />
-      <line x1="9" y1="9" x2="15" y2="15" />
-    </svg>
-  );
-}
-
-/** Icono de promover a administrador (usuario con más). */
-function PromoteIcon() {
-  return (
-    <svg {...ICON_PROPS}>
-      <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-      <circle cx="8.5" cy="7" r="4" />
-      <line x1="20" y1="8" x2="20" y2="14" />
-      <line x1="23" y1="11" x2="17" y2="11" />
-    </svg>
-  );
-}
-
-/** Icono de degradar a usuario (usuario con menos). */
-function DemoteIcon() {
-  return (
-    <svg {...ICON_PROPS}>
-      <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-      <circle cx="8.5" cy="7" r="4" />
-      <line x1="23" y1="11" x2="17" y2="11" />
-    </svg>
-  );
 }
 
 /**
@@ -655,7 +573,7 @@ export function AdminDialog({ dict, currentUserId, onCancel, onGamesChanged }: P
                         className="group flex flex-wrap items-center justify-between gap-2 rounded-md bg-zinc-50 px-2 py-1.5"
                       >
                         <span className="text-xs text-zinc-600">
-                          {dict.adminExpires}: {new Date(s.expiresAt).toLocaleString()}
+                          {dict.adminExpires}: {formatTimestamp(s.expiresAt)}
                           {s.userId === currentUserId ? ` · ${dict.adminYourSession}` : ""}
                         </span>
                         <button

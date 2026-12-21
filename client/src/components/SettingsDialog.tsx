@@ -1,13 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  api,
-  ApiError,
-  type LlmTestOutcome,
-  type MySettings,
-  type SettingsPatchPayload,
-} from "../api.js";
+import { api, type LlmTestOutcome, type MySettings, type SettingsPatchPayload } from "../api.js";
 import { UI_LANGUAGES, type Dict } from "../i18n.js";
 import { ModalShell } from "./ModalShell.js";
+import { apiErrorText } from "../error-text.js";
 
 interface Props {
   readonly dict: Dict;
@@ -113,8 +108,7 @@ function buildPatch(initial: FormState, form: FormState): SettingsPatchPayload {
 
 /** Mensaje de error del diálogo: el 400 del servidor tiene texto propio; el resto, genérico. */
 function errorText(dict: Dict, err: unknown): string {
-  if (err instanceof ApiError && err.code === "invalid_settings") return dict.errorInvalidSettings;
-  return dict.errorGeneric;
+  return apiErrorText(dict, err, { invalid_settings: dict.errorInvalidSettings });
 }
 
 /** Mensaje del resultado de la prueba de conexión según el motivo tipificado (sin secretos). */

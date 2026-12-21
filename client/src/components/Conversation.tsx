@@ -15,6 +15,17 @@ import {
 import { PLAYER_LANGUAGES, type Dict } from "../i18n.js";
 import { getSessionStreaming, setSessionStreaming } from "../session-prefs.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
+import { InlineRename } from "./InlineRename.js";
+import { apiErrorText } from "../error-text.js";
+import {
+  BanIcon,
+  NormalizationIcon,
+  PencilIcon,
+  PanelIcon,
+  SpinnerIcon,
+  StreamingIcon,
+  StylingIcon,
+} from "../icons.js";
 
 const RESTART = "/reiniciar";
 
@@ -46,17 +57,17 @@ interface Props {
 
 /** Mensaje de error al usuario. El texto escrito nunca se borra en un error. */
 export function messageFor(dict: Dict, err: unknown): string {
-  if (err instanceof ApiError) {
-    if (err.code === "intro_not_reached") return dict.errorIntroNotReached;
-    if (err.code === "save_unavailable") return dict.errorSaveUnavailable;
-    if (err.code === "session_ended") return dict.errorSessionEnded;
-    if (err.code === "creation_lost" || err.code === "start_failed" || err.code === "spawn_failed")
-      return dict.errorCreationFailed;
+  return apiErrorText(dict, err, {
+    intro_not_reached: dict.errorIntroNotReached,
+    save_unavailable: dict.errorSaveUnavailable,
+    session_ended: dict.errorSessionEnded,
+    creation_lost: dict.errorCreationFailed,
+    start_failed: dict.errorCreationFailed,
+    spawn_failed: dict.errorCreationFailed,
     // El aviso de operación en curso solo corresponde al código `busy`: cualquier otro 409
     // (p. ej. intro_not_reached) tiene su propio mensaje.
-    if (err.code === "busy") return dict.busy;
-  }
-  return dict.errorGeneric;
+    busy: dict.busy,
+  });
 }
 
 function noticeText(dict: Dict, n: NoticeView): string {
@@ -460,10 +471,10 @@ export function Conversation({
    * Confirma la edición en línea del título (Enter o blur); Escape cancela. Texto vacío o igual al
    * vigente no envía nada; ante rechazo del servidor se conserva el título anterior.
    */
-  function commitTitleRename(): void {
+  function commitTitleRename(text: string): void {
     if (renamingTitle === null || onRenameTitle === undefined) return;
     if (title === null || title === undefined) return;
-    const trimmed = renamingTitle.trim();
+    const trimmed = text.trim();
     setRenamingTitle(null);
     if (!trimmed || trimmed === title) return;
     void onRenameTitle(trimmed).catch(() => setError(dict.errorGeneric));
@@ -485,7 +496,7 @@ export function Conversation({
               onClick={onShowNav}
               className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800"
             >
-              <PanelIcon />
+              <PanelIcon size={18} />
             </button>
           )}
           {title !== null &&
@@ -508,17 +519,13 @@ export function Conversation({
                 )}
               </>
             ) : (
-              <input
-                aria-label={dict.renameTitle}
+              <InlineRename
                 value={renamingTitle}
-                autoFocus
-                onChange={(e) => setRenamingTitle(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") commitTitleRename();
-                  if (e.key === "Escape") setRenamingTitle(null);
-                }}
-                onBlur={() => commitTitleRename()}
-                className="w-full max-w-[16rem] rounded border border-zinc-300 bg-white px-1 py-0.5 text-sm text-zinc-900 focus:outline-none"
+                ariaLabel={dict.renameTitle}
+                className="max-w-[16rem]"
+                onChange={(text) => setRenamingTitle(text)}
+                onCommit={(text) => commitTitleRename(text)}
+                onCancel={() => setRenamingTitle(null)}
               />
             ))}
         </div>
@@ -795,142 +802,5 @@ export function Conversation({
         />
       )}
     </section>
-  );
-}
-
-function PencilIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M12 20h9" />
-      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-    </svg>
-  );
-}
-
-/** Icono de juego deshabilitado (círculo con raya, disable-games-from-admin D7). */
-function BanIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <circle cx="12" cy="12" r="10" />
-      <line x1="5" y1="5" x2="19" y2="19" />
-    </svg>
-  );
-}
-
-function SpinnerIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      className="animate-spin"
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-    >
-      <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-    </svg>
-  );
-}
-
-/** Icono de panel lateral (mostrar), igual al de App.tsx (redesign-main-layout, D1). */
-function PanelIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="18"
-      height="18"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect x="3" y="4" width="18" height="16" rx="2" />
-      <path d="M9 4v16" />
-    </svg>
-  );
-}
-
-/** Icono de estilización (varita mágica; redesign-main-layout, D2). */
-function StylingIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="18"
-      height="18"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M5 3v4M3 5h4M6 17v4M4 19h4" />
-      <path d="M13 3l2.5 6.5L22 12l-6.5 2.5L13 21l-2.5-6.5L4 12l6.5-2.5L13 3z" />
-    </svg>
-  );
-}
-
-/** Icono de normalización conversacional (prosa que converge en un comando; add-input-normalization, D9). */
-function NormalizationIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="18"
-      height="18"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M3 5h8M3 9h6M3 13h8" />
-      <path d="M14 9h4" />
-      <path d="M18 5l4 4-4 4" />
-    </svg>
-  );
-}
-
-/** Icono de streaming (línea de actividad; redesign-main-layout, D2). */
-function StreamingIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      width="18"
-      height="18"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
-    </svg>
   );
 }
