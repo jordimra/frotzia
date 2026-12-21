@@ -232,7 +232,9 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
             void save();
           }}
         >
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+          {/* Zona de secciones con tope de altura: desplegar «Avanzado» desplaza el contenido
+              dentro de ella en vez de crecer el modal, que se mantiene en una altura estable. */}
+          <div className="flex max-h-[50dvh] min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
             <section className="flex flex-col gap-2">
               <h3 className="m-0 text-sm font-medium text-zinc-800">
                 {dict.settingsSectionInterface}
