@@ -348,6 +348,15 @@ export function setCsrfToken(token: string): void {
   csrfToken = token;
 }
 
+/**
+ * Extrae el error de una respuesta no OK: el campo `error` del cuerpo JSON, o el genérico
+ * `http_error` si el cuerpo no es legible. Compartido por `request()`, los saves y los streams.
+ */
+async function readApiError(res: Response): Promise<ApiError> {
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  return new ApiError(res.status, data.error ?? "http_error");
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["content-type"] = "application/json";
@@ -359,9 +368,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (res.status === 204) return undefined as T;
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new ApiError(res.status, data.error ?? "http_error");
-  return data as T;
+  if (!res.ok) throw await readApiError(res);
+  return (await res.json().catch(() => ({}))) as T;
 }
 
 export const api = {
@@ -462,10 +470,7 @@ export const api = {
     const res = await fetch(`/sessions/${encodeURIComponent(id)}/save`, {
       credentials: "same-origin",
     });
-    if (!res.ok) {
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new ApiError(res.status, data.error ?? "http_error");
-    }
+    if (!res.ok) throw await readApiError(res);
     const disposition = res.headers.get("content-disposition") ?? "";
     const match = /filename="?([^";]+)"?/i.exec(disposition);
     return {
@@ -485,10 +490,7 @@ export const api = {
       headers: { "content-type": "application/octet-stream", "x-csrf-token": csrfToken },
       body: bytes,
     });
-    if (!res.ok) {
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new ApiError(res.status, data.error ?? "http_error");
-    }
+    if (!res.ok) throw await readApiError(res);
   },
   /** `resolved`: la entrada ya es un comando en el idioma del juego (elección de alternativa). */
   postTurn: (id: string, input: string, confirmed = false, resolved = false) =>
@@ -563,6 +565,45 @@ export type StreamHandlers = FinalHandlers<InputResult>;
 /** Stream de edición: su `final` lleva `{ turn, notices }` o la desambiguación (fix-edit-turn-parity, D2). */
 export type EditStreamHandlers = FinalHandlers<EditOutcome>;
 
+/** Opciones del núcleo común de streams: cuerpo JSON, handlers y tratamiento de la respuesta no SSE. */
+interface StreamRequestOptions<T> {
+  /** Cuerpo JSON del POST; ausente implica GET sin cabeceras de mutación. */
+  readonly body?: unknown;
+  readonly handlers: FinalHandlers<T>;
+  /** Qué hacer cuando la respuesta no es SSE (JSON como `final`, o error directo). */
+  readonly parseFallback: (res: Response) => void | Promise<void>;
+}
+
+/**
+ * Núcleo común de los tres streams SSE: POST con cuerpo JSON y cabeceras de mutación (o GET sin
+ * cuerpo), rama `!res.ok` vía `readApiError` → `onError`, respuesta no SSE delegada en
+ * `parseFallback` y cuerpo SSE a `pumpSse`.
+ */
+async function streamRequest<T>(path: string, options: StreamRequestOptions<T>): Promise<void> {
+  const { body, handlers, parseFallback } = options;
+  const headers: Record<string, string> = { accept: "text/event-stream" };
+  if (body !== undefined) {
+    headers["content-type"] = "application/json";
+    headers["x-csrf-token"] = csrfToken;
+  }
+  const res = await fetch(path, {
+    method: body === undefined ? "GET" : "POST",
+    credentials: "same-origin",
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const error = await readApiError(res);
+    handlers.onError(error.status, error.code);
+    return;
+  }
+  if (!res.headers.get("content-type")?.includes("text/event-stream") || !res.body) {
+    await parseFallback(res);
+    return;
+  }
+  await pumpSse(res, handlers);
+}
+
 /**
  * Envía una entrada con `stream: true` y entrega los eventos SSE según llegan.
  * Si el servidor responde JSON (p. ej. un meta-comando o un error antes de streaming),
@@ -575,26 +616,13 @@ export async function streamTurn(
   confirmed = false,
   resolved = false,
 ): Promise<void> {
-  const res = await fetch(`/sessions/${encodeURIComponent(id)}/turns`, {
-    method: "POST",
-    credentials: "same-origin",
-    headers: {
-      "content-type": "application/json",
-      "x-csrf-token": csrfToken,
-      accept: "text/event-stream",
+  await streamRequest(`/sessions/${encodeURIComponent(id)}/turns`, {
+    body: { input, confirmed, resolved, stream: true },
+    handlers,
+    parseFallback: async (res) => {
+      handlers.onFinal((await res.json()) as InputResult);
     },
-    body: JSON.stringify({ input, confirmed, resolved, stream: true }),
   });
-  if (!res.ok) {
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    handlers.onError(res.status, data.error ?? "http_error");
-    return;
-  }
-  if (!res.headers.get("content-type")?.includes("text/event-stream") || !res.body) {
-    handlers.onFinal((await res.json()) as InputResult);
-    return;
-  }
-  await pumpSse(res, handlers);
 }
 
 /**
@@ -608,26 +636,13 @@ export async function streamEdit(
   input: string,
   handlers: EditStreamHandlers,
 ): Promise<void> {
-  const res = await fetch(`/sessions/${encodeURIComponent(id)}/turns/${turnNumber}/edit`, {
-    method: "POST",
-    credentials: "same-origin",
-    headers: {
-      "content-type": "application/json",
-      "x-csrf-token": csrfToken,
-      accept: "text/event-stream",
+  await streamRequest(`/sessions/${encodeURIComponent(id)}/turns/${turnNumber}/edit`, {
+    body: { input, stream: true },
+    handlers,
+    parseFallback: async (res) => {
+      handlers.onFinal((await res.json()) as EditOutcome);
     },
-    body: JSON.stringify({ input, stream: true }),
   });
-  if (!res.ok) {
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    handlers.onError(res.status, data.error ?? "http_error");
-    return;
-  }
-  if (!res.headers.get("content-type")?.includes("text/event-stream") || !res.body) {
-    handlers.onFinal((await res.json()) as EditOutcome);
-    return;
-  }
-  await pumpSse(res, handlers);
 }
 
 /**
@@ -640,23 +655,14 @@ export async function streamIntro(
   stream: boolean,
   handlers: FinalHandlers<IntroFinal>,
 ): Promise<void> {
-  const res = await fetch(
-    `/sessions/${encodeURIComponent(id)}/intro?stream=${stream ? "1" : "0"}`,
-    {
-      credentials: "same-origin",
-      headers: { accept: "text/event-stream" },
+  await streamRequest(`/sessions/${encodeURIComponent(id)}/intro?stream=${stream ? "1" : "0"}`, {
+    handlers,
+    // La introducción solo tiene sentido como stream: una respuesta JSON ajena se reporta como
+    // error de servidor (a diferencia de turn/edit, cuyo JSON ajeno es un `final` válido).
+    parseFallback: async () => {
+      handlers.onError(500, "http_error");
     },
-  );
-  if (!res.ok) {
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    handlers.onError(res.status, data.error ?? "http_error");
-    return;
-  }
-  if (!res.headers.get("content-type")?.includes("text/event-stream") || !res.body) {
-    handlers.onError(500, "http_error");
-    return;
-  }
-  await pumpSse(res, handlers);
+  });
 }
 
 /** Consume el cuerpo SSE hasta el final y despacha los eventos. */
