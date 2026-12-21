@@ -31,6 +31,21 @@ export const StyleResultSchema = z.object({
 export type StyleResult = z.infer<typeof StyleResultSchema>;
 export type GlossaryMapping = z.infer<typeof GlossaryMappingSchema>;
 
+export type ProviderErrorCode = "timeout" | "http_error" | "network" | "invalid_response";
+
+/** Error al comunicar con el proveedor LLM (timeout, red, HTTP no OK o respuesta inválida). */
+export class ProviderError extends Error {
+  readonly code: ProviderErrorCode;
+  /** Status HTTP cuando `code` es `"http_error"` (diagnóstico en la prueba de conexión). */
+  readonly status?: number;
+  constructor(code: ProviderErrorCode, message: string, status?: number) {
+    super(message);
+    this.name = "ProviderError";
+    this.code = code;
+    if (status !== undefined) this.status = status;
+  }
+}
+
 export interface TranslateContext {
   readonly gameLanguage: string;
   readonly playerLanguage: string;

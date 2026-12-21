@@ -9,7 +9,7 @@ import { isSupportedLanguage } from "../auth/languages.js";
 import type { AuthDeps } from "../auth/login.js";
 import { createProviderFor } from "../llm/create-provider.js";
 import { LlmLimitError, type LlmQuota } from "../llm/quota.js";
-import { ProviderError } from "../llm/openai-compatible.js";
+import { ProviderError } from "../llm/provider.js";
 import { probeOllama } from "../llm/ollama-probe.js";
 import {
   applySettingsPatch,

@@ -1,13 +1,5 @@
-import { ProviderError } from "./openai-compatible.js";
-import {
-  StyleResultSchema,
-  TranslationResultSchema,
-  type LlmProvider,
-  type StyleResult,
-  type TranslationResult,
-} from "./provider.js";
-import { styleSystemPrompt, styleUserPrompt } from "./style-prompt.js";
-import { translationSystemPrompt, translationUserPrompt } from "./translation-prompt.js";
+import { type LlmProvider } from "./provider.js";
+import { defineProvider, httpCall, parseStructured } from "./provider-core.js";
 
 export interface OllamaProviderOptions {
   readonly baseUrl: string;
@@ -19,53 +11,6 @@ export interface OllamaProviderOptions {
   readonly onUsage?: (totalTokens: number) => void;
   readonly fetchImpl?: typeof fetch;
 }
-
-const TRANSLATION_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: ["command", "sourceLanguage", "confidence", "ambiguous", "alternatives"],
-  properties: {
-    command: { type: "string" },
-    sourceLanguage: { type: "string" },
-    confidence: { type: "number", minimum: 0, maximum: 1 },
-    ambiguous: { type: "boolean" },
-    alternatives: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["command", "display"],
-        properties: {
-          command: { type: "string" },
-          display: { type: "string" },
-        },
-      },
-    },
-  },
-};
-
-const STYLE_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: ["text", "mappings"],
-  properties: {
-    text: { type: "string" },
-    mappings: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["source", "target", "category", "forms"],
-        properties: {
-          source: { type: "string" },
-          target: { type: "string" },
-          category: { type: "string", enum: ["object", "character", "location", "state"] },
-          forms: { type: "array", items: { type: "string" } },
-        },
-      },
-    },
-  },
-};
 
 /** URL del endpoint nativo `/api/chat` a partir de la raíz del servidor o de la URL completa. */
 export function ollamaChatUrl(baseUrl: string): string {
@@ -82,101 +27,41 @@ export function createOllamaProvider(opts: OllamaProviderOptions): LlmProvider {
   const url = ollamaChatUrl(opts.baseUrl);
 
   async function call(
+    _name: string,
     schema: object,
     system: string,
     user: string,
     onDelta?: (text: string) => void,
   ): Promise<unknown> {
     const streaming = onDelta !== undefined;
-    let res: Response;
-    try {
-      res = await fetchImpl(url, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          ...(opts.apiKey ? { authorization: `Bearer ${opts.apiKey}` } : {}),
-        },
-        body: JSON.stringify({
-          model: opts.model,
-          messages: [
-            { role: "system", content: system },
-            { role: "user", content: user },
-          ],
-          format: schema,
-          stream: streaming,
-          options: { temperature: 0 },
-        }),
-        signal: AbortSignal.timeout(opts.timeoutMs),
-      });
-    } catch (err) {
-      if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
-        throw new ProviderError("timeout", `el proveedor no respondió en ${opts.timeoutMs} ms`);
-      }
-      throw new ProviderError("network", "fallo de red al contactar con el proveedor");
-    }
-    if (!res.ok) {
-      throw new ProviderError(
-        "http_error",
-        `el proveedor respondió HTTP ${res.status}`,
-        res.status,
-      );
-    }
-    if (streaming) {
-      const streamed = await readNdjson(res, onDelta).catch(() => {
-        throw new ProviderError("invalid_response", "flujo del proveedor interrumpido");
-      });
-      if (opts.onUsage) opts.onUsage(streamed.totalTokens);
-      return parseContent(streamed.content);
-    }
-    let body: unknown;
-    try {
-      body = await res.json();
-    } catch {
-      throw new ProviderError("invalid_response", "respuesta del proveedor no es JSON");
-    }
-    const content = extractMessageContent(body);
-    if (content === null) {
-      throw new ProviderError("invalid_response", "respuesta sin contenido");
-    }
-    if (opts.onUsage) opts.onUsage(totalTokensOf(body));
-    return parseContent(content);
+    const res = await httpCall({
+      fetchImpl,
+      url,
+      // Comportamiento histórico del adaptador: una clave vacía no envía cabecera.
+      apiKey: opts.apiKey || undefined,
+      timeoutMs: opts.timeoutMs,
+      body: {
+        model: opts.model,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: user },
+        ],
+        format: schema,
+        stream: streaming,
+        options: { temperature: 0 },
+      },
+    });
+    return parseStructured(res, {
+      streaming,
+      readStream: readNdjson,
+      extractContent: extractMessageContent,
+      extractUsage: totalTokensOf,
+      onUsage: opts.onUsage,
+      onDelta,
+    });
   }
 
-  return {
-    async translate(input, ctx): Promise<TranslationResult> {
-      const raw = await call(
-        TRANSLATION_SCHEMA,
-        translationSystemPrompt(ctx),
-        translationUserPrompt(input, ctx.recentOutput),
-      );
-      const parsed = TranslationResultSchema.safeParse(raw);
-      if (!parsed.success)
-        throw new ProviderError("invalid_response", "traducción fuera de esquema");
-      return parsed.data;
-    },
-
-    async styleTurn(raw, ctx, onToken): Promise<StyleResult> {
-      const body = await call(
-        STYLE_SCHEMA,
-        styleSystemPrompt(ctx),
-        styleUserPrompt(raw, ctx.glossary),
-        onToken,
-      );
-
-      const parsed = StyleResultSchema.safeParse(body);
-      if (!parsed.success)
-        throw new ProviderError("invalid_response", "estilización fuera de esquema");
-      return parsed.data;
-    },
-  };
-}
-
-function parseContent(content: string): unknown {
-  try {
-    return JSON.parse(content) as unknown;
-  } catch {
-    throw new ProviderError("invalid_response", "el contenido estructurado no es JSON");
-  }
+  return defineProvider({ call });
 }
 
 function extractMessageContent(body: unknown): string | null {

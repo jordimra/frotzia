@@ -1,26 +1,5 @@
-import {
-  StyleResultSchema,
-  TranslationResultSchema,
-  type LlmProvider,
-  type StyleResult,
-  type TranslationResult,
-} from "./provider.js";
-import { styleSystemPrompt, styleUserPrompt } from "./style-prompt.js";
-import { translationSystemPrompt, translationUserPrompt } from "./translation-prompt.js";
-
-export type ProviderErrorCode = "timeout" | "http_error" | "network" | "invalid_response";
-
-export class ProviderError extends Error {
-  readonly code: ProviderErrorCode;
-  /** Status HTTP cuando `code` es `"http_error"` (diagnóstico en la prueba de conexión). */
-  readonly status?: number;
-  constructor(code: ProviderErrorCode, message: string, status?: number) {
-    super(message);
-    this.name = "ProviderError";
-    this.code = code;
-    if (status !== undefined) this.status = status;
-  }
-}
+import { type LlmProvider } from "./provider.js";
+import { defineProvider, httpCall, parseStructured } from "./provider-core.js";
 
 export interface OpenAiCompatibleOptions {
   readonly baseUrl: string;
@@ -34,53 +13,6 @@ export interface OpenAiCompatibleOptions {
   /** Tope de tokens de la respuesta (llamada mínima de prueba de conexión). */
   readonly maxTokens?: number;
 }
-
-const TRANSLATION_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: ["command", "sourceLanguage", "confidence", "ambiguous", "alternatives"],
-  properties: {
-    command: { type: "string" },
-    sourceLanguage: { type: "string" },
-    confidence: { type: "number", minimum: 0, maximum: 1 },
-    ambiguous: { type: "boolean" },
-    alternatives: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["command", "display"],
-        properties: {
-          command: { type: "string" },
-          display: { type: "string" },
-        },
-      },
-    },
-  },
-};
-
-const STYLE_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: ["text", "mappings"],
-  properties: {
-    text: { type: "string" },
-    mappings: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["source", "target", "category", "forms"],
-        properties: {
-          source: { type: "string" },
-          target: { type: "string" },
-          category: { type: "string", enum: ["object", "character", "location", "state"] },
-          forms: { type: "array", items: { type: "string" } },
-        },
-      },
-    },
-  },
-};
 
 /**
  * Adaptador de LlmProvider para cualquier API compatible con OpenAI Chat Completions
@@ -99,101 +31,34 @@ export function createOpenAiCompatibleProvider(opts: OpenAiCompatibleOptions): L
     onDelta?: (text: string) => void,
   ): Promise<unknown> {
     const streaming = onDelta !== undefined;
-    let res: Response;
-    try {
-      res = await fetchImpl(url, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          // Sin clave no se envía cabecera Authorization (relay local sin autenticación).
-          ...(opts.apiKey !== undefined ? { authorization: `Bearer ${opts.apiKey}` } : {}),
-        },
-        body: JSON.stringify({
-          model: opts.model,
-          messages: [
-            { role: "system", content: system },
-            { role: "user", content: user },
-          ],
-          response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
-          temperature: 0,
-          ...(opts.maxTokens !== undefined ? { max_tokens: opts.maxTokens } : {}),
-          ...(streaming ? { stream: true, stream_options: { include_usage: true } } : {}),
-        }),
-        signal: AbortSignal.timeout(opts.timeoutMs),
-      });
-    } catch (err) {
-      if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
-        throw new ProviderError("timeout", `el proveedor no respondió en ${opts.timeoutMs} ms`);
-      }
-      throw new ProviderError("network", "fallo de red al contactar con el proveedor");
-    }
-    if (!res.ok) {
-      throw new ProviderError(
-        "http_error",
-        `el proveedor respondió HTTP ${res.status}`,
-        res.status,
-      );
-    }
-    if (streaming) {
-      const streamed = await readDeltas(res, onDelta).catch(() => {
-        throw new ProviderError("invalid_response", "flujo del proveedor interrumpido");
-      });
-      if (opts.onUsage) opts.onUsage(streamed.totalTokens);
-      try {
-        return JSON.parse(streamed.content) as unknown;
-      } catch {
-        throw new ProviderError("invalid_response", "el contenido estructurado no es JSON");
-      }
-    }
-    let body: unknown;
-    try {
-      body = await res.json();
-    } catch {
-      throw new ProviderError("invalid_response", "respuesta del proveedor no es JSON");
-    }
-    const content = extractContent(body);
-    if (content === null) {
-      throw new ProviderError("invalid_response", "respuesta sin contenido");
-    }
-    if (opts.onUsage) {
-      opts.onUsage(extractTotalTokens(body));
-    }
-    try {
-      return JSON.parse(content) as unknown;
-    } catch {
-      throw new ProviderError("invalid_response", "el contenido estructurado no es JSON");
-    }
+    const res = await httpCall({
+      fetchImpl,
+      url,
+      apiKey: opts.apiKey,
+      timeoutMs: opts.timeoutMs,
+      body: {
+        model: opts.model,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: user },
+        ],
+        response_format: { type: "json_schema", json_schema: { name, strict: true, schema } },
+        temperature: 0,
+        ...(opts.maxTokens !== undefined ? { max_tokens: opts.maxTokens } : {}),
+        ...(streaming ? { stream: true, stream_options: { include_usage: true } } : {}),
+      },
+    });
+    return parseStructured(res, {
+      streaming,
+      readStream: readDeltas,
+      extractContent,
+      extractUsage: extractTotalTokens,
+      onUsage: opts.onUsage,
+      onDelta,
+    });
   }
 
-  return {
-    async translate(input, ctx): Promise<TranslationResult> {
-      const raw = await call(
-        "translation",
-        TRANSLATION_SCHEMA,
-        translationSystemPrompt(ctx),
-        translationUserPrompt(input, ctx.recentOutput),
-      );
-      const parsed = TranslationResultSchema.safeParse(raw);
-      if (!parsed.success)
-        throw new ProviderError("invalid_response", "traducción fuera de esquema");
-      return parsed.data;
-    },
-
-    async styleTurn(raw, ctx, onToken): Promise<StyleResult> {
-      const body = await call(
-        "styled_turn",
-        STYLE_SCHEMA,
-        styleSystemPrompt(ctx),
-        styleUserPrompt(raw, ctx.glossary),
-        onToken,
-      );
-
-      const parsed = StyleResultSchema.safeParse(body);
-      if (!parsed.success)
-        throw new ProviderError("invalid_response", "estilización fuera de esquema");
-      return parsed.data;
-    },
-  };
+  return defineProvider({ call });
 }
 
 function extractContent(body: unknown): string | null {

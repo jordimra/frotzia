@@ -4,7 +4,7 @@ import {
   ollamaChatUrl,
   type OllamaProviderOptions,
 } from "../src/llm/ollama-provider.js";
-import { ProviderError } from "../src/llm/openai-compatible.js";
+import { ProviderError } from "../src/llm/provider.js";
 
 interface Seen {
   url: string;
