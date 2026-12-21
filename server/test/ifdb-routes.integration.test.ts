@@ -254,4 +254,38 @@ describe("rutas IFDB (integración)", () => {
     expect(reloadCatalog).not.toHaveBeenCalled();
     expect(readdirSync(storiesDir)).toEqual([]);
   });
+
+  it("descarga una opción http/www con formato zcode upgradeándola a https (relax-ifdb-download-policy)", async () => {
+    const game = gameJson({
+      ifdb: {
+        tuid: "abc123",
+        downloads: {
+          links: [
+            {
+              url: "http://www.ifarchive.org/if-archive/games/zcode/zdungeon.z5",
+              title: "zdungeon.z5",
+              isGame: true,
+              format: "zcode",
+            },
+          ],
+        },
+      },
+    });
+    const downloaded: string[] = [];
+    const doFetch = vi.fn(async (url: string | URL | Request) => {
+      const u = String(url);
+      if (u.includes("/viewgame")) return Response.json(game);
+      downloaded.push(u);
+      return new Response(new Uint8Array(zStoryBytes()));
+    });
+    const { app, reloadCatalog } = buildApp(doFetch as typeof fetch);
+    const u = await adminWithSession(repos, "zcode-http");
+    const res = await post(app, "/ifdb/download", u, { tuid: "abc123", link: 0 });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ gameId: "ifdb-abc123", title: "Mi juego" });
+    // El fichero se pidió por https y sin www.: el enlace http original se upgradeó (design D2).
+    expect(downloaded).toEqual(["https://ifarchive.org/if-archive/games/zcode/zdungeon.z5"]);
+    expect(readdirSync(storiesDir).sort()).toEqual(["catalog.json", "ifdb-abc123.z5"]);
+    expect(reloadCatalog).toHaveBeenCalledTimes(1);
+  });
 });

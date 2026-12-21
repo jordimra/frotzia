@@ -17,6 +17,7 @@ import {
   downloadRejection,
   fetchStoryFile,
   isAllowedUrl,
+  resolveDownloadUrl,
   writeStoryFileAtomically,
   type DownloadPolicy,
 } from "../src/ifdb/download.js";
@@ -283,12 +284,28 @@ describe("cliente IFDB", () => {
 });
 
 describe("política de descarga", () => {
-  it("isAllowedUrl exige https y host exacto en la allowlist", () => {
+  it("isAllowedUrl acepta la allowlist ignorando www. y upgradea http a https", () => {
     expect(isAllowedUrl("https://ifarchive.org/a", policy)).toBe(true);
-    expect(isAllowedUrl("http://ifarchive.org/a", policy)).toBe(false);
+    // relax-ifdb-download-policy (D2): el http de un host allowlistado se upgradea a https.
+    expect(isAllowedUrl("http://ifarchive.org/a", policy)).toBe(true);
+    // (D1): el prefijo www. inicial se ignora al comparar con la allowlist.
+    expect(isAllowedUrl("https://www.ifarchive.org/a", policy)).toBe(true);
+    expect(isAllowedUrl("http://www.ifarchive.org/a", policy)).toBe(true);
+    // Sin comodines: los subdominios y esquemas ajenos siguen fuera.
     expect(isAllowedUrl("https://sub.ifarchive.org/a", policy)).toBe(false);
     expect(isAllowedUrl("https://evil.example/a", policy)).toBe(false);
     expect(isAllowedUrl("no-es-url", policy)).toBe(false);
+    expect(isAllowedUrl("file:///etc/passwd", policy)).toBe(false);
+  });
+
+  it("resolveDownloadUrl resuelve la URL final de descarga (D2)", () => {
+    expect(
+      resolveDownloadUrl("http://www.ifarchive.org/if-archive/games/zcode/zdungeon.z5", policy),
+    ).toBe("https://ifarchive.org/if-archive/games/zcode/zdungeon.z5");
+    expect(resolveDownloadUrl("https://ifarchive.org/x", policy)).toBe("https://ifarchive.org/x");
+    expect(resolveDownloadUrl("http://sub.ifarchive.org/x", policy)).toBeNull();
+    expect(resolveDownloadUrl("http://evil.example/x", policy)).toBeNull();
+    expect(resolveDownloadUrl("file:///etc/passwd", policy)).toBeNull();
   });
 
   it("downloadRejection clasifica las opciones no descargables", () => {
@@ -303,6 +320,18 @@ describe("política de descarga", () => {
     // Variantes del formato declaradas por IFDB se aceptan.
     expect(downloadRejection({ ...base, format: "Z-Machine" }, policy)).toBeNull();
     expect(downloadRejection({ ...base, format: "z_code" }, policy)).toBeNull();
+    // Variantes reales de IFDB con host www./http (relax-ifdb-download-policy, D3 y D5).
+    expect(downloadRejection({ ...base, format: "zcode" }, policy)).toBeNull();
+    expect(
+      downloadRejection(
+        {
+          ...base,
+          format: "zcode",
+          url: "http://www.ifarchive.org/if-archive/games/zcode/zdungeon.z5",
+        },
+        policy,
+      ),
+    ).toBeNull();
   });
 
   it("fetchStoryFile devuelve el fichero dentro del tope", async () => {
@@ -359,6 +388,36 @@ describe("política de descarga", () => {
     await expect(
       fetchStoryFile("https://ifarchive.org/x", policy, doFetch as typeof fetch),
     ).rejects.toThrow(/fuera de la allowlist/);
+  });
+
+  it("fetchStoryFile descarga por https la URL resuelta (upgrade http/www)", async () => {
+    const bytes = zStoryBytes();
+    const doFetch = vi.fn(async (url: string | URL | Request) => {
+      expect(String(url)).toBe("https://ifarchive.org/if-archive/games/zcode/x.z5");
+      return new Response(new Uint8Array(bytes));
+    });
+    const res = await fetchStoryFile(
+      "http://www.ifarchive.org/if-archive/games/zcode/x.z5",
+      policy,
+      doFetch as typeof fetch,
+    );
+    expect(res.equals(bytes)).toBe(true);
+  });
+
+  it("fetchStoryFile upgradea una redirección http dentro de la allowlist", async () => {
+    const bytes = zStoryBytes();
+    const doFetch = vi.fn(async (url: string | URL | Request) => {
+      if (String(url) === "https://ifarchive.org/x") {
+        return new Response(null, {
+          status: 302,
+          headers: { location: "http://www.ifarchive.org/y" },
+        });
+      }
+      return new Response(new Uint8Array(bytes));
+    });
+    const res = await fetchStoryFile("https://ifarchive.org/x", policy, doFetch as typeof fetch);
+    expect(res.equals(bytes)).toBe(true);
+    expect(doFetch).toHaveBeenCalledTimes(2);
   });
 
   it("fetchStoryFile rechaza un estado no-2xx", async () => {
