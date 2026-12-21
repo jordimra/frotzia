@@ -128,6 +128,7 @@ export interface Dict {
   readonly noSaveConfirm: string;
   readonly noSaveNotice: string;
   readonly lockedGame: string;
+  readonly archivedGame: string;
   /** Deshabilitación de juegos desde el panel (disable-games-from-admin). */
   readonly disableGame: string;
   readonly enableGame: string;
@@ -323,6 +324,7 @@ const EN: Dict = {
     "This game cannot be saved: the game will not be stored, and if you leave it you will not be able to continue it. Do you want to start it anyway?",
   noSaveNotice: "This game is not saved. If you leave it, you will not be able to continue it.",
   lockedGame: "Finished game",
+  archivedGame: "Archived game",
   disableGame: "Disable game",
   enableGame: "Enable game",
   disableGameWarning:
@@ -519,6 +521,7 @@ const DICTS: Record<UiLanguage, Dict> = {
       "Este juego no se puede guardar: la partida no se almacenará y, si la abandonas, no podrás continuarla. ¿Quieres empezarla de todos modos?",
     noSaveNotice: "Esta partida no se guarda. Si la abandonas, no podrás continuarla.",
     lockedGame: "Partida finalizada",
+    archivedGame: "Partida archivada",
     disableGame: "Deshabilitar juego",
     enableGame: "Habilitar juego",
     disableGameWarning:
@@ -717,6 +720,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     noSaveNotice:
       "Diese Partie wird nicht gespeichert. Wenn du sie verlässt, kannst du sie nicht fortsetzen.",
     lockedGame: "Beendete Partie",
+    archivedGame: "Archivierte Partie",
     disableGame: "Spiel deaktivieren",
     enableGame: "Spiel aktivieren",
     disableGameWarning:
@@ -912,6 +916,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     noSaveNotice:
       "Cette partie n’est pas sauvegardée. Si tu la quittes, tu ne pourras pas la reprendre.",
     lockedGame: "Partie terminée",
+    archivedGame: "Partie archivée",
     disableGame: "Désactiver le jeu",
     enableGame: "Activer le jeu",
     disableGameWarning:
@@ -1108,6 +1113,7 @@ const DICTS: Record<UiLanguage, Dict> = {
       "Questo gioco non può essere salvato: la partita non verrà conservata e, se la abbandoni, non potrai continuarla. Vuoi iniziare comunque?",
     noSaveNotice: "Questa partita non viene salvata. Se la abbandoni, non potrai continuarla.",
     lockedGame: "Partita terminata",
+    archivedGame: "Partita archiviata",
     disableGame: "Disabilita gioco",
     enableGame: "Abilita gioco",
     disableGameWarning:
@@ -1303,6 +1309,7 @@ const DICTS: Record<UiLanguage, Dict> = {
       "Este jogo não pode ser guardado: a partida não será guardada e, se a abandonares, não poderás continuá-la. Queres começar na mesma?",
     noSaveNotice: "Esta partida não é guardada. Se a abandonares, não poderás continuá-la.",
     lockedGame: "Partida terminada",
+    archivedGame: "Partida arquivada",
     disableGame: "Desativar jogo",
     enableGame: "Ativar jogo",
     disableGameWarning:

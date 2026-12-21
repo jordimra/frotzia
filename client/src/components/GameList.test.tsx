@@ -363,7 +363,7 @@ describe("GameList: catálogo vacío (5.4)", () => {
 });
 
 describe("GameList: partidas finalizadas (4b.10)", () => {
-  it("una partida no continuable muestra candado con nombre accesible y título atenuado", () => {
+  it("una partida no continuable muestra la marca de verificación con nombre accesible y título atenuado", () => {
     render(
       <GameList
         dict={dict}
@@ -391,13 +391,13 @@ describe("GameList: partidas finalizadas (4b.10)", () => {
         onRename={vi.fn().mockResolvedValue(undefined)}
       />,
     );
-    const lock = screen.getByRole("img", { name: dict.lockedGame });
-    expect(lock).toBeTruthy();
+    const mark = screen.getByRole("img", { name: dict.lockedGame });
+    expect(mark).toBeTruthy();
     const title = screen.getByText("Aisle");
     expect(title.className).toContain("text-zinc-400");
   });
 
-  it("una partida continuable no muestra candado", () => {
+  it("una partida continuable no muestra marca de finalizada", () => {
     render(
       <GameList
         dict={dict}
@@ -413,6 +413,71 @@ describe("GameList: partidas finalizadas (4b.10)", () => {
       />,
     );
     expect(screen.queryByRole("img", { name: dict.lockedGame })).toBeNull();
+  });
+});
+
+describe("GameList: icono de fila de partidas archivadas (redesign-session-row-icons)", () => {
+  const archivedSession = makeSessionSummary({
+    id: "arc-icon",
+    title: "Archivada",
+    archived: true,
+  });
+
+  function renderWith(sessionList: readonly (typeof sessions)[number][]) {
+    return render(
+      <GameList
+        dict={dict}
+        sessions={sessionList}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+  }
+
+  it("la fila archivada muestra la caja de archivo con nombre accesible en lugar del mando", () => {
+    renderWith([archivedSession]);
+    expect(screen.getByRole("img", { name: dict.archivedGame })).toBeTruthy();
+    const row = screen.getByText("Archivada").closest("li") as HTMLElement;
+    expect(row.querySelector(".gamepad")).toBeNull();
+  });
+
+  it("la archivada de un juego deshabilitado muestra la caja en lugar del prohibido", () => {
+    renderWith([{ ...archivedSession, readOnly: true }]);
+    expect(screen.getByRole("img", { name: dict.archivedGame })).toBeTruthy();
+    expect(screen.queryByRole("img", { name: dict.gameDisabled })).toBeNull();
+  });
+
+  it("la archivada finalizada muestra la caja y la marca de finalizada", () => {
+    renderWith([{ ...archivedSession, continuable: false }]);
+    expect(screen.getByRole("img", { name: dict.archivedGame })).toBeTruthy();
+    expect(screen.getByRole("img", { name: dict.lockedGame })).toBeTruthy();
+  });
+
+  it("al desarchivar, la fila vuelve al mando y pierde la caja", () => {
+    const { rerender } = renderWith([archivedSession]);
+    expect(screen.getByRole("img", { name: dict.archivedGame })).toBeTruthy();
+    rerender(
+      <GameList
+        dict={dict}
+        sessions={[{ ...archivedSession, archived: false }]}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    expect(screen.queryByRole("img", { name: dict.archivedGame })).toBeNull();
+    expect(document.querySelector(".gamepad")).toBeTruthy();
   });
 });
 
@@ -1331,12 +1396,12 @@ describe("GameList: iconos de fila equiparados (ajuste UI de sidebar)", () => {
     expect(gamepad?.className).toContain("ml-2");
   });
 
-  it("el candado de una fila sin guardado no desplaza el mando", () => {
+  it("la marca de finalizada de una fila sin guardado no desplaza el mando", () => {
     renderRows([{ ...sessions[0]!, continuable: false }]);
     const li = screen.getByText("Advent").closest("li") as HTMLElement;
     const gamepad = li.querySelector(".gamepad") as HTMLElement;
-    const lock = screen.getByRole("img", { name: dict.lockedGame });
-    // El mando ancla la fila a la izquierda; el candado va después.
-    expect(gamepad.compareDocumentPosition(lock)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const mark = screen.getByRole("img", { name: dict.lockedGame });
+    // El mando ancla la fila a la izquierda; la marca va después.
+    expect(gamepad.compareDocumentPosition(mark)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });

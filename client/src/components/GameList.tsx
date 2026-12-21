@@ -15,12 +15,13 @@ import { MenuPopover } from "./MenuPopover.js";
 import { NewGameDialog, type NewGameOptions } from "./NewGameDialog.js";
 import {
   ArchiveIcon,
+  ArchivedBoxIcon,
   BanIcon,
+  CheckCircleIcon,
   ChevronIcon,
   DotsIcon,
   DownloadIcon,
   GamepadIcon,
-  LockIcon,
   PencilIcon,
   PinIcon,
   PlusIcon,
@@ -81,15 +82,19 @@ interface Props {
 /**
  * Panel lateral de partidas (rediseno-interfaz-chat, D3; redesign-main-layout, D7): botón
  * «Nueva partida», subsecciones plegables «Fijados», «Partidas en curso» y «Partidas archivadas»
- * (add-session-archive, D2) y filas con icono de mando, título, última actividad, indicadores de
- * actividad (spinner o punto de no leído) y acciones on hover (fijar y menú «...»).
+ * (add-session-archive, D2) y filas con su icono de estado —mando, caja de archivo de partida
+ * archivada (redesign-session-row-icons) o prohibido de juego deshabilitado—, título, última
+ * actividad, indicadores de actividad (spinner o punto de no leído) y acciones on hover (fijar y
+ * menú «...»).
  *
  * El menú de fila depende del estado (D2): las partidas en curso ofrecen «Cambiar título»,
  * «Archivar» y «Eliminar»; las archivadas, «Desarchivar» y «Eliminar» (sin fijado ni indicadores
  * de actividad, y en solo lectura en la conversación).
  *
- * Las partidas que no pueden continuarse llevan un candado y el título atenuado. «Nueva partida»
- * abre siempre el diálogo de creación (NewGameDialog), donde se elige el juego de la lista completa
+ * Las partidas que no pueden continuarse llevan una marca de verificación dentro de un círculo y
+ * el título atenuado; las archivadas sustituyen el mando por una caja de archivo
+ * (redesign-session-row-icons). «Nueva partida» abre siempre el diálogo de creación
+ * (NewGameDialog), donde se elige el juego de la lista completa
  * y se configuran idioma, estilización y streaming (add-game-picker-to-new-game-dialog); el
  * diálogo permanece bloqueado con un indicador de progreso hasta que la creación termina.
  */
@@ -245,12 +250,23 @@ export function GameList({
           active ? "bg-zinc-100 text-zinc-900" : "text-zinc-700 hover:bg-zinc-100/60"
         }`}
       >
-        {/* Icono de fila: ancla a la izquierda con el mismo tono (zinc-800) y arranque (ml-2,
-            alineado con los iconos de «Nueva partida» y «Biblioteca», cuyos botones llevan
-            px-2) que el resto de la sidebar; el candado va después para no desplazar el mando
-            en las filas con y sin guardado. El juego deshabilitado (disable-games-from-admin,
-            D7) SUSTITUYE el mando por el icono de bloqueo. */}
-        {gameDisabled ? (
+        {/* Icono de fila: ancla a la izquierda con el mismo arranque (ml-2, alineado con los
+            iconos de «Nueva partida» y «Biblioteca», cuyos botones llevan px-2) que el resto de
+            la sidebar. Prioridad (redesign-session-row-icons, D2): la archivada SUSTITUYE el mando
+            por la caja de archivo (aunque el juego esté deshabilitado), el juego deshabilitado
+            (disable-games-from-admin, D7) muestra el icono de prohibido y el resto el mando. Los
+            iconos de estado (caja y prohibido) llevan el tono atenuado zinc-400; el mando,
+            zinc-800. La marca de finalizada va después para no desplazar el icono de fila. */}
+        {archived ? (
+          <span
+            role="img"
+            aria-label={dict.archivedGame}
+            title={dict.archivedGame}
+            className="ml-2 mt-2.5 shrink-0 text-zinc-400"
+          >
+            <ArchivedBoxIcon />
+          </span>
+        ) : gameDisabled ? (
           <span
             role="img"
             aria-label={dict.gameDisabled}
@@ -271,7 +287,7 @@ export function GameList({
             title={dict.lockedGame}
             className="mt-2.5 shrink-0 text-zinc-400"
           >
-            <LockIcon />
+            <CheckCircleIcon />
           </span>
         )}
         {/* px-1 en vez de px-2 en el título y en la edición en línea: el texto de la fila
