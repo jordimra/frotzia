@@ -75,7 +75,7 @@ describe("GET /health", () => {
     const ctx = build({ nodeEnv: "production" });
     const res = await ctx.app.inject({ method: "GET", url: "/health" });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ status: "ok", version: "0.1.0" });
+    expect(res.json()).toEqual({ status: "ok", version: "0.2.0" });
   });
 });
 
