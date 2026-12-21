@@ -10,6 +10,7 @@ import type { AdminIdentity } from "../config.js";
 import type { UserDoc } from "../store/repositories.js";
 import { VERSION } from "../version.js";
 import { authenticate, requireAdmin } from "./auth-routes.js";
+import { parseOrReply } from "./reply-helpers.js";
 
 export interface AdminRouteDeps {
   readonly auth: AuthDeps & { publicOrigin: string };
@@ -74,10 +75,11 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
     "/admin/users/:id/admin",
     { preHandler: [auth, requireAdmin] },
     async (req, reply) => {
-      const body = adminBody.safeParse(req.body);
-      if (!body.success) {
-        return reply.code(400).send({ error: "invalid_request", message: "petición no válida" });
-      }
+      const body = parseOrReply(adminBody, req.body, reply, {
+        code: "invalid_request",
+        message: "petición no válida",
+      });
+      if (!body.ok) return reply;
       const target = await repos.users.findById(req.params.id);
       if (!target) {
         return reply.code(404).send({ error: "not_found", message: "usuario no encontrado" });

@@ -14,14 +14,7 @@ import type { AuthDeps } from "../auth/login.js";
 import { isSupportedLanguage } from "../auth/languages.js";
 import type { CatalogGame } from "../game/catalog.js";
 import { introInputSchema, MAX_DESCRIPTION_CHARS, MAX_INTRO_INPUTS } from "../game/discovery.js";
-import {
-  ManifestError,
-  createSerialQueue,
-  findManifestEntryIndex,
-  readManifestStories,
-  writeManifestStories,
-  type ManifestQueue,
-} from "../game/manifest.js";
+import { createSerialQueue, type ManifestQueue } from "../game/manifest.js";
 import { observeGameOutput } from "../game/language-observer.js";
 import type { DetectionThresholds } from "../game/game-language.js";
 import {
@@ -51,7 +44,7 @@ import {
   type TurnOutcome,
   type TurnStyling,
 } from "../game/turn-engine.js";
-import { resolveInput, type ResolveInputResult } from "../lang/resolve-input.js";
+import type { ResolveInputResult } from "../lang/resolve-input.js";
 import { sanitizeCommand } from "../lang/input.js";
 import type { LlmProvider } from "../llm/provider.js";
 import type { EffectiveSettings } from "../settings/index.js";
@@ -71,13 +64,18 @@ import { runInTransaction } from "../store/transaction.js";
 import { checkSaveForStory } from "../save/quetzal.js";
 import { uniqueSaveName } from "../save/save-cycle.js";
 import { authenticate, requireAdmin, type AuthContext } from "./auth-routes.js";
+import { IntroStreamRegistry, type IntroSubscriber } from "./intro-stream.js";
 import {
-  IntroStreamRegistry,
-  STREAM_REPLAY_DELAY_MS,
-  chunkText,
-  sleep,
-  type IntroSubscriber,
-} from "./intro-stream.js";
+  curateManifestField,
+  parseOrReply,
+  replayChunks,
+  resolveInputCommon,
+  startSse,
+  streamTurnReply,
+  unknownGameReply,
+  type Reply,
+  type SseEmitter,
+} from "./reply-helpers.js";
 
 /** Contenido de un slot del pool: proceso vivo de la partida, mutable tras rollback o reinicio. */
 export interface GameSlot {
@@ -164,7 +162,6 @@ type RouteGame = CatalogGame & { readonly saveVerb: string };
 
 const FATAL_CODES = new Set(["timeout", "exited", "closed"]);
 
-type Reply = { status: number; body: Record<string, unknown> };
 type Use<R> = (slot: GameSlot, pending: Notice[]) => Promise<R>;
 
 /** Error de edición: la partida no admite guardado, así que no hay rollback posible. */
@@ -264,12 +261,13 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     "/admin/games/:gameId/language",
     { preHandler: [auth, requireAdmin] },
     async (req, reply) => {
-      const body = gameAdminBody.safeParse(req.body);
-      if (!body.success)
-        return reply.code(400).send({ error: "invalid_request", message: "idioma no válido" });
+      const body = parseOrReply(gameAdminBody, req.body, reply, {
+        code: "invalid_request",
+        message: "idioma no válido",
+      });
+      if (!body.ok) return reply;
       const doc = await deps.repos.games.findById(req.params.gameId);
-      if (!doc)
-        return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      if (!doc) return unknownGameReply(reply);
       const gameLanguage =
         body.data.gameLanguage !== undefined
           ? { code: body.data.gameLanguage, confidence: 1, source: "manual" as const }
@@ -296,12 +294,13 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     "/admin/games/:gameId/disabled",
     { preHandler: [auth, requireAdmin] },
     async (req, reply) => {
-      const body = disabledBody.safeParse(req.body);
-      if (!body.success)
-        return reply.code(400).send({ error: "invalid_request", message: "petición no válida" });
+      const body = parseOrReply(disabledBody, req.body, reply, {
+        code: "invalid_request",
+        message: "petición no válida",
+      });
+      if (!body.ok) return reply;
       const doc = await deps.repos.games.findById(req.params.gameId);
-      if (!doc)
-        return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      if (!doc) return unknownGameReply(reply);
       await deps.repos.games.setDisabled(doc._id, body.data.disabled);
       return reply.send({ gameId: doc._id, disabled: body.data.disabled });
     },
@@ -318,50 +317,23 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     "/admin/games/:gameId/description",
     { preHandler: [auth, requireAdmin] },
     async (req, reply) => {
-      const body = descriptionBody.safeParse(req.body);
-      if (!body.success)
-        return reply.code(400).send({ error: "invalid_request", message: "descripción no válida" });
+      const body = parseOrReply(descriptionBody, req.body, reply, {
+        code: "invalid_request",
+        message: "descripción no válida",
+      });
+      if (!body.ok) return reply;
       const game = gameById(req.params.gameId);
-      if (!game)
-        return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      if (!game) return unknownGameReply(reply);
       const description = body.data.description.trim();
-      const fileName = basename(game.absolutePath);
-      try {
-        await manifestQueue.run(async () => {
-          const stories = await readManifestStories(deps.storiesDir);
-          const index = findManifestEntryIndex(stories, fileName, game.gameId);
-          if (index === -1) {
-            // Sin entrada previa sólo hace falta escribirla si hay descripción que declarar.
-            if (description !== "")
-              await writeManifestStories(deps.storiesDir, [
-                ...stories,
-                { file: fileName, description },
-              ]);
-          } else {
-            const entry = stories[index];
-            const next: Record<string, unknown> =
-              typeof entry === "object" && entry !== null
-                ? { ...(entry as Record<string, unknown>), file: fileName }
-                : { file: fileName };
-            if (description === "") delete next.description;
-            else next.description = description;
-            await writeManifestStories(
-              deps.storiesDir,
-              stories.map((s, i) => (i === index ? next : s)),
-            );
-          }
-          await deps.reloadCatalog();
-        });
-      } catch (err) {
-        // Sin logger de Fastify, este log es la única constancia de un fallo de manifiesto.
-        console.error(`[catálogo] curaduría de descripción fallida (${game.gameId}):`, err);
-        if (err instanceof ManifestError)
-          return reply.code(500).send({ error: "manifest_error", message: err.message });
-        throw err;
-      }
-      return reply.send({
+      return curateManifestField(reply, {
+        queue: manifestQueue,
+        storiesDir: deps.storiesDir,
+        reloadCatalog: deps.reloadCatalog,
         gameId: game.gameId,
-        description: description === "" ? null : description,
+        fileName: basename(game.absolutePath),
+        field: "description",
+        value: description,
+        logLabel: "descripción",
       });
     },
   );
@@ -379,52 +351,22 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     "/admin/games/:gameId/intro-inputs",
     { preHandler: [auth, requireAdmin] },
     async (req, reply) => {
-      const body = introInputsBody.safeParse(req.body);
-      if (!body.success)
-        return reply
-          .code(400)
-          .send({ error: "invalid_request", message: "entradas de introducción no válidas" });
+      const body = parseOrReply(introInputsBody, req.body, reply, {
+        code: "invalid_request",
+        message: "entradas de introducción no válidas",
+      });
+      if (!body.ok) return reply;
       const game = gameById(req.params.gameId);
-      if (!game)
-        return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
-      const introInputs = body.data.introInputs;
-      const fileName = basename(game.absolutePath);
-      try {
-        await manifestQueue.run(async () => {
-          const stories = await readManifestStories(deps.storiesDir);
-          const index = findManifestEntryIndex(stories, fileName, game.gameId);
-          if (index === -1) {
-            // Sin entrada previa sólo hace falta escribirla si hay entradas que declarar.
-            if (introInputs.length > 0)
-              await writeManifestStories(deps.storiesDir, [
-                ...stories,
-                { file: fileName, introInputs },
-              ]);
-          } else {
-            const entry = stories[index];
-            const next: Record<string, unknown> =
-              typeof entry === "object" && entry !== null
-                ? { ...(entry as Record<string, unknown>), file: fileName }
-                : { file: fileName };
-            if (introInputs.length === 0) delete next.introInputs;
-            else next.introInputs = introInputs;
-            await writeManifestStories(
-              deps.storiesDir,
-              stories.map((s, i) => (i === index ? next : s)),
-            );
-          }
-          await deps.reloadCatalog();
-        });
-      } catch (err) {
-        // Sin logger de Fastify, este log es la única constancia de un fallo de manifiesto.
-        console.error(`[catálogo] curaduría de introInputs fallida (${game.gameId}):`, err);
-        if (err instanceof ManifestError)
-          return reply.code(500).send({ error: "manifest_error", message: err.message });
-        throw err;
-      }
-      return reply.send({
+      if (!game) return unknownGameReply(reply);
+      return curateManifestField(reply, {
+        queue: manifestQueue,
+        storiesDir: deps.storiesDir,
+        reloadCatalog: deps.reloadCatalog,
         gameId: game.gameId,
-        introInputs: introInputs.length === 0 ? null : introInputs,
+        fileName: basename(game.absolutePath),
+        field: "introInputs",
+        value: body.data.introInputs,
+        logLabel: "introInputs",
       });
     },
   );
@@ -478,8 +420,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     { preHandler: auth },
     async (req, reply) => {
       const game = gameById(req.params.gameId);
-      if (!game)
-        return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      if (!game) return unknownGameReply(reply);
       const doc = await deps.repos.games.findById(game.gameId);
       return {
         id: game.gameId,
@@ -494,12 +435,13 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
   );
 
   app.post("/sessions", { preHandler: auth }, async (req, reply) => {
-    const body = createBody.safeParse(req.body);
-    if (!body.success)
-      return reply.code(400).send({ error: "invalid_request", message: "petición no válida" });
+    const body = parseOrReply(createBody, req.body, reply, {
+      code: "invalid_request",
+      message: "petición no válida",
+    });
+    if (!body.ok) return reply;
     const game = await routeGame(body.data.gameId);
-    if (!game)
-      return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+    if (!game) return unknownGameReply(reply);
     // Los juegos deshabilitados no aceptan partidas nuevas (disable-games-from-admin, D3).
     if (await isGameDisabled(body.data.gameId)) return replyGameDisabled(reply);
 
@@ -590,9 +532,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
   // Estática antes que el paramétrico /sessions/:id (find-my-way ya da prioridad a la estática,
   // pero el orden explícito documenta la intención): búsqueda global del panel (add-global-search).
   app.get("/sessions/search", { preHandler: auth }, async (req, reply) => {
-    const parsed = searchQuery.safeParse(req.query);
-    if (!parsed.success)
-      return reply.code(400).send({ error: "invalid_request", message: "petición no válida" });
+    const parsed = parseOrReply(searchQuery, req.query, reply, {
+      code: "invalid_request",
+      message: "petición no válida",
+    });
+    if (!parsed.ok) return reply;
     const hits = await deps.repos.playSessions.searchByUser(req.auth!.userId, parsed.data.q);
     return {
       results: hits.map((h) => ({
@@ -701,9 +645,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
   app.patch("/sessions/:id/settings", { preHandler: auth }, async (req, reply) => {
     const session = await ownedSession(req, reply);
     if (!session) return reply;
-    const body = settingsBody.safeParse(req.body);
-    if (!body.success)
-      return reply.code(400).send({ error: "invalid_request", message: "ajustes no válidos" });
+    const body = parseOrReply(settingsBody, req.body, reply, {
+      code: "invalid_request",
+      message: "ajustes no válidos",
+    });
+    if (!body.ok) return reply;
     if (body.data.stylingEnabled === true && !deps.stylingFor) {
       return reply
         .code(409)
@@ -741,11 +687,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
   app.patch("/sessions/:id/archive", { preHandler: auth }, async (req, reply) => {
     const session = await ownedSession(req, reply);
     if (!session) return reply;
-    const body = archiveBody.safeParse(req.body);
-    if (!body.success)
-      return reply
-        .code(400)
-        .send({ error: "invalid_request", message: "estado de archivo no válido" });
+    const body = parseOrReply(archiveBody, req.body, reply, {
+      code: "invalid_request",
+      message: "estado de archivo no válido",
+    });
+    if (!body.ok) return reply;
     await deps.repos.playSessions.setArchived(session._id, body.data.archived);
     return reply.send({ archived: body.data.archived });
   });
@@ -805,8 +751,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       const session = await ownedSession(req, reply);
       if (!session) return reply;
       const game = await routeGame(session.gameId);
-      if (!game)
-        return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      if (!game) return unknownGameReply(reply);
       // Partida de solo lectura: importar reemplaza el historial (disable-games-from-admin, D3).
       if (await isGameDisabled(session.gameId)) return replyGameDisabled(reply);
       // Un juego sin soporte de guardado no admite importación (el cliente oculta la acción).
@@ -862,13 +807,15 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
   app.post("/sessions/:id/turns", { preHandler: auth }, async (req, reply) => {
     const session = await ownedSession(req, reply);
     if (!session) return reply;
-    const body = turnBody.safeParse(req.body);
-    if (!body.success || body.data.input.length > deps.maxInputChars) {
+    const body = parseOrReply(turnBody, req.body, reply, {
+      code: "invalid_input",
+      message: "entrada no válida",
+    });
+    if (!body.ok) return reply;
+    if (body.data.input.length > deps.maxInputChars)
       return reply.code(400).send({ error: "invalid_input", message: "entrada no válida" });
-    }
     const game = await routeGame(session.gameId);
-    if (!game)
-      return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+    if (!game) return unknownGameReply(reply);
     // Partida de solo lectura: un juego deshabilitado no admite comandos (disable-games-from-admin, D3).
     if (await isGameDisabled(session.gameId)) return replyGameDisabled(reply);
 
@@ -889,41 +836,18 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       return reply.code(result.status).send(result.body);
     }
     // SSE (10.2): token mientras se estiliza; al terminar, turn + final (validado o RAW) o error.
-    const sse = startSse(reply);
-    let sentTokens = false;
-    try {
-      const result = await guarded(session, () =>
-        handleInput({
-          ...request,
-          onToken: (text) => {
-            sentTokens = true;
-            sse.send("token", { text });
-          },
-        }),
-      );
-      if (result.status === 200) {
-        // Sin LLM no hay deltas de estilización: se reproduce la salida final en trozos para que
-        // el streaming sea visible. No es texto del LLM; el evento final sustituye el provisional.
-        const body = result.body as {
+    return streamTurnReply(
+      reply,
+      (onToken) => guarded(session, () => handleInput({ ...request, onToken })),
+      (resultBody) => {
+        const body = resultBody as {
           kind?: string;
           styledOutput?: string | null;
           rawOutput?: string;
         };
-        if (!sentTokens && body.kind === "turn") {
-          await replayChunks(sse, body.styledOutput ?? body.rawOutput ?? "");
-        }
-        sse.send("turn", result.body);
-        sse.send("final", result.body);
-      } else {
-        // El evento error lleva el estado HTTP que se habría respondido (D4): el cliente
-        // distingue ocupación real de cualquier otro fallo.
-        sse.send("error", { ...result.body, status: result.status });
-      }
-    } catch {
-      sse.send("error", { error: "internal", message: "error interno", status: 500 });
-    }
-    sse.end();
-    return reply;
+        return body.kind === "turn" ? (body.styledOutput ?? body.rawOutput ?? "") : undefined;
+      },
+    );
   });
 
   app.post<{ Params: { id: string; n: string } }>(
@@ -933,18 +857,15 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       const session = await ownedSession(req, reply);
       if (!session) return reply;
       const n = Number(req.params.n);
-      const body = editBody.safeParse(req.body);
-      if (
-        !Number.isInteger(n) ||
-        n < 1 ||
-        !body.success ||
-        body.data.input.length > deps.maxInputChars
-      ) {
+      const body = parseOrReply(editBody, req.body, reply, {
+        code: "invalid_request",
+        message: "edición no válida",
+      });
+      if (!body.ok) return reply;
+      if (!Number.isInteger(n) || n < 1 || body.data.input.length > deps.maxInputChars)
         return reply.code(400).send({ error: "invalid_request", message: "edición no válida" });
-      }
       const game = await routeGame(session.gameId);
-      if (!game)
-        return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      if (!game) return unknownGameReply(reply);
       // Partida de solo lectura: editar exige escribir turnos nuevos (disable-games-from-admin, D3).
       if (await isGameDisabled(session.gameId)) return replyGameDisabled(reply);
       // Sin guardado no hay save desde el que reconstruir: la edición no es posible.
@@ -965,16 +886,13 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         // La entrada editada pasa la misma resolución que una entrada normal (fix-edit-input-
         // translation, D1): lo reejecutado es el comando resuelto, y una entrada ambigua o
         // rechazada no llega a adquirir el slot ni toca la partida.
-        const resolution = await resolveInput({
-          rawInput: body.data.input,
-          playerLanguage: session.playerLanguage,
-          gameLanguage: { code: gameLanguage },
-          recentOutput: "",
-          maxInputChars: deps.maxInputChars,
-          confidenceThreshold: settings.thresholds.inputTranslationConfidence,
-          translator: deps.translatorFor(session.userId, settings),
-          normalizationEnabled: sessionNormalizationEnabled(session),
-        });
+        const resolution = await resolveInputCommon(
+          deps,
+          session,
+          gameLanguage,
+          body.data.input,
+          settings,
+        );
         if (resolution.kind === "rejected") return rejectedResolutionReply(resolution);
         if (resolution.kind === "clarify") {
           return { status: 200, body: { kind: "clarify", alternatives: resolution.alternatives } };
@@ -1029,35 +947,18 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       // SSE (fix-edit-turn-parity, D2): token mientras se estiliza; al terminar, turn + final
       // (turno reejecutado, RAW o desambiguación de la entrada) o error. Mismo protocolo que el
       // turno normal.
-      const sse = startSse(reply);
-      let sentTokens = false;
-      try {
-        const result = await guarded(session, () =>
-          runEdit((text) => {
-            sentTokens = true;
-            sse.send("token", { text });
-          }),
-        );
-        if (result.status === 200) {
-          // Sin LLM no hay deltas de estilización: se reproduce la salida final en trozos para
-          // que el streaming sea visible. No es texto del LLM; el evento final sustituye el provisional.
-          const turn = result.body.turn as
-            { ok?: boolean; styledOutput?: string | null; rawOutput?: string } | undefined;
-          if (!sentTokens && turn?.ok) {
-            await replayChunks(sse, turn.styledOutput ?? turn.rawOutput ?? "");
-          }
-          sse.send("turn", result.body);
-          sse.send("final", result.body);
-        } else {
-          // El evento error lleva el estado HTTP que se habría respondido: el cliente distingue
-          // ocupación real de cualquier otro fallo.
-          sse.send("error", { ...result.body, status: result.status });
-        }
-      } catch {
-        sse.send("error", { error: "internal", message: "error interno", status: 500 });
-      }
-      sse.end();
-      return reply;
+      return streamTurnReply(
+        reply,
+        (onToken) => guarded(session, () => runEdit(onToken)),
+        (resultBody) => {
+          const turn = (
+            resultBody as {
+              turn?: { ok?: boolean; styledOutput?: string | null; rawOutput?: string };
+            }
+          ).turn;
+          return turn?.ok ? (turn.styledOutput ?? turn.rawOutput ?? "") : undefined;
+        },
+      );
     },
   );
 }
@@ -1217,16 +1118,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
     command = sanitized.command;
     originalInput = sanitized.command;
   } else {
-    const translation = await resolveInput({
-      rawInput: r.input,
-      playerLanguage: session.playerLanguage,
-      gameLanguage: { code: r.gameLanguage },
-      recentOutput: "",
-      maxInputChars: deps.maxInputChars,
-      confidenceThreshold: settings.thresholds.inputTranslationConfidence,
-      translator: deps.translatorFor(session.userId, settings),
-      normalizationEnabled: sessionNormalizationEnabled(session),
-    });
+    const translation = await resolveInputCommon(deps, session, r.gameLanguage, r.input, settings);
     if (translation.kind === "rejected") return rejectedResolutionReply(translation);
     if (translation.kind === "clarify") {
       return { status: 200, body: { kind: "clarify", alternatives: translation.alternatives } };
@@ -1457,16 +1349,6 @@ function turnResult(turn: TurnOutcome, suppress = false) {
   };
 }
 
-type SseEmitter = ReturnType<typeof startSse>;
-
-/** Reproduce la salida final en trozos como eventos `token` (streaming visible sin LLM). */
-async function replayChunks(sse: SseEmitter, text: string): Promise<void> {
-  for (const chunk of chunkText(text)) {
-    sse.send("token", { text: chunk });
-    await sleep(STREAM_REPLAY_DELAY_MS);
-  }
-}
-
 interface PrepareParams {
   readonly game: RouteGame;
   readonly ctx: AuthContext;
@@ -1661,18 +1543,4 @@ async function sendIntroTerminalFromDb(
   }
   if (stream) await replayChunks(sse, view.styledOutput ?? view.rawOutput);
   sse.send("final", view);
-}
-
-/** Abre una respuesta text/event-stream y devuelve el emisor de eventos. */
-function startSse(reply: FastifyReply) {
-  reply.hijack();
-  reply.raw.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
-  return {
-    send(event: string, data: unknown) {
-      reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-    },
-    end() {
-      reply.raw.end();
-    },
-  };
 }

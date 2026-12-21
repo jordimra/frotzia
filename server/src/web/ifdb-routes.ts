@@ -11,6 +11,7 @@ import { IfdbError, getIfdbGame, searchIfdbGames, type IfdbClientOptions } from 
 import { DownloadError, downloadRejection, type DownloadPolicy } from "../ifdb/download.js";
 import { ImportRejection, createSerialQueue, importGameFromIfdb } from "../ifdb/importer.js";
 import type { ManifestQueue } from "../game/manifest.js";
+import { parseOrReply } from "./reply-helpers.js";
 
 export interface IfdbRouteDeps {
   /** Cliente de IFDB: timeout y fetch inyectable (producción usa fetch global). */
@@ -61,12 +62,11 @@ export function registerIfdbRoutes(app: FastifyInstance, deps: IfdbRouteDeps): v
     "/ifdb/search",
     { preHandler: auth },
     async (req, reply) => {
-      const parsed = searchSchema.safeParse(req.query);
-      if (!parsed.success) {
-        return reply
-          .code(400)
-          .send({ error: "invalid_request", message: "término de búsqueda no válido" });
-      }
+      const parsed = parseOrReply(searchSchema, req.query, reply, {
+        code: "invalid_request",
+        message: "término de búsqueda no válido",
+      });
+      if (!parsed.ok) return reply;
       try {
         const results = await searchIfdbGames(parsed.data.q, deps.client);
         return reply.send({ results });
@@ -80,10 +80,11 @@ export function registerIfdbRoutes(app: FastifyInstance, deps: IfdbRouteDeps): v
     "/ifdb/games/:tuid",
     { preHandler: auth },
     async (req, reply) => {
-      const params = tuidSchema.safeParse(req.params.tuid);
-      if (!params.success) {
-        return reply.code(400).send({ error: "invalid_request", message: "TUID no válido" });
-      }
+      const params = parseOrReply(tuidSchema, req.params.tuid, reply, {
+        code: "invalid_request",
+        message: "TUID no válido",
+      });
+      if (!params.ok) return reply;
       try {
         const game = await getIfdbGame(params.data, deps.client);
         // La ficha expone cada opción con su URL (para las referencias externas) y si el servidor
@@ -118,10 +119,11 @@ export function registerIfdbRoutes(app: FastifyInstance, deps: IfdbRouteDeps): v
   );
 
   app.post<{ Body: unknown }>("/ifdb/download", { preHandler: auth }, async (req, reply) => {
-    const body = downloadSchema.safeParse(req.body);
-    if (!body.success) {
-      return reply.code(400).send({ error: "invalid_request", message: "petición no válida" });
-    }
+    const body = parseOrReply(downloadSchema, req.body, reply, {
+      code: "invalid_request",
+      message: "petición no válida",
+    });
+    if (!body.ok) return reply;
     try {
       const imported = await queue.run(() =>
         importGameFromIfdb(body.data.tuid, body.data.link, {

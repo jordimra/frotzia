@@ -23,6 +23,7 @@ import {
 } from "../settings/index.js";
 import type { SettingsPatch } from "../settings/patch.js";
 import { authenticate, type AuthContext } from "./auth-routes.js";
+import { parseOrReply } from "./reply-helpers.js";
 
 export interface SettingsRouteDeps {
   readonly auth: AuthDeps & { publicOrigin: string };
@@ -116,10 +117,11 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
   });
 
   app.patch("/me/settings", { preHandler: auth }, async (req, reply) => {
-    const parsed = settingsBody.safeParse(req.body);
-    if (!parsed.success) {
-      return reply.code(400).send({ error: "invalid_settings", message: "ajustes no válidos" });
-    }
+    const parsed = parseOrReply(settingsBody, req.body, reply, {
+      code: "invalid_settings",
+      message: "ajustes no válidos",
+    });
+    if (!parsed.ok) return reply;
     const body = parsed.data;
     const ctx = req.auth as AuthContext;
     const current = await repos.userSettings.get(ctx.userId);
@@ -169,10 +171,11 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
   });
 
   app.post("/me/settings/llm/test", { preHandler: auth }, async (req, reply) => {
-    const parsed = testBody.safeParse(req.body);
-    if (!parsed.success) {
-      return reply.code(400).send({ error: "invalid_settings", message: "petición no válida" });
-    }
+    const parsed = parseOrReply(testBody, req.body, reply, {
+      code: "invalid_settings",
+      message: "petición no válida",
+    });
+    if (!parsed.ok) return reply;
     const ctx = req.auth as AuthContext;
     const doc = await repos.userSettings.get(ctx.userId);
     // Candidatos del cuerpo fusionados sobre la configuración guardada (D7); la clave del cuerpo
