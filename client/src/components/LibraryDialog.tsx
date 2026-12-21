@@ -13,6 +13,12 @@ import { CloseIcon, ExternalLinkIcon, PlayIcon } from "../icons.js";
 interface Props {
   readonly dict: Dict;
   readonly games: readonly GameItem[];
+  /**
+   * Permiso de administración (`me.isAdmin`): la descarga de IFDB importa al catálogo global y
+   * solo se ofrece a administradores; el resto ve las opciones como referencia externa
+   * (admin-only-ifdb-download).
+   */
+  readonly isAdmin: boolean;
   /** «Jugar» en un juego: cierra la biblioteca y abre la creación con ese juego (D3). */
   readonly onPlay: (gameId: string) => void;
   /** Juego importado desde IFDB: la app refresca el listado (add-ifdb-download, D7). */
@@ -35,7 +41,7 @@ interface Props {
  * IFDB con descarga segura a través del servidor. El panel de tamaño fijo y el portal proceden de
  * ModalShell.
  */
-export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Props) {
+export function LibraryDialog({ dict, games, isAdmin, onPlay, onImported, onCancel }: Props) {
   /** Pestaña activa (add-ifdb-download, D7). */
   const [tab, setTab] = useState<"catalog" | "ifdb">("catalog");
   const [filter, setFilter] = useState("");
@@ -131,6 +137,7 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
       {tab === "ifdb" ? (
         <IfdbPanel
           dict={dict}
+          isAdmin={isAdmin}
           onImported={() => {
             // Éxito: la app refresca el listado y se vuelve al catálogo donde aparece el juego.
             onImported?.();
@@ -286,7 +293,16 @@ export function LibraryDialog({ dict, games, onPlay, onImported, onCancel }: Pro
  * enlace externo a la página del juego en IFDB. Las opciones no descargables se muestran solo
  * como referencia externa.
  */
-function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImported: () => void }) {
+function IfdbPanel({
+  dict,
+  isAdmin,
+  onImported,
+}: {
+  readonly dict: Dict;
+  /** Botón de descarga solo para administradores (admin-only-ifdb-download). */
+  readonly isAdmin: boolean;
+  readonly onImported: () => void;
+}) {
   const [query, setQuery] = useState("");
   /** tuid de la fila seleccionada (ficha abierta abajo); null sin selección. */
   const [selectedTuid, setSelectedTuid] = useState<string | null>(null);
@@ -537,7 +553,7 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
                     <span className="min-w-0 flex-1 truncate text-sm text-zinc-800">
                       {d.title ?? d.url}
                     </span>
-                    {d.downloadable ? (
+                    {d.downloadable && isAdmin ? (
                       <button
                         type="button"
                         disabled={downloading !== null}

@@ -11,7 +11,7 @@ import type { Repositories } from "../src/store/repositories.js";
 import { registerIfdbRoutes } from "../src/web/ifdb-routes.js";
 import type { DownloadPolicy } from "../src/ifdb/download.js";
 import { ORIGIN, TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
-import { authHeaders, userWithSession } from "./support/auth-helpers.js";
+import { adminWithSession, authHeaders, userWithSession } from "./support/auth-helpers.js";
 import { cleanCollections, startTestStack, type TestStack } from "./support/test-stack.js";
 
 const POLICY: DownloadPolicy = {
@@ -204,7 +204,7 @@ describe("rutas IFDB (integración)", () => {
         : new Response(new Uint8Array(zStoryBytes())),
     );
     const { app, reloadCatalog } = buildApp(doFetch as typeof fetch);
-    const u = await userWithSession(repos, "descarga");
+    const u = await adminWithSession(repos, "descarga");
     const res = await post(app, "/ifdb/download", u, { tuid: "abc123", link: 0 });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ gameId: "ifdb-abc123", title: "Mi juego" });
@@ -215,7 +215,7 @@ describe("rutas IFDB (integración)", () => {
   it("un índice de enlace inexistente responde 400 sin descargar", async () => {
     const doFetch = vi.fn(async () => Response.json(gameJson()));
     const { app, reloadCatalog } = buildApp(doFetch as typeof fetch);
-    const u = await userWithSession(repos, "indice");
+    const u = await adminWithSession(repos, "indice");
     const res = await post(app, "/ifdb/download", u, { tuid: "abc123", link: 9 });
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toBe("not_downloadable");
@@ -226,7 +226,7 @@ describe("rutas IFDB (integración)", () => {
   it("una opción de host prohibido se rechaza sin descargar", async () => {
     const doFetch = vi.fn(async () => Response.json(gameJson()));
     const { app } = buildApp(doFetch as typeof fetch);
-    const u = await userWithSession(repos, "host");
+    const u = await adminWithSession(repos, "host");
     // El índice 2 de la ficha apunta a evil.example (descargable=false en la política).
     const res = await post(app, "/ifdb/download", u, { tuid: "abc123", link: 2 });
     expect(res.statusCode).toBe(400);
@@ -235,10 +235,23 @@ describe("rutas IFDB (integración)", () => {
 
   it("un cuerpo inválido responde 400", async () => {
     const { app } = buildApp(vi.fn() as unknown as typeof fetch);
-    const u = await userWithSession(repos, "cuerpo");
+    const u = await adminWithSession(repos, "cuerpo");
     expect((await post(app, "/ifdb/download", u, { tuid: "abc123" })).statusCode).toBe(400);
     expect((await post(app, "/ifdb/download", u, { tuid: "abc123", link: -1 })).statusCode).toBe(
       400,
     );
+  });
+
+  it("un no administrador recibe 403 sin tocar disco ni catálogo (admin-only-ifdb-download)", async () => {
+    const doFetch = vi.fn(async () => Response.json(gameJson()));
+    const { app, reloadCatalog } = buildApp(doFetch as typeof fetch);
+    const u = await userWithSession(repos, "no-admin");
+    const res = await post(app, "/ifdb/download", u, { tuid: "abc123", link: 0 });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error).toBe("forbidden");
+    // requireAdmin rechaza antes del handler: ni IFDB, ni disco, ni recarga de catálogo.
+    expect(doFetch).not.toHaveBeenCalled();
+    expect(reloadCatalog).not.toHaveBeenCalled();
+    expect(readdirSync(storiesDir)).toEqual([]);
   });
 });

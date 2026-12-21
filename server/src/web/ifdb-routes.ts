@@ -1,7 +1,9 @@
 /**
  * Rutas IFDB (add-ifdb-download): búsqueda, ficha con opciones de descarga y descarga segura.
- * Todas exigen sesión autenticada. La descarga se referencia por el índice de la opción dentro
- * de la ficha de IFDB: el servidor nunca acepta URLs de ficheros del cliente (D2).
+ * Todas exigen sesión autenticada; la descarga además exige permisos de administración
+ * (admin-only-ifdb-download), pues importa al catálogo global. La descarga se referencia por el
+ * índice de la opción dentro de la ficha de IFDB: el servidor nunca acepta URLs de ficheros del
+ * cliente (D2).
  */
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
@@ -12,7 +14,7 @@ import type {
   IfdbSearchResultsView,
 } from "@frotzia/shared";
 import type { AuthDeps } from "../auth/login.js";
-import { authenticate } from "./auth-routes.js";
+import { authenticate, requireAdmin } from "./auth-routes.js";
 import { IfdbError, getIfdbGame, searchIfdbGames, type IfdbClientOptions } from "../ifdb/client.js";
 import { DownloadError, downloadRejection, type DownloadPolicy } from "../ifdb/download.js";
 import { ImportRejection, createSerialQueue, importGameFromIfdb } from "../ifdb/importer.js";
@@ -128,25 +130,29 @@ export function registerIfdbRoutes(app: FastifyInstance, deps: IfdbRouteDeps): v
     },
   );
 
-  app.post<{ Body: unknown }>("/ifdb/download", { preHandler: auth }, async (req, reply) => {
-    const body = parseOrReply(downloadSchema, req.body, reply, {
-      code: "invalid_request",
-      message: "petición no válida",
-    });
-    if (!body.ok) return reply;
-    try {
-      const imported = await queue.run(() =>
-        importGameFromIfdb(body.data.tuid, body.data.link, {
-          client: deps.client,
-          policy: deps.policy,
-          storiesDir: deps.storiesDir,
-          reload: deps.reloadCatalog,
-          fetch: deps.client.fetch,
-        }),
-      );
-      return reply.code(200).send(imported satisfies IfdbDownloadResult);
-    } catch (err) {
-      return ifdbErrorReply(err, reply);
-    }
-  });
+  app.post<{ Body: unknown }>(
+    "/ifdb/download",
+    { preHandler: [auth, requireAdmin] },
+    async (req, reply) => {
+      const body = parseOrReply(downloadSchema, req.body, reply, {
+        code: "invalid_request",
+        message: "petición no válida",
+      });
+      if (!body.ok) return reply;
+      try {
+        const imported = await queue.run(() =>
+          importGameFromIfdb(body.data.tuid, body.data.link, {
+            client: deps.client,
+            policy: deps.policy,
+            storiesDir: deps.storiesDir,
+            reload: deps.reloadCatalog,
+            fetch: deps.client.fetch,
+          }),
+        );
+        return reply.code(200).send(imported satisfies IfdbDownloadResult);
+      } catch (err) {
+        return ifdbErrorReply(err, reply);
+      }
+    },
+  );
 }

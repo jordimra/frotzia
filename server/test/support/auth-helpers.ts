@@ -51,6 +51,16 @@ export async function userWithSession(
   return { id: user._id, cookie: `${SESSION_COOKIE}=${s.token}`, csrf: s.csrfToken };
 }
 
+/** Usuario administrador con sesión real (creado por el repositorio y marcado como admin). */
+export async function adminWithSession(
+  repos: Repositories,
+  externalId: string,
+): Promise<{ id: string; cookie: string; csrf: string }> {
+  const u = await userWithSession(repos, externalId);
+  await repos.users.setAdmin(u.id, true);
+  return u;
+}
+
 /**
  * Cabeceras de una petición que modifica estado: Origin y X-CSRF-Token como el hook de
  * autenticación. `csrfToken` ausente simula la petición sin token (la rechaza el hook).

@@ -40,13 +40,14 @@ const games: GameItem[] = [
   }),
 ];
 
-function renderDialog(gameList: readonly GameItem[] = games, onImported = vi.fn()) {
+function renderDialog(gameList: readonly GameItem[] = games, onImported = vi.fn(), isAdmin = true) {
   const onPlay = vi.fn();
   const onCancel = vi.fn();
   render(
     <LibraryDialog
       dict={dict}
       games={gameList}
+      isAdmin={isAdmin}
       onPlay={onPlay}
       onImported={onImported}
       onCancel={onCancel}
@@ -481,6 +482,39 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
       (within(dialog).getByRole("button", { name: "Download: mi.z5" }) as HTMLButtonElement)
         .disabled,
     ).toBe(false);
+  });
+
+  it("un no administrador ve las opciones de descarga solo como referencia externa (admin-only-ifdb-download)", async () => {
+    vi.mocked(api.searchIfdb).mockResolvedValue({
+      results: [
+        {
+          tuid: "abc123",
+          title: "Mi juego",
+          author: "Ana",
+          devsys: "Z-machine",
+          year: null,
+          rating: null,
+        },
+      ],
+    });
+    vi.mocked(api.getIfdbGame).mockResolvedValue(ifdbGame);
+    const { dialog } = renderDialog(games, vi.fn(), false);
+    openIfdbTab(dialog);
+    fireEvent.change(within(dialog).getByPlaceholderText(dict.ifdbSearchPlaceholder), {
+      target: { value: "juego" },
+    });
+    await clickResultRow(dialog, "Mi juego");
+    // La ficha queda abierta (su botón de cierre la identifica).
+    await within(dialog).findByRole("button", { name: `${dict.close}: Mi juego` });
+    // Sin permisos de administración no hay acción de descarga para ninguna opción…
+    expect(within(dialog).queryByRole("button", { name: /Download/ })).toBeNull();
+    // …y todas se muestran como referencia externa, en el orden de la ficha de IFDB.
+    const links = within(dialog).getAllByRole("link", { name: dict.ifdbExternalLink });
+    expect(links.map((l) => l.getAttribute("href"))).toEqual([
+      "https://ifarchive.org/if-archive/games/zcode/mi.z5",
+      "https://example.org/manual.pdf",
+    ]);
+    expect(api.downloadIfdbGame).not.toHaveBeenCalled();
   });
 
   it("el enlace a la página del juego en IFDB abre en pestaña nueva sin seleccionar la fila", async () => {

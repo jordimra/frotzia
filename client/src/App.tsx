@@ -685,6 +685,7 @@ export function App() {
         <LibraryDialog
           dict={dict}
           games={games}
+          isAdmin={me.isAdmin}
           onPlay={(gameId) => {
             setLibraryOpen(false);
             setNewGameOpts({ initialGameId: gameId });
