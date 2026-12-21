@@ -16,22 +16,18 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
-import { ensureIndexes } from "../src/store/indexes.js";
-import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import type { Repositories } from "../src/store/repositories.js";
 import { discoverStories } from "../src/game/discovery.js";
 import { loadCatalog } from "../src/game/catalog.js";
 import { ProcessPool } from "../src/game/process-pool.js";
 import { registerGameRoutes, type GameSlot } from "../src/web/game-routes.js";
-import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
 import { LruCache } from "../src/style/lru.js";
 import type { StyleResult } from "../src/llm/provider.js";
 import type { EffectiveSettings } from "../src/settings/index.js";
-
-const SETUP_TIMEOUT_MS = 180_000;
-const ORIGIN = "http://localhost:3000";
+import { ORIGIN, TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
+import { userWithSession } from "./support/auth-helpers.js";
+import { startTestStack, type TestStack } from "./support/test-stack.js";
 const dfrotz = process.env.DFROTZ_PATH;
 const here = dirname(fileURLToPath(import.meta.url));
 const STORIES = join(here, "..", "..", "fixtures", "stories");
@@ -51,7 +47,7 @@ const SETTINGS: EffectiveSettings = {
 describe.skipIf(process.platform === "win32" || !dfrotz || !HAVE_ALL)(
   "creación de partida de cada juego (integración)",
   () => {
-    let conn: MongoConnection;
+    let stack: TestStack;
     let repos: Repositories;
     let app: FastifyInstance;
     let saveTmpDir: string;
@@ -60,9 +56,8 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !HAVE_ALL)(
     let csrf: string;
 
     beforeAll(async () => {
-      conn = await connectMongo(sharedReplSetUri("frotzia_games_test"), "frotzia_games_test");
-      await ensureIndexes(conn.db);
-      repos = createRepositories(conn.db);
+      stack = await startTestStack({ dbName: "frotzia_games_test" });
+      repos = stack.repos;
       saveTmpDir = await mkdtemp(join(tmpdir(), "frotzia-games-"));
 
       // El catálogo real del directorio de pruebas: PuebloFantasma con su entrada de introducción
@@ -86,15 +81,14 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !HAVE_ALL)(
         });
       }
 
-      const user = await repos.users.upsertByIdentity("google", "games", { uiLanguage: "es" });
-      const s = await issueSession(repos, user._id, 30);
-      cookie = `${SESSION_COOKIE}=${s.token}`;
-      csrf = s.csrfToken;
+      const u = await userWithSession(repos, "games");
+      cookie = u.cookie;
+      csrf = u.csrf;
 
       pool = new ProcessPool<GameSlot>({ maxGlobal: 5, maxPerUser: 3, idleTimeoutMs: 60_000 });
       app = Fastify({ logger: false });
       registerGameRoutes(app, {
-        client: conn.client,
+        client: stack.client,
         repos,
         pool,
         catalog: loaded.games,
@@ -111,13 +105,13 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !HAVE_ALL)(
         }),
         auth: { repos, providers: {} as never, admins: [], ttlDays: 30, publicOrigin: ORIGIN },
       });
-    }, SETUP_TIMEOUT_MS);
+    }, TEST_SETUP_TIMEOUT_MS);
 
     afterAll(async () => {
       await pool?.disposeAll();
       if (saveTmpDir) await rm(saveTmpDir, { recursive: true, force: true });
-      await conn?.close();
-    }, SETUP_TIMEOUT_MS);
+      await stack?.close();
+    }, TEST_SETUP_TIMEOUT_MS);
 
     const create = (gameId: string) =>
       app.inject({
@@ -171,7 +165,7 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !HAVE_ALL)(
       await waitReady(body.id as string);
       const detail = await detailOf(body.id as string);
       expect(detail.turns[0]?.rawOutput.length).toBeGreaterThan(0);
-      expect(await conn.db.collection("saves").countDocuments({ playSessionId: body.id })).toBe(1);
+      expect(await stack.db.collection("saves").countDocuments({ playSessionId: body.id })).toBe(1);
     });
 
     it("PuebloFantasma se crea con su entrada de introducción y el guardado funciona", async () => {
@@ -184,7 +178,7 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !HAVE_ALL)(
       expect(detail.turns[0]?.rawOutput).not.toContain("Iniciar el Juego");
       expect(detail.turns[0]?.rawOutput).toContain("Pueblo");
       expect(detail.savesSupported).toBe(true);
-      expect(await conn.db.collection("saves").countDocuments({ playSessionId: id })).toBe(1);
+      expect(await stack.db.collection("saves").countDocuments({ playSessionId: id })).toBe(1);
     });
 
     it("Aisle se crea sin guardar y acepta un turno sin escribir save", async () => {
@@ -194,7 +188,7 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !HAVE_ALL)(
       await waitReady(id);
       const detail = await detailOf(id);
       expect(detail.savesSupported).toBe(false);
-      expect(await conn.db.collection("saves").countDocuments({ playSessionId: id })).toBe(0);
+      expect(await stack.db.collection("saves").countDocuments({ playSessionId: id })).toBe(0);
 
       const turn = await app.inject({
         method: "POST",
@@ -208,8 +202,8 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !HAVE_ALL)(
         payload: { input: "look" },
       });
       expect(turn.statusCode).toBe(200);
-      expect(await conn.db.collection("saves").countDocuments({ playSessionId: id })).toBe(0);
-      expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(2);
+      expect(await stack.db.collection("saves").countDocuments({ playSessionId: id })).toBe(0);
+      expect(await stack.db.collection("turns").countDocuments({ playSessionId: id })).toBe(2);
     });
 
     it("si el intérprete de un juego sin guardado muere, la partida termina con 410", async () => {

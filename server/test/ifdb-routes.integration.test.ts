@@ -6,17 +6,13 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
-import { ensureIndexes } from "../src/store/indexes.js";
-import { createRepositories, type Repositories } from "../src/store/repositories.js";
-import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
+import type { Repositories } from "../src/store/repositories.js";
 import { registerIfdbRoutes } from "../src/web/ifdb-routes.js";
 import type { DownloadPolicy } from "../src/ifdb/download.js";
-
-const SETUP_TIMEOUT_MS = 180_000;
-const ORIGIN = "http://localhost:3000";
+import { ORIGIN, TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
+import { authHeaders, userWithSession } from "./support/auth-helpers.js";
+import { cleanCollections, startTestStack, type TestStack } from "./support/test-stack.js";
 
 const POLICY: DownloadPolicy = {
   downloadHosts: ["ifarchive.org"],
@@ -59,33 +55,24 @@ function gameJson(overrides: Record<string, unknown> = {}): unknown {
 }
 
 describe("rutas IFDB (integración)", () => {
-  let conn: MongoConnection;
+  let stack: TestStack;
   let repos: Repositories;
   let storiesDir: string;
 
   beforeAll(async () => {
-    conn = await connectMongo(sharedReplSetUri("frotzia_ifdb_test"), "frotzia_ifdb_test");
-    await ensureIndexes(conn.db);
-    repos = createRepositories(conn.db);
-  }, SETUP_TIMEOUT_MS);
+    stack = await startTestStack({ dbName: "frotzia_ifdb_test" });
+    repos = stack.repos;
+  }, TEST_SETUP_TIMEOUT_MS);
 
-  beforeEach(() => {
+  beforeEach(async () => {
     storiesDir = mkdtempSync(join(tmpdir(), "frotzia-ifdb-routes-"));
-    for (const name of ["users", "authSessions"]) {
-      void conn.db.collection(name).deleteMany({});
-    }
+    await cleanCollections(stack.db, ["users", "authSessions"]);
   });
 
   afterAll(async () => {
     rmSync(storiesDir, { recursive: true, force: true });
-    await conn?.close();
-  }, SETUP_TIMEOUT_MS);
-
-  async function userWithSession(externalId: string) {
-    const user = await repos.users.upsertByIdentity("google", externalId, { uiLanguage: "es" });
-    const s = await issueSession(repos, user._id, 30);
-    return { id: user._id, cookie: `${SESSION_COOKIE}=${s.token}`, csrf: s.csrfToken };
-  }
+    await stack?.close();
+  }, TEST_SETUP_TIMEOUT_MS);
 
   function buildApp(doFetch: typeof fetch, reloadCatalog = vi.fn(async () => undefined)) {
     const app = Fastify({ logger: false });
@@ -109,9 +96,7 @@ describe("rutas IFDB (integración)", () => {
       method: "POST",
       url,
       headers: {
-        cookie: u.cookie,
-        origin: ORIGIN,
-        "x-csrf-token": u.csrf,
+        ...authHeaders(u.cookie, { csrfToken: u.csrf }),
         "content-type": "application/json",
       },
       payload: payload as Record<string, unknown>,
@@ -130,7 +115,7 @@ describe("rutas IFDB (integración)", () => {
   it("la búsqueda exige término y devuelve resultados normalizados", async () => {
     const doFetch = vi.fn(async () => Response.json({ games: [{ tuid: "t1", title: "Juego" }] }));
     const { app } = buildApp(doFetch as typeof fetch);
-    const u = await userWithSession("busca");
+    const u = await userWithSession(repos, "busca");
     const bad = await app.inject({
       method: "GET",
       url: "/ifdb/search",
@@ -151,7 +136,7 @@ describe("rutas IFDB (integración)", () => {
   it("IFDB caído responde 502 explícito", async () => {
     const doFetch = vi.fn(async () => new Response("", { status: 403 }));
     const { app } = buildApp(doFetch as typeof fetch);
-    const u = await userWithSession("caido");
+    const u = await userWithSession(repos, "caido");
     const res = await app.inject({
       method: "GET",
       url: "/ifdb/search?q=x",
@@ -164,7 +149,7 @@ describe("rutas IFDB (integración)", () => {
   it("la ficha marca como descargable solo la opción jugable en Z-code y allowlist", async () => {
     const doFetch = vi.fn(async () => Response.json(gameJson()));
     const { app } = buildApp(doFetch as typeof fetch);
-    const u = await userWithSession("ficha");
+    const u = await userWithSession(repos, "ficha");
     const bad = await app.inject({
       method: "GET",
       url: "/ifdb/games/no-valido!",
@@ -188,7 +173,7 @@ describe("rutas IFDB (integración)", () => {
   });
 
   it("la ficha expone la descripción bibliográfica solo cuando IFDB la declara", async () => {
-    const u = await userWithSession("ficha-descripcion");
+    const u = await userWithSession(repos, "ficha-descripcion");
     const con = buildApp(
       vi.fn(async () =>
         Response.json(
@@ -219,7 +204,7 @@ describe("rutas IFDB (integración)", () => {
         : new Response(new Uint8Array(zStoryBytes())),
     );
     const { app, reloadCatalog } = buildApp(doFetch as typeof fetch);
-    const u = await userWithSession("descarga");
+    const u = await userWithSession(repos, "descarga");
     const res = await post(app, "/ifdb/download", u, { tuid: "abc123", link: 0 });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ gameId: "ifdb-abc123", title: "Mi juego" });
@@ -230,7 +215,7 @@ describe("rutas IFDB (integración)", () => {
   it("un índice de enlace inexistente responde 400 sin descargar", async () => {
     const doFetch = vi.fn(async () => Response.json(gameJson()));
     const { app, reloadCatalog } = buildApp(doFetch as typeof fetch);
-    const u = await userWithSession("indice");
+    const u = await userWithSession(repos, "indice");
     const res = await post(app, "/ifdb/download", u, { tuid: "abc123", link: 9 });
     expect(res.statusCode).toBe(400);
     expect(res.json().error).toBe("not_downloadable");
@@ -241,7 +226,7 @@ describe("rutas IFDB (integración)", () => {
   it("una opción de host prohibido se rechaza sin descargar", async () => {
     const doFetch = vi.fn(async () => Response.json(gameJson()));
     const { app } = buildApp(doFetch as typeof fetch);
-    const u = await userWithSession("host");
+    const u = await userWithSession(repos, "host");
     // El índice 2 de la ficha apunta a evil.example (descargable=false en la política).
     const res = await post(app, "/ifdb/download", u, { tuid: "abc123", link: 2 });
     expect(res.statusCode).toBe(400);
@@ -250,7 +235,7 @@ describe("rutas IFDB (integración)", () => {
 
   it("un cuerpo inválido responde 400", async () => {
     const { app } = buildApp(vi.fn() as unknown as typeof fetch);
-    const u = await userWithSession("cuerpo");
+    const u = await userWithSession(repos, "cuerpo");
     expect((await post(app, "/ifdb/download", u, { tuid: "abc123" })).statusCode).toBe(400);
     expect((await post(app, "/ifdb/download", u, { tuid: "abc123", link: -1 })).statusCode).toBe(
       400,

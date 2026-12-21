@@ -4,19 +4,16 @@
  * La clave de API nunca se expone: solo `hasApiKey`.
  */
 import Fastify, { type FastifyInstance } from "fastify";
-import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
-import { ensureIndexes } from "../src/store/indexes.js";
-import { createRepositories, type Repositories } from "../src/store/repositories.js";
-import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
+import type { Repositories } from "../src/store/repositories.js";
 import { registerSettingsRoutes } from "../src/web/settings-routes.js";
 import type { LlmConfig } from "../src/config.js";
 import { LlmQuota, type UsageStore } from "../src/llm/quota.js";
 import type { SettingsDefaults } from "../src/settings/index.js";
-
-const SETUP_TIMEOUT_MS = 180_000;
-const ORIGIN = "http://localhost:3000";
+import { ORIGIN, TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
+import { authHeaders, userWithSession } from "./support/auth-helpers.js";
+import { memoryUsage } from "./support/usage-store.js";
+import { cleanCollections, startTestStack, type TestStack } from "./support/test-stack.js";
 
 /** LLM del despliegue (variables de entorno): openai con clave. */
 const DEPLOY_LLM: LlmConfig = {
@@ -39,19 +36,6 @@ const DEFAULTS: SettingsDefaults = {
 
 /** Despliegue sin LLM (servidor arrancado sin LLM_*). */
 const NO_LLM_DEFAULTS: SettingsDefaults = { ...DEFAULTS, llm: null };
-
-function memoryUsage(initialTokens = 0): UsageStore & { tokens: number; requests: number } {
-  const store = { tokens: initialTokens, requests: 0 };
-  return Object.assign(store, {
-    async get() {
-      return { requests: store.requests, tokens: store.tokens };
-    },
-    async add(_u: string, _d: string, requests: number, tokens: number) {
-      store.requests += requests;
-      store.tokens += tokens;
-    },
-  });
-}
 
 /** Respuesta JSON válida de un endpoint compatible con OpenAI para la llamada mínima de prueba. */
 function openAiOkFetch(): typeof fetch {
@@ -81,30 +65,21 @@ function ollamaFetch(models: string[]): typeof fetch {
 }
 
 describe("rutas de ajustes (integración)", () => {
-  let conn: MongoConnection;
+  let stack: TestStack;
   let repos: Repositories;
 
   beforeAll(async () => {
-    conn = await connectMongo(sharedReplSetUri("frotzia_settings_test"), "frotzia_settings_test");
-    await ensureIndexes(conn.db);
-    repos = createRepositories(conn.db);
-  }, SETUP_TIMEOUT_MS);
+    stack = await startTestStack({ dbName: "frotzia_settings_test" });
+    repos = stack.repos;
+  }, TEST_SETUP_TIMEOUT_MS);
 
   beforeEach(async () => {
-    for (const name of ["users", "authSessions", "userSettings"]) {
-      await conn.db.collection(name).deleteMany({});
-    }
+    await cleanCollections(stack.db, ["users", "authSessions", "userSettings"]);
   });
 
   afterAll(async () => {
-    await conn?.close();
-  }, SETUP_TIMEOUT_MS);
-
-  async function userWithSession(externalId: string) {
-    const user = await repos.users.upsertByIdentity("google", externalId, { uiLanguage: "es" });
-    const s = await issueSession(repos, user._id, 30);
-    return { id: user._id, cookie: `${SESSION_COOKIE}=${s.token}`, csrf: s.csrfToken };
-  }
+    await stack?.close();
+  }, TEST_SETUP_TIMEOUT_MS);
 
   function buildApp(
     opts: {
@@ -141,9 +116,7 @@ describe("rutas de ajustes (integración)", () => {
       method: "PATCH",
       url: "/me/settings",
       headers: {
-        cookie: u.cookie,
-        origin: ORIGIN,
-        "x-csrf-token": u.csrf,
+        ...authHeaders(u.cookie, { csrfToken: u.csrf }),
         "content-type": "application/json",
         ...headers,
       },
@@ -158,9 +131,7 @@ describe("rutas de ajustes (integración)", () => {
       method: "POST",
       url: "/me/settings/llm/test",
       headers: {
-        cookie: u.cookie,
-        origin: ORIGIN,
-        "x-csrf-token": u.csrf,
+        ...authHeaders(u.cookie, { csrfToken: u.csrf }),
         "content-type": "application/json",
       },
       payload,
@@ -174,7 +145,7 @@ describe("rutas de ajustes (integración)", () => {
 
     it("devuelve los valores efectivos del despliegue y hasApiKey, nunca la clave", async () => {
       const app = buildApp();
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const res = await get(app, u);
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({
@@ -198,7 +169,7 @@ describe("rutas de ajustes (integración)", () => {
 
     it("servidor sin LLM: baseUrl y modelo nulos y sin clave", async () => {
       const app = buildApp({ defaults: NO_LLM_DEFAULTS });
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const res = await get(app, u);
       expect(res.json()).toMatchObject({
         llm: { provider: "openai", baseUrl: null, model: null, hasApiKey: false },
@@ -218,7 +189,7 @@ describe("rutas de ajustes (integración)", () => {
           })
         ).statusCode,
       ).toBe(401);
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const noCsrf = await app.inject({
         method: "PATCH",
         url: "/me/settings",
@@ -231,7 +202,7 @@ describe("rutas de ajustes (integración)", () => {
 
     it("guarda el override campo a campo y la clave del entorno sigue efectiva (D5)", async () => {
       const app = buildApp();
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const res = await patch(app, u, { llm: { model: "mi-modelo", timeoutMs: 5000 } });
       expect(res.statusCode).toBe(200);
       expect(res.json().llm).toEqual({
@@ -249,7 +220,7 @@ describe("rutas de ajustes (integración)", () => {
 
     it("null elimina el override: vuelve al valor del despliegue y se borra el documento", async () => {
       const app = buildApp();
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       await patch(app, u, { llm: { model: "x" }, quotas: { requestsPerMinute: 5 } });
       const res = await patch(app, u, {
         llm: { model: null },
@@ -259,12 +230,12 @@ describe("rutas de ajustes (integración)", () => {
       expect(res.json().llm).toMatchObject({ model: "deploy-model" });
       expect(res.json().quotas).toEqual({ requestsPerMinute: 60, dailyTokenBudget: 1000 });
       expect(await repos.userSettings.get(u.id)).toBeNull();
-      expect(await conn.db.collection("userSettings").countDocuments({})).toBe(0);
+      expect(await stack.db.collection("userSettings").countDocuments({})).toBe(0);
     });
 
     it("valores inválidos responden 400 invalid_settings sin guardado parcial", async () => {
       const app = buildApp();
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       for (const payload of [
         { llm: { timeoutMs: 0 } },
         { llm: { baseUrl: "ftp://donde" } },
@@ -283,7 +254,7 @@ describe("rutas de ajustes (integración)", () => {
 
     it("openai con URL propia y sin clave se acepta: LLM activo sin credenciales (D5: sin clave del despliegue)", async () => {
       const app = buildApp();
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       await patch(app, u, { llm: { model: "guardado" } });
       const res = await patch(app, u, { llm: { baseUrl: "https://propio.example/v1" } });
       expect(res.statusCode).toBe(200);
@@ -300,7 +271,7 @@ describe("rutas de ajustes (integración)", () => {
 
     it("openai sin URL efectiva sigue en 400: solo los datos de conexión bloquean", async () => {
       const app = buildApp({ defaults: NO_LLM_DEFAULTS });
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const res = await patch(app, u, { llm: { model: "x" } });
       expect(res.statusCode).toBe(400);
       expect(res.json()).toMatchObject({ error: "invalid_settings" });
@@ -309,7 +280,7 @@ describe("rutas de ajustes (integración)", () => {
 
     it("openai con URL, modelo y clave propios se guarda; la clave no se expone", async () => {
       const app = buildApp({ defaults: NO_LLM_DEFAULTS });
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const res = await patch(app, u, {
         llm: {
           baseUrl: "https://llm.example/v1",
@@ -331,7 +302,7 @@ describe("rutas de ajustes (integración)", () => {
 
     it("ollama no necesita clave", async () => {
       const app = buildApp();
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const res = await patch(app, u, {
         llm: { provider: "ollama", baseUrl: "http://127.0.0.1:11434", model: "gemma4:e2b" },
       });
@@ -346,7 +317,7 @@ describe("rutas de ajustes (integración)", () => {
 
     it("umbrales y cuotas se guardan y se reflejan en la vista", async () => {
       const app = buildApp();
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const res = await patch(app, u, {
         thresholds: { inputTranslationConfidence: 0.95 },
         quotas: { requestsPerMinute: 120 },
@@ -358,7 +329,7 @@ describe("rutas de ajustes (integración)", () => {
 
     it("uiLanguage se actualiza junto con los ajustes", async () => {
       const app = buildApp();
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const res = await patch(app, u, { uiLanguage: "de" });
       expect(res.statusCode).toBe(200);
       expect(res.json().uiLanguage).toBe("de");
@@ -367,8 +338,8 @@ describe("rutas de ajustes (integración)", () => {
 
     it("el aislamiento entre usuarios es total", async () => {
       const app = buildApp();
-      const a = await userWithSession("a");
-      const b = await userWithSession("b");
+      const a = await userWithSession(repos, "a");
+      const b = await userWithSession(repos, "b");
       await patch(app, a, { llm: { model: "modelo-de-a" } });
       const viewB = await get(app, b);
       expect(viewB.json().llm).toMatchObject({ model: "deploy-model" });
@@ -377,7 +348,7 @@ describe("rutas de ajustes (integración)", () => {
     });
 
     it("los ajustes persisten tras recrear el app", async () => {
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const app1 = buildApp();
       await patch(app1, u, { llm: { model: "persistente" }, quotas: { dailyTokenBudget: 7 } });
       const app2 = buildApp();
@@ -399,7 +370,7 @@ describe("rutas de ajustes (integración)", () => {
     it("ollama con el modelo disponible: ok y sin consumir cuota", async () => {
       const usage = memoryUsage();
       const app = buildApp({ fetchImpl: ollamaFetch(["gemma4:e2b"]), usage });
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       await repos.userSettings.set(u.id, {
         llm: { provider: "ollama", baseUrl: "http://ollama.example", model: "gemma4:e2b" },
       });
@@ -411,7 +382,7 @@ describe("rutas de ajustes (integración)", () => {
 
     it("ollama con modelo ausente: invalid_response", async () => {
       const app = buildApp({ fetchImpl: ollamaFetch(["otro-modelo"]) });
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       await repos.userSettings.set(u.id, {
         llm: { provider: "ollama", baseUrl: "http://ollama.example", model: "gemma4:e2b" },
       });
@@ -425,7 +396,7 @@ describe("rutas de ajustes (integración)", () => {
           throw new TypeError("fetch failed");
         }) as unknown as typeof fetch,
       });
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       await repos.userSettings.set(u.id, {
         llm: { provider: "ollama", baseUrl: "http://ollama.example", model: "gemma4:e2b" },
       });
@@ -435,7 +406,7 @@ describe("rutas de ajustes (integración)", () => {
 
     it("los candidatos del cuerpo se fusionan sobre la config guardada", async () => {
       const app = buildApp({ fetchImpl: ollamaFetch(["gemma4:e2b"]) });
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       await repos.userSettings.set(u.id, {
         llm: { provider: "ollama", baseUrl: "http://ollama.example", model: "gemma4:e2b" },
       });
@@ -447,7 +418,7 @@ describe("rutas de ajustes (integración)", () => {
     it("openai compatible: llamada mínima correcta consume cuota y registra tokens", async () => {
       const usage = memoryUsage();
       const app = buildApp({ fetchImpl: openAiOkFetch(), usage });
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const res = await testLlm(app, u);
       expect(res.statusCode).toBe(200);
       expect(res.json()).toEqual({ ok: true });
@@ -461,7 +432,7 @@ describe("rutas de ajustes (integración)", () => {
           throw new TypeError("fetch failed");
         }) as unknown as typeof fetch,
       });
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const res = await testLlm(app, u);
       expect(res.json()).toEqual({ ok: false, reason: "unreachable" });
     });
@@ -474,7 +445,7 @@ describe("rutas de ajustes (integración)", () => {
           throw err;
         }) as unknown as typeof fetch,
       });
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const res = await testLlm(app, u);
       expect(res.json()).toEqual({ ok: false, reason: "timeout" });
     });
@@ -487,7 +458,7 @@ describe("rutas de ajustes (integración)", () => {
             headers: { "content-type": "application/json" },
           })) as unknown as typeof fetch,
       });
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const res = await testLlm(app, u);
       expect(res.json()).toEqual({ ok: false, reason: "invalid_response" });
     });
@@ -500,7 +471,7 @@ describe("rutas de ajustes (integración)", () => {
             headers: { "content-type": "text/html" },
           })) as unknown as typeof fetch,
       });
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const res = await testLlm(app, u);
       expect(res.json()).toEqual({ ok: false, reason: "invalid_response" });
     });
@@ -513,14 +484,14 @@ describe("rutas de ajustes (integración)", () => {
             headers: { "content-type": "application/json" },
           })) as unknown as typeof fetch,
       });
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const res = await testLlm(app, u);
       expect(res.json()).toEqual({ ok: false, reason: "http_error", status: 404 });
     });
 
     it("cupo agotado responde 429 llm_limited", async () => {
-      const app = buildApp({ fetchImpl: openAiOkFetch(), usage: memoryUsage(1000) });
-      const u = await userWithSession("a");
+      const app = buildApp({ fetchImpl: openAiOkFetch(), usage: memoryUsage({ tokens: 1000 }) });
+      const u = await userWithSession(repos, "a");
       const res = await testLlm(app, u);
       expect(res.statusCode).toBe(429);
       expect(res.json()).toMatchObject({ error: "llm_limited", limit: "budget_exhausted" });
@@ -535,7 +506,7 @@ describe("rutas de ajustes (integración)", () => {
           return openAiOkFetch()();
         }) as unknown as typeof fetch,
       });
-      const u = await userWithSession("a");
+      const u = await userWithSession(repos, "a");
       const res = await testLlm(app, u);
       expect(res.json()).toEqual({ ok: false, reason: "not_configured" });
       expect(providerCalled).toBe(false);

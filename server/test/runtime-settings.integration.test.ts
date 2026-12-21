@@ -16,15 +16,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
-import { ensureIndexes } from "../src/store/indexes.js";
-import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import type { Repositories } from "../src/store/repositories.js";
 import { parseZHeader } from "../src/game/zheader.js";
 import { ProcessPool } from "../src/game/process-pool.js";
 import { registerGameRoutes, languageThresholdsOf, type GameSlot } from "../src/web/game-routes.js";
-import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
 import { LlmQuota, type UsageStore } from "../src/llm/quota.js";
 import { createProviderFor } from "../src/llm/create-provider.js";
 import { DisabledLlmProvider, LlmUnavailableError } from "../src/llm/disabled-provider.js";
@@ -38,9 +34,10 @@ import {
   type SettingsDefaults,
 } from "../src/settings/index.js";
 import type { CatalogGame } from "../src/game/catalog.js";
-
-const SETUP_TIMEOUT_MS = 180_000;
-const ORIGIN = "http://localhost:3000";
+import { ORIGIN, TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
+import { userWithSession } from "./support/auth-helpers.js";
+import { memoryUsage } from "./support/usage-store.js";
+import { cleanCollections, startTestStack, type TestStack } from "./support/test-stack.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const ADVENT = join(here, "..", "..", "fixtures", "stories", "Advent.z5");
 
@@ -67,17 +64,6 @@ const DEFAULTS: SettingsDefaults = {
 
 /** Servidor arrancado sin LLM_* (runtime-config): defaults.llm null. */
 const NO_LLM_DEFAULTS: SettingsDefaults = { ...DEFAULTS, llm: null };
-
-function memoryUsage(): UsageStore {
-  return {
-    async get() {
-      return null;
-    },
-    async add() {
-      return undefined;
-    },
-  };
-}
 
 /** Traducción ambigua: cualquier umbral de confianza la deriva a desambiguación. */
 const AMBIGUOUS_CONTENT = JSON.stringify({
@@ -135,15 +121,14 @@ describe("languageThresholdsOf (mapeo de umbrales de detección)", () => {
 });
 
 describe("configuración efectiva por usuario (integración)", () => {
-  let conn: MongoConnection;
+  let stack: TestStack;
   let repos: Repositories;
   let catalog: CatalogGame[];
   let saveTmpDir: string;
 
   beforeAll(async () => {
-    conn = await connectMongo(sharedReplSetUri("frotzia_runtime_test"), "frotzia_runtime_test");
-    await ensureIndexes(conn.db);
-    repos = createRepositories(conn.db);
+    stack = await startTestStack({ dbName: "frotzia_runtime_test" });
+    repos = stack.repos;
     saveTmpDir = await mkdtemp(join(tmpdir(), "frotzia-runtime-"));
     const parsed = parseZHeader(new Uint8Array(await readFile(ADVENT)));
     if (!parsed.ok) throw new Error("cabecera de Advent no válida");
@@ -171,31 +156,23 @@ describe("configuración efectiva por usuario (integración)", () => {
       status: "confirmed",
       saveVerb: "save",
     });
-  }, SETUP_TIMEOUT_MS);
+  }, TEST_SETUP_TIMEOUT_MS);
 
   beforeEach(async () => {
-    for (const name of [
+    await cleanCollections(stack.db, [
       "users",
       "authSessions",
       "playSessions",
       "turns",
       "saves",
       "userSettings",
-    ]) {
-      await conn.db.collection(name).deleteMany({});
-    }
+    ]);
   });
 
   afterAll(async () => {
     await rm(saveTmpDir, { recursive: true, force: true });
-    await conn?.close();
-  }, SETUP_TIMEOUT_MS);
-
-  async function userWithSession(externalId: string) {
-    const user = await repos.users.upsertByIdentity("google", externalId, { uiLanguage: "es" });
-    const s = await issueSession(repos, user._id, 30);
-    return { id: user._id, cookie: `${SESSION_COOKIE}=${s.token}`, csrf: s.csrfToken };
-  }
+    await stack?.close();
+  }, TEST_SETUP_TIMEOUT_MS);
 
   /** Cableado idéntico al de index.ts: settingsFor/proveedor/cupo a partir de la configuración efectiva. */
   function buildWiring(opts: {
@@ -230,7 +207,7 @@ describe("configuración efectiva por usuario (integración)", () => {
   function buildApp(wiring: ReturnType<typeof buildWiring>): FastifyInstance {
     const app = Fastify({ logger: false });
     registerGameRoutes(app, {
-      client: conn.client,
+      client: stack.client,
       repos,
       pool: new ProcessPool<GameSlot>({ maxGlobal: 5, maxPerUser: 2, idleTimeoutMs: 60_000 }),
       catalog,
@@ -293,8 +270,8 @@ describe("configuración efectiva por usuario (integración)", () => {
       fetchImpl: recordingFetch(urls, CONFIDENT_CONTENT),
     });
     const app = buildApp(wiring);
-    const a = await userWithSession("a");
-    const b = await userWithSession("b");
+    const a = await userWithSession(repos, "a");
+    const b = await userWithSession(repos, "b");
     // A sube el umbral de traducción a 0.95: una confianza de 0.9 ya no se envía.
     await repos.userSettings.set(a.id, { thresholds: { inputTranslationConfidence: 0.95 } });
 
@@ -313,8 +290,8 @@ describe("configuración efectiva por usuario (integración)", () => {
     const urls: string[] = [];
     const wiring = buildWiring({ defaults: DEFAULTS, fetchImpl: recordingFetch(urls) });
     const app = buildApp(wiring);
-    const a = await userWithSession("a");
-    const b = await userWithSession("b");
+    const a = await userWithSession(repos, "a");
+    const b = await userWithSession(repos, "b");
     // A define dailyTokenBudget 0 en sus ajustes: cualquier petición choca con el límite.
     await repos.userSettings.set(a.id, { quotas: { dailyTokenBudget: 0 } });
 
@@ -334,8 +311,8 @@ describe("configuración efectiva por usuario (integración)", () => {
     const urls: string[] = [];
     const wiring = buildWiring({ defaults: DEFAULTS, fetchImpl: recordingFetch(urls) });
     const app = buildApp(wiring);
-    const a = await userWithSession("a");
-    const b = await userWithSession("b");
+    const a = await userWithSession(repos, "a");
+    const b = await userWithSession(repos, "b");
     await repos.userSettings.set(a.id, {
       llm: { provider: "ollama", baseUrl: "http://ollama.local", model: "gemma4:e2b" },
     });
@@ -359,8 +336,8 @@ describe("configuración efectiva por usuario (integración)", () => {
       fetchImpl: recordingFetch([]),
     });
     const app = buildApp(wiring);
-    const a = await userWithSession("a");
-    const b = await userWithSession("b");
+    const a = await userWithSession(repos, "a");
+    const b = await userWithSession(repos, "b");
     // A guarda una configuración openai completa en un servidor arrancado sin LLM_*.
     await repos.userSettings.set(a.id, {
       llm: {

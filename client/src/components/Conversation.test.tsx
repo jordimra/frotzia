@@ -4,16 +4,15 @@ import { api, ApiError, streamEdit, streamIntro, streamTurn, type SessionDetail 
 import { dictFor } from "../i18n.js";
 import { getSessionStreaming, setSessionStreaming } from "../session-prefs.js";
 import { Conversation } from "./Conversation.js";
+import { makeTurnDetail } from "../test-helpers.js";
 
 vi.mock("../api.js", async () => {
-  const actual = await vi.importActual<typeof import("../api.js")>("../api.js");
-  return {
-    ...actual,
-    api: { getSession: vi.fn(), postTurn: vi.fn(), editTurn: vi.fn(), updateSettings: vi.fn() },
-    streamTurn: vi.fn(),
-    streamIntro: vi.fn(),
-    streamEdit: vi.fn(),
-  };
+  const { mockApiMethods } =
+    await vi.importActual<typeof import("../test-helpers.js")>("../test-helpers.js");
+  return mockApiMethods(
+    { getSession: vi.fn(), postTurn: vi.fn(), editTurn: vi.fn(), updateSettings: vi.fn() },
+    { streamTurn: vi.fn(), streamIntro: vi.fn(), streamEdit: vi.fn() },
+  );
 });
 
 const dict = dictFor("en");
@@ -37,30 +36,21 @@ function detailWith(turns: SessionDetail["turns"]): SessionDetail {
 }
 
 const base: SessionDetail["turns"] = [
-  {
-    number: 0,
-    input: "",
-    command: "",
-    rawOutput: "Intro",
-    styledOutput: null,
-    fallbackReason: null,
-  },
-  {
+  makeTurnDetail({ rawOutput: "Intro" }),
+  makeTurnDetail({
     number: 1,
     input: "north",
     command: "north",
     rawOutput: "Forest",
     styledOutput: "Bosque",
-    fallbackReason: null,
-  },
-  {
+  }),
+  makeTurnDetail({
     number: 2,
     input: "look",
     command: "look",
     rawOutput: "<script>alert(1)</script>",
-    styledOutput: null,
     fallbackReason: "validation_failed",
-  },
+  }),
 ];
 
 beforeEach(() => {
@@ -68,8 +58,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
   vi.useRealTimers();
   window.localStorage.clear();
 });

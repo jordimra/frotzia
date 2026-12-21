@@ -8,50 +8,45 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { dfrotzSaveArgs, Interpreter } from "../src/game/interpreter.js";
 import { parseZHeader, type ZHeader } from "../src/game/zheader.js";
 import { checkSaveForStory } from "../src/save/quetzal.js";
 import { startGame, runTurn, type LiveGame } from "../src/game/turn-engine.js";
-import { ensureIndexes } from "../src/store/indexes.js";
-import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
-import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import type { Repositories } from "../src/store/repositories.js";
+import { TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
+import { cleanCollections, startTestStack, type TestStack } from "./support/test-stack.js";
 
-const SETUP_TIMEOUT_MS = 180_000;
 const dfrotz = process.env.DFROTZ_PATH;
 const here = dirname(fileURLToPath(import.meta.url));
 const ADVENT = join(here, "..", "..", "fixtures", "stories", "Advent.z5");
 const LIMITS = { turnTimeoutMs: 8000, turnQuiescenceMs: 500, maxOutputChars: 20_000 };
 
 describe("orquestador de turno (integración)", () => {
-  let conn: MongoConnection;
+  let stack: TestStack;
   let repos: Repositories;
   let saveDir: string;
   let story: ZHeader;
 
   beforeAll(async () => {
-    conn = await connectMongo(sharedReplSetUri("frotzia_turn_test"), "frotzia_turn_test");
-    await ensureIndexes(conn.db);
-    repos = createRepositories(conn.db);
+    stack = await startTestStack({ dbName: "frotzia_turn_test" });
+    repos = stack.repos;
     saveDir = await mkdtemp(join(tmpdir(), "frotzia-turn-"));
     const parsed = parseZHeader(
       new Uint8Array(await readFile(ADVENT).catch(() => new Uint8Array())),
     );
     if (parsed.ok) story = parsed.header;
     else story = {} as ZHeader;
-  }, SETUP_TIMEOUT_MS);
+  }, TEST_SETUP_TIMEOUT_MS);
 
   beforeEach(async () => {
-    for (const name of ["playSessions", "turns", "saves"]) {
-      await conn.db.collection(name).deleteMany({});
-    }
+    await cleanCollections(stack.db, ["playSessions", "turns", "saves"]);
   });
 
   afterAll(async () => {
     if (saveDir) await rm(saveDir, { recursive: true, force: true });
-    await conn?.close();
-  }, SETUP_TIMEOUT_MS);
+    await stack?.close();
+  }, TEST_SETUP_TIMEOUT_MS);
 
   async function createSession(): Promise<string> {
     const id = randomUUID();
@@ -83,10 +78,10 @@ describe("orquestador de turno (integración)", () => {
       saveDir: dir,
     } satisfies LiveGame;
 
-    const res = await runTurn({ client: conn.client, repos }, sid, "mirar", live);
+    const res = await runTurn({ client: stack.client, repos }, sid, "mirar", live);
     expect(res).toMatchObject({ ok: false, reason: "save_failed", detail: "no_dialog" });
-    expect(await conn.db.collection("turns").countDocuments({})).toBe(0);
-    expect(await conn.db.collection("saves").countDocuments({})).toBe(0);
+    expect(await stack.db.collection("turns").countDocuments({})).toBe(0);
+    expect(await stack.db.collection("saves").countDocuments({})).toBe(0);
     const session = await repos.playSessions.findById(sid);
     expect(session).toMatchObject({ activeTurn: -1, version: 0 });
     await rm(dir, { recursive: true, force: true });
@@ -106,10 +101,10 @@ describe("orquestador de turno (integración)", () => {
       savesSupported: false,
     } satisfies LiveGame;
 
-    const res = await runTurn({ client: conn.client, repos }, sid, "mirar", live);
+    const res = await runTurn({ client: stack.client, repos }, sid, "mirar", live);
     expect(res).toMatchObject({ ok: true, turnNumber: 0, saveId: null });
-    expect(await conn.db.collection("saves").countDocuments({})).toBe(0);
-    const turn = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 0 });
+    expect(await stack.db.collection("saves").countDocuments({})).toBe(0);
+    const turn = await stack.db.collection("turns").findOne({ playSessionId: sid, number: 0 });
     expect(turn?.rawOutput).toBe("The end of story.");
     expect(turn?.saveId).toBeUndefined();
     await rm(dir, { recursive: true, force: true });
@@ -131,15 +126,15 @@ describe("orquestador de turno (integración)", () => {
 
     // Con `originalInput` (comando normalizado o traducido): entrada y comando se conservan por
     // separado. Sin `originalInput`, la entrada registrada es el comando.
-    const one = await runTurn({ client: conn.client, repos }, sid, "north", live, "mirar el mapa");
+    const one = await runTurn({ client: stack.client, repos }, sid, "north", live, "mirar el mapa");
     expect(one).toMatchObject({ ok: true, turnNumber: 0 });
-    const two = await runTurn({ client: conn.client, repos }, sid, "look", live);
+    const two = await runTurn({ client: stack.client, repos }, sid, "look", live);
     expect(two).toMatchObject({ ok: true, turnNumber: 1 });
 
-    const first = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 0 });
+    const first = await stack.db.collection("turns").findOne({ playSessionId: sid, number: 0 });
     expect(first?.input).toBe("mirar el mapa");
     expect(first?.command).toBe("north");
-    const second = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 1 });
+    const second = await stack.db.collection("turns").findOne({ playSessionId: sid, number: 1 });
     expect(second?.input).toBe("look");
     expect(second?.command).toBe("look");
     await rm(dir, { recursive: true, force: true });
@@ -159,10 +154,10 @@ describe("orquestador de turno (integración)", () => {
       savesSupported: false,
     } satisfies LiveGame;
 
-    const res = await startGame({ client: conn.client, repos }, sid, live, "Introducción");
+    const res = await startGame({ client: stack.client, repos }, sid, live, "Introducción");
     expect(res).toMatchObject({ ok: true, turnNumber: 0, saveId: null });
-    expect(await conn.db.collection("saves").countDocuments({})).toBe(0);
-    expect(await conn.db.collection("turns").countDocuments({ playSessionId: sid })).toBe(1);
+    expect(await stack.db.collection("saves").countDocuments({})).toBe(0);
+    expect(await stack.db.collection("turns").countDocuments({ playSessionId: sid })).toBe(1);
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -182,21 +177,21 @@ describe("orquestador de turno (integración)", () => {
       };
       try {
         const zero = await startGame(
-          { client: conn.client, repos },
+          { client: stack.client, repos },
           sid,
           live,
           started.intro.output,
         );
         expect(zero).toMatchObject({ ok: true, turnNumber: 0 });
 
-        const one = await runTurn({ client: conn.client, repos }, sid, "north", live);
+        const one = await runTurn({ client: stack.client, repos }, sid, "north", live);
         expect(one).toMatchObject({ ok: true, turnNumber: 1 });
         if (!one.ok) return;
 
         const session = await repos.playSessions.findById(sid);
         expect(session).toMatchObject({ activeTurn: 1, version: 2 });
 
-        const turn = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 1 });
+        const turn = await stack.db.collection("turns").findOne({ playSessionId: sid, number: 1 });
         expect(turn?.saveId).toBe(one.saveId);
         expect(turn?.rawOutput).toContain("deep valley to one side");
 

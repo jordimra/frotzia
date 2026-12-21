@@ -18,11 +18,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
-import { ensureIndexes } from "../src/store/indexes.js";
-import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import type { Repositories } from "../src/store/repositories.js";
 import { MAX_INTRO_INPUTS } from "../src/game/discovery.js";
 import { parseZHeader, type ZHeader } from "../src/game/zheader.js";
 import { ProcessPool } from "../src/game/process-pool.js";
@@ -30,8 +27,7 @@ import { Interpreter } from "../src/game/interpreter.js";
 import type { LiveGame } from "../src/game/turn-engine.js";
 import { registerGameRoutes, type GameSlot } from "../src/web/game-routes.js";
 import { IntroStreamRegistry, type IntroSubscriber } from "../src/web/intro-stream.js";
-import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
-import { LlmQuota, LlmLimitError, type UsageStore } from "../src/llm/quota.js";
+import { LlmQuota, LlmLimitError } from "../src/llm/quota.js";
 import { LruCache } from "../src/style/lru.js";
 import type {
   LlmProvider,
@@ -41,9 +37,10 @@ import type {
 } from "../src/llm/provider.js";
 import type { CatalogGame } from "../src/game/catalog.js";
 import type { EffectiveSettings } from "../src/settings/index.js";
-
-const SETUP_TIMEOUT_MS = 180_000;
-const ORIGIN = "http://localhost:3000";
+import { ORIGIN, TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
+import { userWithSession } from "./support/auth-helpers.js";
+import { memoryUsage } from "./support/usage-store.js";
+import { cleanCollections, startTestStack, type TestStack } from "./support/test-stack.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const ADVENT = join(here, "..", "..", "fixtures", "stories", "Advent.z5");
 
@@ -66,28 +63,16 @@ const SPANISH =
   "y una lámpara de aceite espera ser encendida por una mano valiente. Las ventanas dejan pasar " +
   "una luz débil, y en las paredes hay dibujos de caballos que nadie recuerda haber pintado.";
 
-function memoryUsage(): UsageStore {
-  return {
-    async get() {
-      return null;
-    },
-    async add() {
-      return undefined;
-    },
-  };
-}
-
 describe("rutas de partidas (integración, sin dfrotz)", () => {
-  let conn: MongoConnection;
+  let stack: TestStack;
   let repos: Repositories;
   let catalog: CatalogGame[];
   let story: ZHeader;
   let translate: (input: string, ctx?: TranslateContext) => Promise<TranslationResult>;
 
   beforeAll(async () => {
-    conn = await connectMongo(sharedReplSetUri("frotzia_routes_test"), "frotzia_routes_test");
-    await ensureIndexes(conn.db);
-    repos = createRepositories(conn.db);
+    stack = await startTestStack({ dbName: "frotzia_routes_test" });
+    repos = stack.repos;
     const parsed = parseZHeader(new Uint8Array(await readFile(ADVENT)));
     if (!parsed.ok) throw new Error("cabecera de Advent no válida");
     story = parsed.header;
@@ -115,13 +100,13 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       status: "confirmed",
       saveVerb: "save",
     });
-  }, SETUP_TIMEOUT_MS);
+  }, TEST_SETUP_TIMEOUT_MS);
 
   beforeEach(async () => {
     translate = async () => {
       throw new Error("sin proveedor");
     };
-    for (const name of [
+    await cleanCollections(stack.db, [
       "users",
       "authSessions",
       "playSessions",
@@ -129,24 +114,15 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       "saves",
       "glossary",
       "settings",
-    ]) {
-      await conn.db.collection(name).deleteMany({});
-    }
+    ]);
     // Aislamiento de disable-games-from-admin: el documento del catálogo sobrevive entre tests
     // (no se limpia arriba) y nadie debe heredar un advent deshabilitado.
     await repos.games.setDisabled("advent", false);
   });
 
   afterAll(async () => {
-    await conn?.close();
-  }, SETUP_TIMEOUT_MS);
-
-  /** Usuario con sesión real (cookie + csrf) creado por el repositorio. */
-  async function userWithSession(externalId: string) {
-    const user = await repos.users.upsertByIdentity("google", externalId, { uiLanguage: "es" });
-    const s = await issueSession(repos, user._id, 30);
-    return { id: user._id, cookie: `${SESSION_COOKIE}=${s.token}`, csrf: s.csrfToken };
-  }
+    await stack?.close();
+  }, TEST_SETUP_TIMEOUT_MS);
 
   function buildApp(
     opts: {
@@ -168,7 +144,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       publicOrigin: ORIGIN,
     };
     registerGameRoutes(app, {
-      client: conn.client,
+      client: stack.client,
       repos,
       pool:
         opts.pool ??
@@ -279,7 +255,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("el catálogo expone id, título, guardado, versión, idioma y verbo de guardar, nunca rutas del sistema de ficheros", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const res = await app.inject({ method: "GET", url: "/games", headers: { cookie: u.cookie } });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({
@@ -301,7 +277,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("el catálogo expone gameLanguage nulo y pendiente para el juego sin idioma", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     catalog.push({
       gameId: "nolang",
       title: "NoLang",
@@ -346,7 +322,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("el listado añade la descripción del manifiesto solo cuando se declara", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     catalog.push({
       gameId: "desc",
       title: "Desc",
@@ -387,7 +363,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       description: "Una historia de prueba.",
     });
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     try {
       const res = await app.inject({
         method: "GET",
@@ -414,7 +390,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("el detalle de un juego sin descripción declarada no incluye el campo", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const res = await app.inject({
       method: "GET",
       url: "/games/advent",
@@ -426,7 +402,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("el detalle de un gameId desconocido responde 404", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const res = await app.inject({
       method: "GET",
       url: "/games/nope",
@@ -439,7 +415,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("GET /sessions pagina con limit/offset, mantiene el orden y clampa los valores", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const base = Date.parse("2026-01-01T00:00:00.000Z");
     const ids: string[] = [];
     for (let n = 0; n < 5; n++) {
@@ -537,7 +513,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("GET /sessions/:id/save sin save persistido responde 404", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const id = await seedSession(u.id);
     const res = await app.inject({
       method: "GET",
@@ -549,8 +525,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("GET /sessions/:id/save de una partida ajena responde 404", async () => {
     const app = buildApp();
-    const owner = await userWithSession("a");
-    const other = await userWithSession("b");
+    const owner = await userWithSession(repos, "a");
+    const other = await userWithSession(repos, "b");
     const id = await seedGameWithSaves(owner.id);
     const res = await app.inject({
       method: "GET",
@@ -562,7 +538,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("GET /sessions/:id/save descarga el último save con bytes idénticos y nombre derivado", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const id = await seedGameWithSaves(u.id);
     const res = await app.inject({
       method: "GET",
@@ -589,8 +565,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("POST /sessions/:id/save de una partida ajena responde 404 y no la modifica", async () => {
     const app = buildApp();
-    const owner = await userWithSession("a");
-    const other = await userWithSession("b");
+    const owner = await userWithSession(repos, "a");
+    const other = await userWithSession(repos, "b");
     const id = await seedGameWithSaves(owner.id);
     const res = postSave(app, `/sessions/${id}/save`, other, buildAdventSave());
     expect((await res).statusCode).toBe(404);
@@ -599,7 +575,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("POST /sessions/:id/save con fichero corrupto responde 400 y no modifica la partida", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const id = await seedGameWithSaves(u.id);
     const res = await postSave(app, `/sessions/${id}/save`, u, Buffer.from("esto no es un save"));
     expect(res.statusCode).toBe(400);
@@ -610,7 +586,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("POST /sessions/:id/save con un save de otra historia responde 400", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const id = await seedGameWithSaves(u.id);
     const res = await postSave(
       app,
@@ -625,7 +601,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("POST /sessions/:id/save que excede el tamaño máximo responde 413", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const id = await seedGameWithSaves(u.id);
     const res = await postSave(app, `/sessions/${id}/save`, u, Buffer.alloc(16 * 1024 * 1024 + 1));
     expect(res.statusCode).toBe(413);
@@ -634,7 +610,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("POST /sessions/:id/save válido reemplaza el historial por el save base del turno 0", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const id = await seedGameWithSaves(u.id);
     const imported = buildAdventSave();
     const res = await postSave(app, `/sessions/${id}/save`, u, imported);
@@ -652,7 +628,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("crear partida con juego desconocido o idioma no soportado responde 404 / 400", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     expect((await post(app, "/sessions", u, { gameId: "nope" })).statusCode).toBe(404);
     expect(
       (await post(app, "/sessions", u, { gameId: "advent", playerLanguage: "xx" })).statusCode,
@@ -661,7 +637,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("crear partida responde 201 de inmediato y la preparación fallida la marca failed", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const res = await post(app, "/sessions", u, { gameId: "advent", playerLanguage: "en" });
     expect(res.statusCode).toBe(201);
     const body = res.json() as { id: string };
@@ -680,7 +656,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("crear partida persiste el idioma del juego y el detalle lo expone", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const res = await post(app, "/sessions", u, {
       gameId: "advent",
       playerLanguage: "en",
@@ -700,7 +676,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("una partida heredada sin idioma del juego se lee como auto", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const id = await seedSession(u.id);
     const detail = await app.inject({
       method: "GET",
@@ -712,7 +688,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("el detalle expone el idioma efectivo de la partida", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     // `auto` con juego de idioma conocido (advent, en): el efectivo lo aporta el juego.
     const auto = await seedSession(u.id);
     // Override explícito: gana el override sobre el idioma del juego.
@@ -765,7 +741,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("el detalle informa el estado de preparación y el error de las fallidas", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const creating = await seedSession(a.id, { status: "creating" });
     const ready = await seedSession(a.id, { turns: 1 });
     const failed = await seedSession(a.id, {
@@ -787,7 +763,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("el stream de intro entrega el turno 0 persistido: trozos con streaming y final sin él", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { turns: 1, status: "ready" });
     const withStream = await app.inject({
       method: "GET",
@@ -811,7 +787,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("el stream de intro de una partida fallida entrega el error de preparación", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, {
       status: "failed",
       statusError: "intro_not_reached",
@@ -874,7 +850,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     });
     try {
       const app = buildApp({ pool: creatingFakePool() });
-      const a = await userWithSession("a");
+      const a = await userWithSession(repos, "a");
       const created = await post(app, "/sessions", a, { gameId: "detect-intro" });
       expect(created.statusCode).toBe(201);
       const sid = (created.json() as { id: string }).id;
@@ -939,7 +915,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       savesSupported: false,
     };
     const app = buildApp({ pool: fakePool(live) });
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     try {
       const noticeCodes = (res: { json: () => unknown }): string[] =>
         ((res.json() as { notices?: Array<{ code: string }> }).notices ?? []).map((n) => n.code);
@@ -962,8 +938,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("listado solo de partidas propias, la más reciente primero", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
-    const b = await userWithSession("b");
+    const a = await userWithSession(repos, "a");
+    const b = await userWithSession(repos, "b");
     await seedSession(a.id, { lastActivityAt: new Date("2026-01-01") });
     const newer = await seedSession(a.id, { lastActivityAt: new Date("2026-06-01") });
     await seedSession(b.id);
@@ -979,12 +955,12 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("búsqueda global: 200 con coincidencias por título, entrada y salida cruda", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const byTitle = await seedSession(a.id, { turns: 0 });
     await repos.playSessions.setCustomTitle(byTitle, "Aventura perdida");
     const byInput = await seedSession(a.id, { turns: 3 });
     const byOutput = await seedSession(a.id, { turns: 1 });
-    await conn.db
+    await stack.db
       .collection("turns")
       .updateOne(
         { playSessionId: byOutput, number: 0 },
@@ -1016,7 +992,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("búsqueda global: 400 si la consulta falta, queda vacía tras trim o excede 80", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     for (const url of [
       "/sessions/search",
       "/sessions/search?q=",
@@ -1037,8 +1013,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("búsqueda global: aisla las partidas de otros usuarios", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
-    const b = await userWithSession("b");
+    const a = await userWithSession(repos, "a");
+    const b = await userWithSession(repos, "b");
     const secret = await seedSession(b.id, { turns: 0 });
     await repos.playSessions.setCustomTitle(secret, "Zarpa secreta");
     const res = await app.inject({
@@ -1052,8 +1028,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("partida ajena responde 404 igual que una inexistente", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
-    const b = await userWithSession("b");
+    const a = await userWithSession(repos, "a");
+    const b = await userWithSession(repos, "b");
     const foreign = await seedSession(b.id, { turns: 1 });
     const foreignRes = await app.inject({
       method: "GET",
@@ -1081,7 +1057,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("detalle de la partida incluye los turnos en orden con estilización nula", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { turns: 3 });
     const res = await app.inject({
       method: "GET",
@@ -1138,7 +1114,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("detalle de la partida: mismo idioma entrega el fallback sin motivo; idiomas distintos lo conservan", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const same = await seedSession(a.id, {
       gameLanguage: "es",
       turns: 2,
@@ -1165,7 +1141,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("terminal de intro desde BD: mismo idioma entrega el turno 0 sin motivo; idiomas distintos lo conservan", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const same = await seedSession(a.id, {
       gameLanguage: "es",
       turns: 1,
@@ -1203,7 +1179,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       throw new Error("proveedor caído");
     };
     const app = buildApp({ withStyling: true, pool: fakePool(live), styleTurn });
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     // playerLanguage igual al idioma efectivo en cada partida: la entrada se envía sin traducir.
     const same = await seedSession(a.id, {
       playerLanguage: "es",
@@ -1224,7 +1200,9 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       (diffRes.json() as { notices: Array<{ code: string }> }).notices.map((n) => n.code),
     ).toContain("raw_output");
     // El motivo se conserva en la base de datos aunque la vista lo omita.
-    const persisted = await conn.db.collection("turns").findOne({ playSessionId: same, number: 1 });
+    const persisted = await stack.db
+      .collection("turns")
+      .findOne({ playSessionId: same, number: 1 });
     expect(persisted?.["fallbackReason"]).toBe("provider_unavailable");
   });
 
@@ -1242,7 +1220,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("alta de partida: normalizationEnabled se acepta en el cuerpo y se expone en el detalle", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const res = await post(app, "/sessions", a, {
       gameId: "advent",
       playerLanguage: "en",
@@ -1263,7 +1241,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("ajustes: la normalización se cambia por PATCH sin comprobación de proveedor", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id);
     const patch = (payload: unknown) =>
       app.inject({
@@ -1302,7 +1280,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       alternatives: [],
     });
     const app = buildApp({ pool: fakePool(fakeLive()) });
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { playerLanguage: "en", turns: 1 });
     const res = await post(app, `/sessions/${id}/turns`, a, {
       input: "let's try to go north and see what happens",
@@ -1310,7 +1288,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect(res.statusCode).toBe(200);
     expect(noticeCodes(res.json())).not.toContain("input_not_normalized");
     // El comando enviado es el normalizado; la entrada registrada es la del jugador.
-    const persisted = await conn.db.collection("turns").findOne({ playSessionId: id, number: 1 });
+    const persisted = await stack.db.collection("turns").findOne({ playSessionId: id, number: 1 });
     expect(persisted?.["command"]).toBe("north");
     expect(persisted?.["input"]).toBe("let's try to go north and see what happens");
     // El detalle de sesión expone ambos por turno.
@@ -1330,14 +1308,14 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
   it("normalización: el fallback envía la entrada cruda y avisa en el turno", async () => {
     // El translate por defecto lanza Error("sin proveedor"): causa "failed" → fallback con aviso.
     const app = buildApp({ pool: fakePool(fakeLive()) });
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { playerLanguage: "en", turns: 1 });
     const res = await post(app, `/sessions/${id}/turns`, a, {
       input: "let's try to go north",
     });
     expect(res.statusCode).toBe(200);
     expect(noticeCodes(res.json())).toContain("input_not_normalized");
-    const persisted = await conn.db.collection("turns").findOne({ playSessionId: id, number: 1 });
+    const persisted = await stack.db.collection("turns").findOne({ playSessionId: id, number: 1 });
     expect(persisted?.["command"]).toBe("let's try to go north");
   });
 
@@ -1354,7 +1332,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       };
     };
     const app = buildApp({ pool: fakePool(fakeLive()) });
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, {
       playerLanguage: "en",
       turns: 1,
@@ -1366,7 +1344,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect(res.statusCode).toBe(200);
     expect(called).toBe(0);
     expect(noticeCodes(res.json())).not.toContain("input_not_normalized");
-    const persisted = await conn.db.collection("turns").findOne({ playSessionId: id, number: 1 });
+    const persisted = await stack.db.collection("turns").findOne({ playSessionId: id, number: 1 });
     expect(persisted?.["command"]).toBe("let's try to go north");
   });
 
@@ -1382,7 +1360,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       throw new Error("proveedor caído");
     };
     const app = buildApp({ withStyling: true, pool: fakePool(live), styleTurn });
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, {
       playerLanguage: "es",
       gameLanguage: "es",
@@ -1397,7 +1375,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("ajustes: playerLanguage válido se guarda; estilización sin proveedor responde 409", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id);
     const ok = await app.inject({
       method: "PATCH",
@@ -1427,7 +1405,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("ajustes: gameLanguage válido se guarda; uno no soportado responde 400", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id);
     const patch = (payload: unknown) =>
       app.inject({
@@ -1449,7 +1427,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("ajustes: pinned se alterna y el listado informa el estado fijado", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id);
     const patch = (payload: Record<string, unknown>) =>
       app.inject({
@@ -1478,7 +1456,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("título: renombrar persiste el título personalizado y el listado lo refleja", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id);
     const listTitles = async (): Promise<Array<{ id: string; title: string }>> => {
       const res = await app.inject({
@@ -1511,7 +1489,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("archivo: se archiva y desarchiva; el listado informa el estado archivado", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id);
     const patchArchive = (payload: Record<string, unknown>) =>
       app.inject({
@@ -1541,9 +1519,9 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("archivo: body inválido responde 400 y la partida ajena 404 sin tocarla", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id);
-    const idB = await seedSession((await userWithSession("b")).id);
+    const idB = await seedSession((await userWithSession(repos, "b")).id);
     const patchArchive = (url: string, payload: Record<string, unknown>) =>
       app.inject({
         method: "PATCH",
@@ -1572,8 +1550,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("título: vacío o largo excesivo responden 400; la partida ajena responde 404", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
-    const b = await userWithSession("b");
+    const a = await userWithSession(repos, "a");
+    const b = await userWithSession(repos, "b");
     const id = await seedSession(a.id);
     const idB = await seedSession(b.id);
     const patchTitle = (url: string, title: unknown, cookie: string, csrf: string) =>
@@ -1607,7 +1585,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("meta-comandos: desconocido 400; reinicio sin confirmar 409 sin tocar la partida", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { turns: 2 });
     expect((await post(app, `/sessions/${id}/turns`, a, { input: "/foo" })).statusCode).toBe(400);
     const restart = await post(app, `/sessions/${id}/turns`, a, { input: "/reiniciar" });
@@ -1621,12 +1599,12 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     translate = async () => {
       throw new LlmLimitError("budget_exhausted");
     };
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { playerLanguage: "es" });
     const res = await post(app, `/sessions/${id}/turns`, a, { input: "abre el buzón" });
     expect(res.statusCode).toBe(429);
     expect(res.json()).toMatchObject({ error: "llm_limited" });
-    expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(0);
+    expect(await stack.db.collection("turns").countDocuments({ playSessionId: id })).toBe(0);
   });
 
   it("traducción ambigua devuelve desambiguación sin turno", async () => {
@@ -1641,7 +1619,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       ],
     });
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { playerLanguage: "es" });
     const res = await post(app, `/sessions/${id}/turns`, a, { input: "abre" });
     expect(res.statusCode).toBe(200);
@@ -1652,7 +1630,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
         { command: "open latch", display: "abrir el pestillo" },
       ],
     });
-    expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(0);
+    expect(await stack.db.collection("turns").countDocuments({ playSessionId: id })).toBe(0);
   });
 
   it("el cuerpo de desambiguación descarta duplicados y conserva la candidata igual al comando principal", async () => {
@@ -1669,7 +1647,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       ],
     });
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { playerLanguage: "es" });
     const res = await post(app, `/sessions/${id}/turns`, a, { input: "abre" });
     expect(res.statusCode).toBe(200);
@@ -1697,7 +1675,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       ],
     });
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { playerLanguage: "es" });
     const res = await post(app, `/sessions/${id}/turns`, a, { input: "abre" });
     // Sin dfrotz el turno colapsado no llega a ejecutarse, pero ya no hay desambiguación (D3).
@@ -1711,7 +1689,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       return { command: "open mailbox", sourceLanguage: "es", confidence: 0.95, ambiguous: false };
     };
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     // La partida se juega en "en" (igual que el juego) pero fuerza el idioma del juego a "es".
     const id = await seedSession(a.id, { playerLanguage: "en" });
     await repos.playSessions.setGameLanguage(id, "es");
@@ -1728,7 +1706,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       throw new Error("no debe llamarse");
     };
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { playerLanguage: "es" });
     await repos.playSessions.setGameLanguage(id, "es");
     await post(app, `/sessions/${id}/turns`, a, { input: "abre el buzón" });
@@ -1738,7 +1716,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
   it("respuesta del proveedor inválida: 422 translation_invalid", async () => {
     translate = async () => ({ command: 5 }) as unknown as TranslationResult;
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { playerLanguage: "es" });
     const res = await post(app, `/sessions/${id}/turns`, a, { input: "abre" });
     expect(res.statusCode).toBe(422);
@@ -1747,7 +1725,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("entrada demasiado larga responde 400", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id);
     expect(
       (await post(app, `/sessions/${id}/turns`, a, { input: "x".repeat(301) })).statusCode,
@@ -1761,7 +1739,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       throw new Error("no debe llamarse");
     };
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { playerLanguage: "es" });
     // Sin dfrotz el turno no llega a ejecutarse, pero la decisión ya es no traducir (D4).
     await post(app, `/sessions/${id}/turns`, a, { input: "open mailbox", resolved: true });
@@ -1770,7 +1748,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("entrada resuelta conserva los meta-comandos", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { playerLanguage: "es" });
     const res = await post(app, `/sessions/${id}/turns`, a, { input: "/save", resolved: true });
     expect(res.statusCode).toBe(200);
@@ -1784,7 +1762,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       throw new Error("no debe llamarse");
     };
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { playerLanguage: "es" });
     const res = await post(app, `/sessions/${id}/turns`, a, { input: "   ", resolved: true });
     expect(res.statusCode).toBe(400);
@@ -1794,7 +1772,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("editar el turno 0 responde 400 sin reconstruir la partida", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { turns: 2 });
     const res = await post(app, `/sessions/${id}/turns/0/edit`, a, { input: "mirar" });
     expect(res.statusCode).toBe(400);
@@ -1812,7 +1790,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       ],
     });
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { playerLanguage: "es", turns: 2 });
     const res = await post(app, `/sessions/${id}/turns/1/edit`, a, { input: "abre" });
     expect(res.statusCode).toBe(200);
@@ -1825,7 +1803,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     });
     // La partida no cambió: sin rollback ni turno reejecutado (fix-edit-input-translation, D1).
     expect((await repos.playSessions.findById(id))?.activeTurn).toBe(1);
-    expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(2);
+    expect(await stack.db.collection("turns").countDocuments({ playSessionId: id })).toBe(2);
     const turn1 = (await repos.turns.listBySession(id)).find((t) => t.number === 1);
     expect(turn1?.command).toBe("cmd1");
   });
@@ -1835,7 +1813,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       throw new Error("caída del proveedor");
     };
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { playerLanguage: "es", turns: 2 });
     const res = await post(app, `/sessions/${id}/turns/1/edit`, a, { input: "abre" });
     expect(res.statusCode).toBe(422);
@@ -1848,7 +1826,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       throw new LlmLimitError("budget_exhausted");
     };
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { playerLanguage: "es", turns: 2 });
     const res = await post(app, `/sessions/${id}/turns/1/edit`, a, { input: "abre" });
     expect(res.statusCode).toBe(429);
@@ -1868,7 +1846,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       ],
     });
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { playerLanguage: "es", turns: 2 });
     const res = await post(app, `/sessions/${id}/turns/1/edit`, a, {
       input: "abre",
@@ -1883,7 +1861,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("borrado propio elimina partida, turnos y deja de existir", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id, { turns: 2 });
     const res = await app.inject({
       method: "DELETE",
@@ -1892,12 +1870,12 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     });
     expect(res.statusCode).toBe(204);
     expect(await repos.playSessions.findById(id)).toBeNull();
-    expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(0);
+    expect(await stack.db.collection("turns").countDocuments({ playSessionId: id })).toBe(0);
   });
 
   it("fijar gameLanguage es solo para administradores (403 si no) y deja source manual", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     await repos.games.upsert({
       _id: "advent",
       storyPath: "x",
@@ -1919,7 +1897,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       payload: { gameLanguage: "de" },
     });
     expect(denied.statusCode).toBe(403);
-    await conn.db
+    await stack.db
       .collection("users")
       .updateOne({ _id: a.id } as never, { $set: { isAdmin: true } });
     const ok = await app.inject({
@@ -1941,8 +1919,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("fijar saveVerb: admin lo cambia, valida el formato y no toca gameLanguage", async () => {
     const app = buildApp();
-    const a = await userWithSession("sv");
-    await conn.db
+    const a = await userWithSession(repos, "sv");
+    await stack.db
       .collection("users")
       .updateOne({ _id: a.id } as never, { $set: { isAdmin: true } });
     await repos.games.upsert({
@@ -1982,8 +1960,8 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
   // Curaduría de descripciones (admin-game-curation): el manifiesto del directorio de
   // historias es la fuente de verdad; cada test usa un directorio temporal propio.
   async function adminWithSession(externalId: string) {
-    const a = await userWithSession(externalId);
-    await conn.db
+    const a = await userWithSession(repos, externalId);
+    await stack.db
       .collection("users")
       .updateOne({ _id: a.id } as never, { $set: { isAdmin: true } });
     return a;
@@ -2126,7 +2104,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     const dir = mkdtempSync(join(tmpdir(), "frotzia-curation-"));
     try {
       const app = buildApp({ storiesDir: dir });
-      const a = await userWithSession("curaduria-no-admin");
+      const a = await userWithSession(repos, "curaduria-no-admin");
       const res = await patchDescription(app, a, "advent", "x");
       expect(res.statusCode).toBe(403);
       expect(existsSync(join(dir, "catalog.json"))).toBe(false);
@@ -2367,7 +2345,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     const dir = mkdtempSync(join(tmpdir(), "frotzia-intro-"));
     try {
       const app = buildApp({ storiesDir: dir });
-      const a = await userWithSession("intro-no-admin");
+      const a = await userWithSession(repos, "intro-no-admin");
       const res = await patchIntroInputs(app, a, "advent", ["j"]);
       expect(res.statusCode).toBe(403);
       expect(existsSync(join(dir, "catalog.json"))).toBe(false);
@@ -2434,7 +2412,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
   it("POST sin token CSRF responde 403 y no borra nada", async () => {
     const app = buildApp();
-    const a = await userWithSession("a");
+    const a = await userWithSession(repos, "a");
     const id = await seedSession(a.id);
     const res = await app.inject({
       method: "DELETE",
@@ -2458,7 +2436,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
     it("PATCH /admin/games/:gameId/disabled: solo admin, valida el body y persiste el flag", async () => {
       const app = buildApp();
-      const a = await userWithSession("dis-abl");
+      const a = await userWithSession(repos, "dis-abl");
       const denied = await app.inject({
         method: "PATCH",
         url: "/admin/games/advent/disabled",
@@ -2502,7 +2480,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
     it("GET /games oculta los deshabilitados; GET /admin/games los lista con flag (solo admin)", async () => {
       const app = buildApp();
-      const u = await userWithSession("dis-usr");
+      const u = await userWithSession(repos, "dis-usr");
       const admin = await adminWithSession("dis-adm2");
       await repos.games.setDisabled("advent", true);
       const publicList = await app.inject({
@@ -2535,7 +2513,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
     it("POST /sessions rechaza juegos deshabilitados con 409 game_disabled", async () => {
       const app = buildApp();
-      const u = await userWithSession("dis-cre");
+      const u = await userWithSession(repos, "dis-cre");
       await repos.games.setDisabled("advent", true);
       const res = await post(app, "/sessions", u, { gameId: "advent" });
       expect(res.statusCode).toBe(409);
@@ -2545,7 +2523,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
     it("partidas de juego deshabilitado: comandos, edición e importación rechazados; título y borrado intactos", async () => {
       const app = buildApp();
-      const u = await userWithSession("dis-ro");
+      const u = await userWithSession(repos, "dis-ro");
       const id = await seedSession(u.id, { turns: 2 });
       await repos.games.setDisabled("advent", true);
       const headers = { cookie: u.cookie, origin: ORIGIN, "x-csrf-token": u.csrf };
@@ -2585,7 +2563,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 
     it("el listado y el detalle informan readOnly y savesSupported", async () => {
       const app = buildApp();
-      const u = await userWithSession("dis-vis");
+      const u = await userWithSession(repos, "dis-vis");
       const id = await seedSession(u.id, { turns: 1 });
       const listEnabled = await app.inject({
         method: "GET",
@@ -2623,14 +2601,13 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
 });
 
 describe("partidas sin guardado (4b)", () => {
-  let conn: MongoConnection;
+  let stack: TestStack;
   let repos: Repositories;
   let catalog: CatalogGame[];
 
   beforeAll(async () => {
-    conn = await connectMongo(sharedReplSetUri("frotzia_nosave_test"), "frotzia_nosave_test");
-    await ensureIndexes(conn.db);
-    repos = createRepositories(conn.db);
+    stack = await startTestStack({ dbName: "frotzia_nosave_test" });
+    repos = stack.repos;
     const parsed = parseZHeader(new Uint8Array(await readFile(ADVENT)));
     if (!parsed.ok) throw new Error("cabecera de Advent no válida");
     catalog = [
@@ -2665,28 +2642,20 @@ describe("partidas sin guardado (4b)", () => {
       status: "confirmed",
       saveVerb: "save",
     });
-  }, SETUP_TIMEOUT_MS);
+  }, TEST_SETUP_TIMEOUT_MS);
 
   afterAll(async () => {
-    await conn?.close();
-  }, SETUP_TIMEOUT_MS);
+    await stack?.close();
+  }, TEST_SETUP_TIMEOUT_MS);
 
   beforeEach(async () => {
-    for (const name of ["users", "authSessions", "playSessions", "turns", "saves"]) {
-      await conn.db.collection(name).deleteMany({});
-    }
+    await cleanCollections(stack.db, ["users", "authSessions", "playSessions", "turns", "saves"]);
   });
-
-  async function userWithSession(externalId: string) {
-    const user = await repos.users.upsertByIdentity("google", externalId, { uiLanguage: "es" });
-    const s = await issueSession(repos, user._id, 30);
-    return { id: user._id, cookie: `${SESSION_COOKIE}=${s.token}`, csrf: s.csrfToken };
-  }
 
   function buildApp(): FastifyInstance {
     const app = Fastify({ logger: false });
     registerGameRoutes(app, {
-      client: conn.client,
+      client: stack.client,
       repos,
       pool: new ProcessPool<GameSlot>({ maxGlobal: 5, maxPerUser: 2, idleTimeoutMs: 60_000 }),
       catalog,
@@ -2711,7 +2680,7 @@ describe("partidas sin guardado (4b)", () => {
 
   it("el catálogo marca el juego sin guardado", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const res = await app.inject({ method: "GET", url: "/games", headers: { cookie: u.cookie } });
     const games = res.json().games as Array<{ id: string; savesSupported: boolean }>;
     expect(games.find((g) => g.id === "aisle")?.savesSupported).toBe(false);
@@ -2720,7 +2689,7 @@ describe("partidas sin guardado (4b)", () => {
 
   it("editar un turno de una partida sin guardado responde 422 save_unavailable", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const id = randomUUID();
     await repos.playSessions.create({
       _id: id,
@@ -2750,7 +2719,7 @@ describe("partidas sin guardado (4b)", () => {
 
   it("el detalle expone savesSupported y el listado expone continuable", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const id = randomUUID();
     await repos.playSessions.create({
       _id: id,
@@ -2788,7 +2757,7 @@ describe("partidas sin guardado (4b)", () => {
 
   it("una partida con guardado siempre es continuable aunque esté terminada", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const id = randomUUID();
     await repos.playSessions.create({
       _id: id,
@@ -2812,7 +2781,7 @@ describe("partidas sin guardado (4b)", () => {
 
   it("perder el proceso de una partida sin guardado responde 410 session_ended y la marca terminada", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const id = randomUUID();
     await repos.playSessions.create({
       _id: id,
@@ -2854,7 +2823,7 @@ describe("partidas sin guardado (4b)", () => {
 
   it("el SSE de un turno fallido lleva el estado HTTP y deja constancia en el log", async () => {
     const app = buildApp();
-    const u = await userWithSession("a");
+    const u = await userWithSession(repos, "a");
     const id = randomUUID();
     await repos.playSessions.create({
       _id: id,

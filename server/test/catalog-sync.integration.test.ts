@@ -1,12 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { sharedReplSetUri } from "./support/shared-mongo.js";
-import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
-import { ensureIndexes } from "../src/store/indexes.js";
-import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import type { Repositories } from "../src/store/repositories.js";
 import { syncCatalogToStore } from "../src/game/catalog-sync.js";
 import type { CatalogGame } from "../src/game/catalog.js";
-
-const SETUP_TIMEOUT_MS = 180_000;
+import { TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
+import { cleanCollections, startTestStack, type TestStack } from "./support/test-stack.js";
 
 const header = { version: 5, release: 88, serial: "180101", checksum: 1234 };
 const game = (gameId: string, title = gameId): CatalogGame => ({
@@ -19,24 +16,21 @@ const game = (gameId: string, title = gameId): CatalogGame => ({
 });
 
 describe("sincronización del catálogo con MongoDB (4.3)", () => {
-  let conn: MongoConnection;
+  let stack: TestStack;
   let repos: Repositories;
 
   beforeAll(async () => {
-    conn = await connectMongo(sharedReplSetUri("frotzia_sync_test"), "frotzia_sync_test");
-    await ensureIndexes(conn.db);
-    repos = createRepositories(conn.db);
-  }, SETUP_TIMEOUT_MS);
+    stack = await startTestStack({ dbName: "frotzia_sync_test" });
+    repos = stack.repos;
+  }, TEST_SETUP_TIMEOUT_MS);
 
   beforeEach(async () => {
-    for (const name of ["games", "settings"]) {
-      await conn.db.collection(name).deleteMany({});
-    }
+    await cleanCollections(stack.db, ["games", "settings"]);
   });
 
   afterAll(async () => {
-    await conn?.close();
-  }, SETUP_TIMEOUT_MS);
+    await stack?.close();
+  }, TEST_SETUP_TIMEOUT_MS);
 
   it("un juego nuevo entra como pendiente, sin idioma determinado", async () => {
     await syncCatalogToStore(repos, [game("advent")]);
@@ -49,7 +43,7 @@ describe("sincronización del catálogo con MongoDB (4.3)", () => {
 
   it("una corrección manual sobrevive a un reinicio del servidor", async () => {
     await syncCatalogToStore(repos, [game("pueblo")]);
-    await conn.db.collection("games").updateOne(
+    await stack.db.collection("games").updateOne(
       { _id: "pueblo" as never },
       {
         $set: {
@@ -67,7 +61,7 @@ describe("sincronización del catálogo con MongoDB (4.3)", () => {
 
   it("actualiza la ruta y la cabecera sin tocar gameLanguage ni saveVerb", async () => {
     await syncCatalogToStore(repos, [game("aisle")]);
-    await conn.db
+    await stack.db
       .collection("games")
       .updateOne({ _id: "aisle" as never }, { $set: { saveVerb: "guardar" } });
     const moved = { ...game("aisle"), absolutePath: "/otro/Aisle.z5" };
@@ -80,7 +74,7 @@ describe("sincronización del catálogo con MongoDB (4.3)", () => {
   it("la migración del 'en' manual fijado devuelve el juego a pendiente, una sola vez", async () => {
     // Base heredada del arranque anterior: el juego ya existe con "en" manual, y la migración
     // aún no se ha registrado.
-    await conn.db.collection("games").insertOne({
+    await stack.db.collection("games").insertOne({
       _id: "advent",
       storyPath: "/srv/stories/advent.z5",
       title: "advent",
@@ -94,7 +88,7 @@ describe("sincronización del catálogo con MongoDB (4.3)", () => {
     expect((await repos.games.findById("advent"))?.status).toBe("pending");
 
     // Una corrección posterior a mano (en) no se vuelve a tocar en arranques siguientes.
-    await conn.db.collection("games").updateOne(
+    await stack.db.collection("games").updateOne(
       { _id: "advent" as never },
       {
         $set: {
@@ -110,7 +104,7 @@ describe("sincronización del catálogo con MongoDB (4.3)", () => {
 
   it("la migración no toca juegos con idioma detectado automáticamente", async () => {
     await syncCatalogToStore(repos, [game("aisle")]);
-    await conn.db.collection("games").updateOne(
+    await stack.db.collection("games").updateOne(
       { _id: "aisle" as never },
       {
         $set: {

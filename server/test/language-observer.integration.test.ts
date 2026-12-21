@@ -1,13 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { sharedReplSetUri } from "./support/shared-mongo.js";
-import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
-import { ensureIndexes } from "../src/store/indexes.js";
-import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import type { Repositories } from "../src/store/repositories.js";
 import { syncCatalogToStore } from "../src/game/catalog-sync.js";
 import { observeGameOutput, DETECTION_TEXT_CAP } from "../src/game/language-observer.js";
 import type { CatalogGame } from "../src/game/catalog.js";
-
-const SETUP_TIMEOUT_MS = 180_000;
+import { TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
+import { cleanCollections, startTestStack, type TestStack } from "./support/test-stack.js";
 const THRESHOLDS = { minTextChars: 400, confidence: 0.8 };
 const header = { version: 5, release: 88, serial: "180101", checksum: 1234 };
 const game = (gameId: string): CatalogGame => ({
@@ -27,22 +24,21 @@ const SPANISH =
   "una luz débil, y en las paredes hay dibujos de caballos que nadie recuerda haber pintado.";
 
 describe("detección de gameLanguage al jugar (game-catalog, 4.3)", () => {
-  let conn: MongoConnection;
+  let stack: TestStack;
   let repos: Repositories;
 
   beforeAll(async () => {
-    conn = await connectMongo(sharedReplSetUri("frotzia_observer_test"), "frotzia_observer_test");
-    await ensureIndexes(conn.db);
-    repos = createRepositories(conn.db);
-  }, SETUP_TIMEOUT_MS);
+    stack = await startTestStack({ dbName: "frotzia_observer_test" });
+    repos = stack.repos;
+  }, TEST_SETUP_TIMEOUT_MS);
 
   beforeEach(async () => {
-    for (const name of ["games", "settings"]) await conn.db.collection(name).deleteMany({});
+    await cleanCollections(stack.db, ["games", "settings"]);
   });
 
   afterAll(async () => {
-    await conn?.close();
-  }, SETUP_TIMEOUT_MS);
+    await stack?.close();
+  }, TEST_SETUP_TIMEOUT_MS);
 
   it("un juego pendiente detecta el idioma al jugar con texto suficiente", async () => {
     await syncCatalogToStore(repos, [game("pueblo")]);
@@ -60,7 +56,7 @@ describe("detección de gameLanguage al jugar (game-catalog, 4.3)", () => {
 
   it("informa sin cambio cuando el código ya era ese (pending→confirmed)", async () => {
     await syncCatalogToStore(repos, [game("reevaluar")]);
-    await conn.db.collection("games").updateOne(
+    await stack.db.collection("games").updateOne(
       { _id: "reevaluar" as never },
       {
         $set: {
@@ -97,7 +93,7 @@ describe("detección de gameLanguage al jugar (game-catalog, 4.3)", () => {
 
   it("una corrección manual no se sobrescribe al jugar", async () => {
     await syncCatalogToStore(repos, [game("manual")]);
-    await conn.db.collection("games").updateOne(
+    await stack.db.collection("games").updateOne(
       { _id: "manual" as never },
       {
         $set: {
@@ -115,7 +111,7 @@ describe("detección de gameLanguage al jugar (game-catalog, 4.3)", () => {
 
   it("un juego ya confirmado por detección no se reevalúa", async () => {
     await syncCatalogToStore(repos, [game("fijo")]);
-    await conn.db.collection("games").updateOne(
+    await stack.db.collection("games").updateOne(
       { _id: "fijo" as never },
       {
         $set: {

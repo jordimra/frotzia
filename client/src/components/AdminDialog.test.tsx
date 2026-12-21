@@ -4,7 +4,7 @@
  * detalle inferior con idioma, verbo de guardar, descripción y entradas de introducción;
  * admin-game-curation y admin-game-intro-inputs).
  */
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AdminDialog } from "./AdminDialog.js";
 import { GAME_ROW_BASE_CLASS, GAME_ROW_COLS_ADMIN_CLASS } from "./game-row-grid.js";
@@ -17,27 +17,26 @@ import {
   type AdminUser,
   type GameItem,
 } from "../api.js";
+import { makeGame } from "../test-helpers.js";
 
-vi.mock("../api.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../api.js")>();
-  return {
-    ...actual,
-    api: {
-      listAdminUsers: vi.fn(),
-      setUserAdmin: vi.fn(),
-      listAdminSessions: vi.fn(),
-      revokeAdminSession: vi.fn(),
-      revokeUserSessions: vi.fn(),
-      listAdminGames: vi.fn(),
-      setGameDisabled: vi.fn(),
-      adminStatus: vi.fn(),
-      updateGameAdmin: vi.fn(),
-      updateGameDescription: vi.fn(),
-      updateGameIntroInputs: vi.fn(),
-      searchIfdb: vi.fn(),
-      getIfdbGame: vi.fn(),
-    },
-  };
+vi.mock("../api.js", async () => {
+  const { mockApiMethods } =
+    await vi.importActual<typeof import("../test-helpers.js")>("../test-helpers.js");
+  return mockApiMethods({
+    listAdminUsers: vi.fn(),
+    setUserAdmin: vi.fn(),
+    listAdminSessions: vi.fn(),
+    revokeAdminSession: vi.fn(),
+    revokeUserSessions: vi.fn(),
+    listAdminGames: vi.fn(),
+    setGameDisabled: vi.fn(),
+    adminStatus: vi.fn(),
+    updateGameAdmin: vi.fn(),
+    updateGameDescription: vi.fn(),
+    updateGameIntroInputs: vi.fn(),
+    searchIfdb: vi.fn(),
+    getIfdbGame: vi.fn(),
+  });
 });
 
 const dict = dictFor("en");
@@ -81,63 +80,34 @@ const SESSIONS: AdminSession[] = [
   },
 ];
 
-const GAMES: GameItem[] = [
-  {
-    id: "advent",
-    title: "Advent",
-    savesSupported: true,
-    version: 5,
-    release: 287,
-    gameLanguage: null,
-    languageStatus: "pending",
-    saveVerb: "save",
-  },
-];
+const GAMES: GameItem[] = [makeGame({ id: "advent", title: "Advent", version: 5, release: 287 })];
 
 /** Juego con descripción declarada: casos de curaduría que parten de un valor vigente. */
 const GAMES_WITH_DESC: GameItem[] = [
-  {
+  makeGame({
     id: "curado",
     title: "Curado",
-    savesSupported: true,
     version: 5,
     release: 1,
     description: "Descripción original.",
-    gameLanguage: null,
-    languageStatus: "pending",
-    saveVerb: "save",
-  },
+  }),
 ];
 
 /** Juego con entradas de introducción declaradas: editor del panel de detalle. */
 const GAMES_WITH_INTRO: GameItem[] = [
-  {
-    id: "intro",
-    title: "Intro",
-    savesSupported: true,
-    version: 5,
-    release: 1,
-    introInputs: [" ", "j"],
-    gameLanguage: null,
-    languageStatus: "pending",
-    saveVerb: "save",
-  },
+  makeGame({ id: "intro", title: "Intro", version: 5, release: 1, introInputs: [" ", "j"] }),
 ];
 
 /** Juego con descripción y entradas a la vez: prueba del encadenado de endpoints. */
 const GAMES_MIXED: GameItem[] = [
-  {
+  makeGame({
     id: "mixto",
     title: "Mixto",
-    savesSupported: true,
     version: 5,
     release: 1,
     description: "Descripción original.",
     introInputs: [" "],
-    gameLanguage: null,
-    languageStatus: "pending",
-    saveVerb: "save",
-  },
+  }),
 ];
 
 /** Conteneos distinguibles para poder asertar cada valor sin ambigüedad. */
@@ -159,7 +129,6 @@ function mockAll(games: GameItem[] = GAMES) {
 }
 
 afterEach(() => {
-  cleanup();
   vi.resetAllMocks();
 });
 
@@ -562,17 +531,13 @@ describe("AdminDialog: juegos", () => {
   it("el botón de añadir se deshabilita al llegar al tope de entradas", async () => {
     // Tope replicado en cliente (MAX_INTRO_INPUTS del esquema del servidor).
     const tope: GameItem[] = [
-      {
+      makeGame({
         id: "tope",
         title: "Tope",
-        savesSupported: true,
         version: 5,
         release: 1,
         introInputs: Array.from({ length: 16 }, () => " "),
-        gameLanguage: null,
-        languageStatus: "pending",
-        saveVerb: "save",
-      },
+      }),
     ];
     const dialog = await openDialog(tope);
     clickTab(dialog, dict.adminTabGames);

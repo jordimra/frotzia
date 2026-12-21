@@ -3,17 +3,13 @@
  * la cancelación (add-keyboard-shortcuts) y panel compacto ajustado al contenido
  * (polish-conversation-ui).
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { COMPACT_PANEL_CLASS } from "./ModalShell.js";
 import { dictFor } from "../i18n.js";
 
 const dict = dictFor("en");
-
-afterEach(() => {
-  cleanup();
-});
 
 describe("ConfirmDialog: Escape (add-keyboard-shortcuts)", () => {
   it("Escape cancela, equivalente al botón de cancelación", () => {

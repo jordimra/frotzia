@@ -9,23 +9,19 @@ import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
-import { ensureIndexes } from "../src/store/indexes.js";
-import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import type { Repositories } from "../src/store/repositories.js";
 import { parseZHeader } from "../src/game/zheader.js";
 import { ProcessPool } from "../src/game/process-pool.js";
 import { registerGameRoutes, type GameSlot } from "../src/web/game-routes.js";
-import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
 import { removeDirRetry } from "../src/game/lifecycle.js";
 import type { CatalogGame } from "../src/game/catalog.js";
 import { LruCache } from "../src/style/lru.js";
 import type { StyleResult, TranslationResult } from "../src/llm/provider.js";
 import type { EffectiveSettings } from "../src/settings/index.js";
-
-const SETUP_TIMEOUT_MS = 180_000;
-const ORIGIN = "http://localhost:3000";
+import { ORIGIN, TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
+import { userWithSession } from "./support/auth-helpers.js";
+import { startTestStack, type TestStack } from "./support/test-stack.js";
 const dfrotz = process.env.DFROTZ_PATH;
 const here = dirname(fileURLToPath(import.meta.url));
 const ADVENT = join(here, "..", "..", "fixtures", "stories", "Advent.z5");
@@ -44,7 +40,7 @@ const SETTINGS: EffectiveSettings = {
 describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
   "partidas por HTTP con dfrotz (integración)",
   () => {
-    let conn: MongoConnection;
+    let stack: TestStack;
     let repos: Repositories;
     let app: FastifyInstance;
     let saveTmpDir: string;
@@ -61,12 +57,8 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
     };
 
     beforeAll(async () => {
-      conn = await connectMongo(
-        sharedReplSetUri("frotzia_routes_df_test"),
-        "frotzia_routes_df_test",
-      );
-      await ensureIndexes(conn.db);
-      repos = createRepositories(conn.db);
+      stack = await startTestStack({ dbName: "frotzia_routes_df_test" });
+      repos = stack.repos;
       saveTmpDir = await mkdtemp(join(tmpdir(), "frotzia-http-"));
       const parsed = parseZHeader(new Uint8Array(await readFile(ADVENT)));
       if (!parsed.ok) throw new Error("cabecera de Advent no válida");
@@ -94,16 +86,15 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
         status: "confirmed",
         saveVerb: "save",
       });
-      const user = await repos.users.upsertByIdentity("google", "df", { uiLanguage: "es" });
-      userId = user._id;
-      const s = await issueSession(repos, user._id, 30);
-      cookie = `${SESSION_COOKIE}=${s.token}`;
-      csrf = s.csrfToken;
+      const u = await userWithSession(repos, "df");
+      userId = u.id;
+      cookie = u.cookie;
+      csrf = u.csrf;
 
       pool = new ProcessPool<GameSlot>({ maxGlobal: 5, maxPerUser: 2, idleTimeoutMs: 60_000 });
       app = Fastify({ logger: false });
       registerGameRoutes(app, {
-        client: conn.client,
+        client: stack.client,
         repos,
         pool,
         catalog,
@@ -129,15 +120,15 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
         }),
         auth: { repos, providers: {} as never, admins: [], ttlDays: 30, publicOrigin: ORIGIN },
       });
-    }, SETUP_TIMEOUT_MS);
+    }, TEST_SETUP_TIMEOUT_MS);
 
     afterAll(async () => {
       await pool?.disposeAll();
       // En Windows el candado de cwd de los procesos dfrotz tarda un poco en liberarse tras
       // terminarlos: removeDirRetry reintenta el borrado.
       if (saveTmpDir) await removeDirRetry(saveTmpDir);
-      await conn?.close();
-    }, SETUP_TIMEOUT_MS);
+      await stack?.close();
+    }, TEST_SETUP_TIMEOUT_MS);
 
     const call = (method: "POST" | "PATCH" | "DELETE", url: string, payload?: unknown) =>
       app.inject({
@@ -211,7 +202,7 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
       const detail = await getDetail(sid);
       expect(detail.turns).toHaveLength(1);
       expect(detail.turns[0]?.rawOutput.length ?? 0).toBeGreaterThan(0);
-      expect(await conn.db.collection("turns").countDocuments({ playSessionId: sid })).toBe(1);
+      expect(await stack.db.collection("turns").countDocuments({ playSessionId: sid })).toBe(1);
     });
 
     it("un turno persiste el turno 1 y el listado de turnos lo refleja", async () => {
@@ -272,7 +263,7 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
       const turn = res.json().turn as { ok: boolean; styledOutput: string | null };
       expect(turn.ok).toBe(true);
       expect(turn.styledOutput).toBeTruthy();
-      const persisted = await conn.db
+      const persisted = await stack.db
         .collection("turns")
         .findOne({ playSessionId: sid, number: 1 });
       expect(persisted?.styledOutput).toBeTruthy();
@@ -291,7 +282,7 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
         expect(turn.ok).toBe(true);
         expect(turn.styledOutput).toBeNull();
         expect(turn.fallbackReason).toBeNull();
-        const persisted = await conn.db
+        const persisted = await stack.db
           .collection("turns")
           .findOne({ playSessionId: sid, number: 1 });
         expect(persisted?.styledOutput).toBeUndefined();
@@ -352,7 +343,7 @@ describe.skipIf(process.platform === "win32" || !dfrotz || !existsSync(ADVENT))(
         const res = await call("POST", `/sessions/${esid}/turns/1/edit`, { input: "sur" });
         expect(res.statusCode).toBe(200);
         expect(res.json().turn).toMatchObject({ ok: true, turnNumber: 1 });
-        const persisted = await conn.db
+        const persisted = await stack.db
           .collection("turns")
           .findOne({ playSessionId: esid, number: 1 });
         // El comando reejecutado es la traducción ("south"); la entrada registrada es el texto

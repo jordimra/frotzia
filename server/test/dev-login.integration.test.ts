@@ -1,16 +1,12 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { sharedReplSetUri } from "./support/shared-mongo.js";
-import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
-import { ensureIndexes } from "../src/store/indexes.js";
-import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import type { Repositories } from "../src/store/repositories.js";
 import type { AdminIdentity, LoginMethod } from "../src/config.js";
 import type { OAuthProviderPort, ProviderName } from "../src/auth/oauth.js";
 import { createOAuthProviders } from "../src/auth/oauth.js";
 import { registerAuthRoutes } from "../src/web/auth-routes.js";
-
-const SETUP_TIMEOUT_MS = 180_000;
-const ORIGIN = "http://localhost:3000";
+import { ORIGIN, TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
+import { cleanCollections, startTestStack, type TestStack } from "./support/test-stack.js";
 
 function idleProvider(name: ProviderName): OAuthProviderPort {
   return {
@@ -28,24 +24,21 @@ function sessionCookie(setCookie: string | string[] | undefined): string | undef
 }
 
 describe("login de desarrollo y métodos de inicio de sesión (integración)", () => {
-  let conn: MongoConnection;
+  let stack: TestStack;
   let repos: Repositories;
 
   beforeAll(async () => {
-    conn = await connectMongo(sharedReplSetUri("frotzia_devlogin_test"), "frotzia_devlogin_test");
-    await ensureIndexes(conn.db);
-    repos = createRepositories(conn.db);
-  }, SETUP_TIMEOUT_MS);
+    stack = await startTestStack({ dbName: "frotzia_devlogin_test" });
+    repos = stack.repos;
+  }, TEST_SETUP_TIMEOUT_MS);
 
   beforeEach(async () => {
-    for (const name of ["users", "authSessions", "oauthStates", "settings"]) {
-      await conn.db.collection(name).deleteMany({});
-    }
+    await cleanCollections(stack.db, ["users", "authSessions", "oauthStates", "settings"]);
   });
 
   afterAll(async () => {
-    await conn?.close();
-  }, SETUP_TIMEOUT_MS);
+    await stack?.close();
+  }, TEST_SETUP_TIMEOUT_MS);
 
   function buildApp(opts: {
     providers?: Partial<Record<ProviderName, OAuthProviderPort>>;
@@ -81,7 +74,7 @@ describe("login de desarrollo y métodos de inicio de sesión (integración)", (
       const app = buildApp({ providers: { github: idleProvider("github") } });
       const res = await app.inject({ method: "GET", url: "/auth/google/login" });
       expect(res.statusCode).toBe(404);
-      expect(await conn.db.collection("oauthStates").countDocuments({})).toBe(0);
+      expect(await stack.db.collection("oauthStates").countDocuments({})).toBe(0);
     });
 
     it("el proveedor activo sigue redirigiendo al proveedor", async () => {

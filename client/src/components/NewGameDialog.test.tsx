@@ -1,49 +1,28 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NewGameDialog } from "./NewGameDialog.js";
 import { GAME_ROW_BASE_CLASS, GAME_ROW_COLS_CLASS } from "./game-row-grid.js";
 import { dictFor } from "../i18n.js";
 import type { GameItem } from "../api.js";
+import { makeGame } from "../test-helpers.js";
 
 const dict = dictFor("en");
 
 afterEach(() => {
-  cleanup();
   window.localStorage.clear();
 });
 
 const games: GameItem[] = [
-  {
-    id: "zoo",
-    title: "Zoo",
-    savesSupported: true,
-    version: 3,
-    release: 8,
-    description: "Un zoo de propósito general.",
-    gameLanguage: null,
-    languageStatus: "pending",
-    saveVerb: "save",
-  },
-  {
+  makeGame({ description: "Un zoo de propósito general." }),
+  makeGame({
     id: "advent",
     title: "Advent",
-    savesSupported: true,
     version: 5,
     release: 287,
     gameLanguage: "en",
     languageStatus: "confirmed",
-    saveVerb: "save",
-  },
-  {
-    id: "aisle",
-    title: "Aisle",
-    savesSupported: false,
-    version: 5,
-    release: 1,
-    gameLanguage: null,
-    languageStatus: "pending",
-    saveVerb: "save",
-  },
+  }),
+  makeGame({ id: "aisle", title: "Aisle", savesSupported: false, version: 5, release: 1 }),
 ];
 
 function renderDialog(gameList: readonly GameItem[] = games, pending = false) {

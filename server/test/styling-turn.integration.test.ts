@@ -7,18 +7,15 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { dfrotzSaveArgs, Interpreter } from "../src/game/interpreter.js";
 import { parseZHeader, type ZHeader } from "../src/game/zheader.js";
 import { startGame, runTurn, type LiveGame, type TurnStyling } from "../src/game/turn-engine.js";
-import { ensureIndexes } from "../src/store/indexes.js";
-import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
-import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import type { Repositories } from "../src/store/repositories.js";
 import { LruCache } from "../src/style/lru.js";
 import type { StyleResult } from "../src/llm/provider.js";
-
-const SETUP_TIMEOUT_MS = 180_000;
+import { TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
+import { cleanCollections, startTestStack, type TestStack } from "./support/test-stack.js";
 const dfrotz = process.env.DFROTZ_PATH;
 const here = dirname(fileURLToPath(import.meta.url));
 const ADVENT = join(here, "..", "..", "fixtures", "stories", "Advent.z5");
@@ -26,31 +23,28 @@ const LIMITS = { turnTimeoutMs: 8000, turnQuiescenceMs: 500, maxOutputChars: 20_
 const ready = Boolean(dfrotz) && existsSync(ADVENT);
 
 describe.skipIf(!ready)("estilización en el turno (integración)", () => {
-  let conn: MongoConnection;
+  let stack: TestStack;
   let repos: Repositories;
   let saveDir: string;
   let story: ZHeader;
 
   beforeAll(async () => {
-    conn = await connectMongo(sharedReplSetUri("frotzia_styling_test"), "frotzia_styling_test");
-    await ensureIndexes(conn.db);
-    repos = createRepositories(conn.db);
+    stack = await startTestStack({ dbName: "frotzia_styling_test" });
+    repos = stack.repos;
     saveDir = await mkdtemp(join(tmpdir(), "frotzia-styling-"));
     const parsed = parseZHeader(new Uint8Array(await readFile(ADVENT)));
     if (!parsed.ok) throw new Error("cabecera de Advent no válida");
     story = parsed.header;
-  }, SETUP_TIMEOUT_MS);
+  }, TEST_SETUP_TIMEOUT_MS);
 
   beforeEach(async () => {
-    for (const name of ["playSessions", "turns", "saves", "glossary"]) {
-      await conn.db.collection(name).deleteMany({});
-    }
+    await cleanCollections(stack.db, ["playSessions", "turns", "saves", "glossary"]);
   });
 
   afterAll(async () => {
     if (saveDir) await rm(saveDir, { recursive: true, force: true });
-    await conn?.close();
-  }, SETUP_TIMEOUT_MS);
+    await stack?.close();
+  }, TEST_SETUP_TIMEOUT_MS);
 
   async function createSession(stylingEnabled: boolean): Promise<string> {
     const id = randomUUID();
@@ -104,7 +98,7 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
         mappings: [],
       }));
       const zero = await startGame(
-        { client: conn.client, repos, styling: styling(styleTurn) },
+        { client: stack.client, repos, styling: styling(styleTurn) },
         sid,
         live,
         raw,
@@ -112,7 +106,7 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
       expect(zero).toMatchObject({ ok: true });
       expect(zero.fallbackReason).toBeNull();
       expect(zero.notices.some((n) => n.code === "raw_output")).toBe(false);
-      const turn = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 0 });
+      const turn = await stack.db.collection("turns").findOne({ playSessionId: sid, number: 0 });
       expect(turn?.["styledOutput"]).toContain("edificio");
       expect(turn?.["fallbackReason"]).toBeUndefined();
     } finally {
@@ -143,7 +137,7 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
           forms: [],
         });
         const zero = await startGame(
-          { client: conn.client, repos, styling: styling(styleTurn, cache) },
+          { client: stack.client, repos, styling: styling(styleTurn, cache) },
           sid,
           live,
           started.intro.output,
@@ -175,7 +169,7 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
       // Omite la traducción del término del glosario presente en la salida cruda.
       const styleTurn = async (r: string): Promise<StyleResult> => ({ text: r, mappings: [] });
       const zero = await startGame(
-        { client: conn.client, repos, styling: styling(styleTurn) },
+        { client: stack.client, repos, styling: styling(styleTurn) },
         sid,
         live,
         started.intro.output,
@@ -185,7 +179,7 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
         fallbackReason: "validation_failed",
         notices: [{ code: "raw_output", severity: "warning" }],
       });
-      const turn = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 0 });
+      const turn = await stack.db.collection("turns").findOne({ playSessionId: sid, number: 0 });
       expect(turn?.["styledOutput"]).toBeUndefined();
       expect(turn?.["fallbackReason"]).toBe("validation_failed");
       expect(turn?.["rawOutput"]).toBe(started.intro.output);
@@ -203,7 +197,7 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
     );
     const live: LiveGame = { interpreter: started.interpreter, story, saveVerb: "save", saveDir };
     try {
-      const deps = { client: conn.client, repos, styling: styling(styleTurn) };
+      const deps = { client: stack.client, repos, styling: styling(styleTurn) };
       expect(await startGame(deps, sid, live, started.intro.output)).toMatchObject({
         ok: true,
         styledOutput: null,
@@ -216,7 +210,7 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
         notices: [],
       });
       expect(styleTurn).not.toHaveBeenCalled();
-      const turn = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 1 });
+      const turn = await stack.db.collection("turns").findOne({ playSessionId: sid, number: 1 });
       expect(turn?.["styledOutput"]).toBeUndefined();
     } finally {
       await started.interpreter.kill();
@@ -234,7 +228,7 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
     );
     const live: LiveGame = { interpreter: started.interpreter, story, saveVerb: "save", saveDir };
     try {
-      const deps = { client: conn.client, repos, styling: styling(styleTurn) };
+      const deps = { client: stack.client, repos, styling: styling(styleTurn) };
       await startGame(deps, sid, live, started.intro.output);
       const one = await runTurn(deps, sid, "north", live);
       expect(one).toMatchObject({
@@ -244,7 +238,7 @@ describe.skipIf(!ready)("estilización en el turno (integración)", () => {
         notices: [{ code: "raw_output", severity: "warning" }],
       });
       expect(styleTurn).toHaveBeenCalled();
-      const turn = await conn.db.collection("turns").findOne({ playSessionId: sid, number: 1 });
+      const turn = await stack.db.collection("turns").findOne({ playSessionId: sid, number: 1 });
       expect(turn?.["fallbackReason"]).toBe("provider_unavailable");
       expect(turn?.["rawOutput"]).toContain("deep valley to one side");
     } finally {

@@ -1,48 +1,15 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { sharedReplSetUri } from "./support/shared-mongo.js";
-import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
-import { ensureIndexes } from "../src/store/indexes.js";
-import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import type { Repositories } from "../src/store/repositories.js";
 import type { AdminIdentity } from "../src/config.js";
-import {
-  ProviderError,
-  type ExternalProfile,
-  type OAuthProviderPort,
-  type ProviderName,
-} from "../src/auth/oauth.js";
+import type { ExternalProfile } from "../src/auth/oauth.js";
 import { OAUTH_COOKIE, SESSION_COOKIE } from "../src/auth/sessions.js";
 import { VERSION } from "../src/version.js";
 import { registerAuthRoutes } from "../src/web/auth-routes.js";
 import { registerAdminRoutes } from "../src/web/admin-routes.js";
-
-const SETUP_TIMEOUT_MS = 180_000;
-const ORIGIN = "http://localhost:3000";
-
-/** Proveedor simulado: el "código" identifica el perfil que devuelve. */
-function fakeProvider(
-  name: ProviderName,
-  profiles: Map<string, ExternalProfile>,
-  verifiers: string[],
-) {
-  const port: OAuthProviderPort = {
-    name,
-    authorizationUrl: (state) => `https://fake.example/${name}?state=${encodeURIComponent(state)}`,
-    async fetchProfile(code, codeVerifier) {
-      verifiers.push(codeVerifier);
-      const profile = profiles.get(`${name}:${code}`);
-      if (!profile) throw new ProviderError("código rechazado");
-      return profile;
-    },
-  };
-  return port;
-}
-
-function cookieValue(setCookie: string | string[] | undefined, name: string): string | undefined {
-  const list = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
-  const found = list.find((c) => c.startsWith(`${name}=`));
-  return found?.slice(name.length + 1).split(";")[0];
-}
+import { ORIGIN, TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
+import { authHeaders, cookieValue, fakeProvider } from "./support/auth-helpers.js";
+import { cleanCollections, startTestStack, type TestStack } from "./support/test-stack.js";
 
 interface Session {
   cookie: string;
@@ -51,21 +18,20 @@ interface Session {
 }
 
 describe("rutas de administración (integración)", () => {
-  let conn: MongoConnection;
+  let stack: TestStack;
   let repos: Repositories;
   let profiles: Map<string, ExternalProfile>;
   let verifiers: string[];
 
   beforeAll(async () => {
-    conn = await connectMongo(sharedReplSetUri("frotzia_admin_test"), "frotzia_admin_test");
-    await ensureIndexes(conn.db);
-    repos = createRepositories(conn.db);
-  }, SETUP_TIMEOUT_MS);
+    stack = await startTestStack({ dbName: "frotzia_admin_test" });
+    repos = stack.repos;
+  }, TEST_SETUP_TIMEOUT_MS);
 
   beforeEach(async () => {
     profiles = new Map();
     verifiers = [];
-    for (const name of [
+    await cleanCollections(stack.db, [
       "users",
       "games",
       "playSessions",
@@ -74,14 +40,12 @@ describe("rutas de administración (integración)", () => {
       "authSessions",
       "oauthStates",
       "settings",
-    ]) {
-      await conn.db.collection(name).deleteMany({});
-    }
+    ]);
   });
 
   afterAll(async () => {
-    await conn?.close();
-  }, SETUP_TIMEOUT_MS);
+    await stack?.close();
+  }, TEST_SETUP_TIMEOUT_MS);
 
   function buildApp(admins: AdminIdentity[] = []): FastifyInstance {
     const app = Fastify({ logger: false });
@@ -129,7 +93,7 @@ describe("rutas de administración (integración)", () => {
     return app.inject({
       method,
       url,
-      headers: { cookie: s.cookie, origin: ORIGIN, "x-csrf-token": s.csrf },
+      headers: authHeaders(s.cookie, { csrfToken: s.csrf }),
       ...(body !== undefined ? { payload: body } : {}),
     });
   }

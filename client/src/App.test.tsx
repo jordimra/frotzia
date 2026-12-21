@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api, ApiError, setCsrfToken, type GameItem, type SessionDetail } from "./api.js";
 import { App } from "./App.js";
@@ -9,13 +9,17 @@ import {
   getSessionStreaming,
   setSessionStreaming,
 } from "./session-prefs.js";
+import {
+  makeSessionSummary,
+  MockIntersectionObserver,
+  stubIntersectionObserver,
+} from "./test-helpers.js";
 
 vi.mock("./api.js", async () => {
-  const actual = await vi.importActual<typeof import("./api.js")>("./api.js");
-  return {
-    ...actual,
-    setCsrfToken: vi.fn(),
-    api: {
+  const { mockApiMethods } =
+    await vi.importActual<typeof import("./test-helpers.js")>("./test-helpers.js");
+  return mockApiMethods(
+    {
       me: vi.fn(),
       setUiLanguage: vi.fn(),
       getMySettings: vi.fn(),
@@ -46,12 +50,11 @@ vi.mock("./api.js", async () => {
       adminStatus: vi.fn(),
       updateGameAdmin: vi.fn(),
     },
-  };
+    { setCsrfToken: vi.fn() },
+  );
 });
 
 afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
   window.localStorage.clear();
 });
 
@@ -1411,56 +1414,15 @@ describe("App: exportación e importación de saves (add-save-export-import)", (
 });
 
 describe("App: carga progresiva del listado (add-session-infinite-scroll)", () => {
-  /** Mock de IntersectionObserver: los tests disparan la intersección del centinela a mano. */
-  class MockIntersectionObserver {
-    static instances: MockIntersectionObserver[] = [];
-    private readonly cb: IntersectionObserverCallback;
-    targets: Element[] = [];
-    constructor(cb: IntersectionObserverCallback) {
-      this.cb = cb;
-      MockIntersectionObserver.instances.push(this);
-    }
-    observe(el: Element): void {
-      this.targets.push(el);
-    }
-    unobserve(el: Element): void {
-      this.targets = this.targets.filter((t) => t !== el);
-    }
-    disconnect(): void {
-      this.targets.length = 0;
-    }
-    takeRecords(): IntersectionObserverEntry[] {
-      return [];
-    }
-    /** Simula que el usuario se desplaza cerca del final del listado. */
-    intersect(): void {
-      this.cb(
-        this.targets.map(
-          (target) => ({ target, isIntersecting: true }) as IntersectionObserverEntry,
-        ),
-        this as unknown as IntersectionObserver,
-      );
-    }
-  }
-  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
-
-  afterEach(() => {
-    MockIntersectionObserver.instances.length = 0;
-  });
+  stubIntersectionObserver();
 
   /** Resumen de partida con actividad creciente respecto a n (la página 1 llega ordenada). */
-  const makeSummary = (n: number) => ({
-    id: `s${n}`,
-    gameId: "advent",
-    title: `Partida ${n}`,
-    activeTurn: 1,
-    lastActivityAt: new Date(Date.parse("2026-01-01T00:00:00.000Z") + n * 60_000).toISOString(),
-    pinned: false,
-    archived: false,
-    continuable: true,
-    readOnly: false,
-    savesSupported: true,
-  });
+  const makeSummary = (n: number) =>
+    makeSessionSummary({
+      id: `s${n}`,
+      title: `Partida ${n}`,
+      lastActivityAt: new Date(Date.parse("2026-01-01T00:00:00.000Z") + n * 60_000).toISOString(),
+    });
 
   /** Primera página completa (50) y una segunda parcial (3): el acumulado llega a 53. */
   const page1 = Array.from({ length: 50 }, (_, n) => makeSummary(n));

@@ -10,7 +10,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import type { MongoClient } from "mongodb";
-import { sharedReplSetUri } from "./support/shared-mongo.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Interpreter, type InterpreterLimits } from "../src/game/interpreter.js";
 import { deleteGame, confirmSaved, restartGame } from "../src/game/lifecycle.js";
@@ -18,12 +17,10 @@ import { editTurn, undoLastTurn } from "../src/game/rollback.js";
 import { startGame, runTurn, type LiveGame } from "../src/game/turn-engine.js";
 import { parseZHeader, type ZHeader } from "../src/game/zheader.js";
 import { dfrotzSaveArgs } from "../src/game/interpreter.js";
-import { ensureIndexes } from "../src/store/indexes.js";
-import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
-import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import type { Repositories } from "../src/store/repositories.js";
 import type { RestoreOptions } from "../src/game/restore.js";
-
-const SETUP_TIMEOUT_MS = 180_000;
+import { TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
+import { cleanCollections, startTestStack, type TestStack } from "./support/test-stack.js";
 const dfrotz = process.env.DFROTZ_PATH;
 const here = dirname(fileURLToPath(import.meta.url));
 const ADVENT = join(here, "..", "..", "fixtures", "stories", "Advent.z5");
@@ -34,19 +31,15 @@ const LIMITS: InterpreterLimits = {
 };
 
 describe.skipIf(!dfrotz || !existsSync(ADVENT))("operaciones de partida (integración)", () => {
-  let conn: MongoConnection;
+  let stack: TestStack;
   let repos: Repositories;
   let story: ZHeader;
   let saveDir: string;
   let restoreOpts: RestoreOptions;
 
   beforeAll(async () => {
-    conn = await connectMongo(
-      sharedReplSetUri("frotzia_session_ops_test"),
-      "frotzia_session_ops_test",
-    );
-    await ensureIndexes(conn.db);
-    repos = createRepositories(conn.db);
+    stack = await startTestStack({ dbName: "frotzia_session_ops_test" });
+    repos = stack.repos;
     saveDir = await mkdtemp(join(tmpdir(), "frotzia-ops-"));
     const parsed = parseZHeader(new Uint8Array(await readFile(ADVENT)));
     if (!parsed.ok) throw new Error("Advent.z5 no es una historia válida");
@@ -60,20 +53,18 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("operaciones de partida (integra
       limits: LIMITS,
       seed: 1,
     };
-  }, SETUP_TIMEOUT_MS);
+  }, TEST_SETUP_TIMEOUT_MS);
 
   beforeEach(async () => {
-    for (const name of ["playSessions", "turns", "saves", "glossary"]) {
-      await conn.db.collection(name).deleteMany({});
-    }
+    await cleanCollections(stack.db, ["playSessions", "turns", "saves", "glossary"]);
   });
 
   afterAll(async () => {
     if (saveDir) await rm(saveDir, { recursive: true, force: true });
-    await conn?.close();
-  }, SETUP_TIMEOUT_MS);
+    await stack?.close();
+  }, TEST_SETUP_TIMEOUT_MS);
 
-  const deps = () => ({ client: conn.client, repos });
+  const deps = () => ({ client: stack.client, repos });
 
   async function createSession(): Promise<string> {
     const id = randomUUID();
@@ -111,8 +102,8 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("operaciones de partida (integra
 
   async function counts(sid: string) {
     return {
-      turns: await conn.db.collection("turns").countDocuments({ playSessionId: sid }),
-      saves: await conn.db.collection("saves").countDocuments({ playSessionId: sid }),
+      turns: await stack.db.collection("turns").countDocuments({ playSessionId: sid }),
+      saves: await stack.db.collection("saves").countDocuments({ playSessionId: sid }),
     };
   }
 
@@ -190,13 +181,13 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("operaciones de partida (integra
 
   it("/reiniciar confirmado deja solo el nuevo turno 0 y conserva el glosario", async () => {
     const { sid, live } = await playToTurnOne();
-    await conn.db.collection("glossary").insertOne({ playSessionId: sid, term: "bosque" });
+    await stack.db.collection("glossary").insertOne({ playSessionId: sid, term: "bosque" });
     const res = await restartGame(deps(), sid, live, restoreOpts, true);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(await counts(sid)).toEqual({ turns: 1, saves: 1 });
     expect(await repos.playSessions.findById(sid)).toMatchObject({ activeTurn: 0 });
-    expect(await conn.db.collection("glossary").countDocuments({ playSessionId: sid })).toBe(1);
+    expect(await stack.db.collection("glossary").countDocuments({ playSessionId: sid })).toBe(1);
     const look = await res.live.interpreter.send("look");
     expect(look.output).toContain("end of a road");
     await res.live.interpreter.kill();
@@ -223,14 +214,14 @@ describe.skipIf(!dfrotz || !existsSync(ADVENT))("operaciones de partida (integra
 
   it("borrado correcto elimina partida, turnos, saves y glosario; después la partida no existe", async () => {
     const { sid, live } = await playToTurnOne();
-    await conn.db.collection("glossary").insertOne({ playSessionId: sid, term: "bosque" });
+    await stack.db.collection("glossary").insertOne({ playSessionId: sid, term: "bosque" });
     await mkdir(join(saveDir, "borrado"), { recursive: true });
     const dir = join(saveDir, "borrado");
     const res = await deleteGame(deps(), sid, live, dir);
     expect(res.ok).toBe(true);
     expect(await repos.playSessions.findById(sid)).toBeNull();
     expect(await counts(sid)).toEqual({ turns: 0, saves: 0 });
-    expect(await conn.db.collection("glossary").countDocuments({ playSessionId: sid })).toBe(0);
+    expect(await stack.db.collection("glossary").countDocuments({ playSessionId: sid })).toBe(0);
     await expect(stat(dir)).rejects.toThrow();
     const again = await deleteGame(deps(), sid, undefined, saveDir);
     expect(again).toMatchObject({ ok: false, reason: "not_found" });

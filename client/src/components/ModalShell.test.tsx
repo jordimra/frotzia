@@ -1,10 +1,6 @@
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 import { COMPACT_PANEL_CLASS, MODAL_PANEL_CLASS, ModalShell } from "./ModalShell.js";
-
-afterEach(() => {
-  cleanup();
-});
 
 describe("ModalShell: armazón común de los diálogos modales", () => {
   it("renderiza en un portal con el diálogo, el título y el contenido", () => {

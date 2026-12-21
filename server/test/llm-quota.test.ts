@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { LlmLimitError, LlmQuota, type LlmLimits, type UsageStore } from "../src/llm/quota.js";
+import { LlmLimitError, LlmQuota, type LlmLimits } from "../src/llm/quota.js";
 import { createFakeProvider } from "../src/llm/fake-provider.js";
 import type { StyleContext, StyleResult, TranslationResult } from "../src/llm/provider.js";
 import { resolveInput } from "../src/lang/resolve-input.js";
+import { memoryUsage } from "./support/usage-store.js";
 
 const tr: TranslationResult = {
   command: "open mailbox",
@@ -13,19 +14,6 @@ const tr: TranslationResult = {
 };
 
 const DEFAULT_LIMITS: LlmLimits = { requestsPerMinute: 2, dailyTokenBudget: 1000 };
-
-function memoryUsage(initialTokens = 0): UsageStore & { tokens: number; requests: number } {
-  const store = { tokens: initialTokens, requests: 0 };
-  return Object.assign(store, {
-    async get() {
-      return { requests: store.requests, tokens: store.tokens };
-    },
-    async add(_u: string, _d: string, requests: number, tokens: number) {
-      store.requests += requests;
-      store.tokens += tokens;
-    },
-  });
-}
 
 function clock(start: Date) {
   let t = start.getTime();
@@ -69,7 +57,7 @@ describe("LlmQuota (8.5, límites por llamada)", () => {
   });
 
   it("presupuesto diario agotado: budget_exhausted y el proveedor no se llama", async () => {
-    const quota = new LlmQuota({ usage: memoryUsage(100) });
+    const quota = new LlmQuota({ usage: memoryUsage({ tokens: 100 }) });
     const translate = vi.fn(async () => tr);
     const guarded = quota.guard(
       "u1",
@@ -131,7 +119,7 @@ describe("LlmQuota (8.5, límites por llamada)", () => {
   });
 
   it("resolveInput con el límite agotado: traducción rechazada con llm_limited, envío directo intacto", async () => {
-    const quota = new LlmQuota({ usage: memoryUsage(10) });
+    const quota = new LlmQuota({ usage: memoryUsage({ tokens: 10 }) });
     const translate = vi.fn(async () => tr);
     const base = {
       playerLanguage: "es",

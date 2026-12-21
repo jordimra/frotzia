@@ -3,52 +3,33 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GameList, sortSessions } from "./GameList.js";
 import { dictFor } from "../i18n.js";
 import { setLastNewGameOptions, setSessionLastSeen } from "../session-prefs.js";
+import {
+  makeGame,
+  makeSessionSummary,
+  MockIntersectionObserver,
+  stubIntersectionObserver,
+} from "../test-helpers.js";
 
 const dict = dictFor("en");
 
 afterEach(() => {
-  cleanup();
   window.localStorage.clear();
 });
 
 const sessions = [
-  {
+  makeSessionSummary({
     id: "old",
-    gameId: "advent",
     title: "Advent",
-    activeTurn: 1,
     lastActivityAt: "2026-01-01T10:00:00.000Z",
-    pinned: false,
-    archived: false,
-    continuable: true,
-    readOnly: false,
-    savesSupported: true,
-  },
-  {
+  }),
+  makeSessionSummary({
     id: "new",
-    gameId: "advent",
     title: "Advent 2",
     activeTurn: 4,
     lastActivityAt: "2026-03-01T10:00:00.000Z",
-    pinned: false,
-    archived: false,
-    continuable: true,
-    readOnly: false,
-    savesSupported: true,
-  },
+  }),
 ];
-const games = [
-  {
-    id: "advent",
-    title: "Advent",
-    savesSupported: true,
-    version: 5,
-    release: 287,
-    gameLanguage: null,
-    languageStatus: "pending",
-    saveVerb: "save",
-  },
-];
+const games = [makeGame({ id: "advent", title: "Advent", version: 5, release: 287 })];
 
 describe("GameList (11.1)", () => {
   it("marca la partida activa con aria-current y no marca las demás (rediseno 2.4)", () => {
@@ -1174,42 +1155,7 @@ describe("GameList: partidas de juegos deshabilitados (disable-games-from-admin,
 });
 
 describe("GameList: carga progresiva del listado (add-session-infinite-scroll, D2)", () => {
-  /** Mock de IntersectionObserver: los tests disparan la intersección a mano. */
-  class MockIntersectionObserver {
-    static instances: MockIntersectionObserver[] = [];
-    private readonly cb: IntersectionObserverCallback;
-    targets: Element[] = [];
-    constructor(cb: IntersectionObserverCallback) {
-      this.cb = cb;
-      MockIntersectionObserver.instances.push(this);
-    }
-    observe(el: Element): void {
-      this.targets.push(el);
-    }
-    unobserve(el: Element): void {
-      this.targets = this.targets.filter((t) => t !== el);
-    }
-    disconnect(): void {
-      this.targets.length = 0;
-    }
-    takeRecords(): IntersectionObserverEntry[] {
-      return [];
-    }
-    /** Simula que el centinela intersecta (el usuario se acerca al final del listado). */
-    intersect(): void {
-      this.cb(
-        this.targets.map(
-          (target) => ({ target, isIntersecting: true }) as IntersectionObserverEntry,
-        ),
-        this as unknown as IntersectionObserver,
-      );
-    }
-  }
-  vi.stubGlobal("IntersectionObserver", MockIntersectionObserver);
-
-  afterEach(() => {
-    MockIntersectionObserver.instances.length = 0;
-  });
+  stubIntersectionObserver();
 
   function renderList(extra?: {
     readonly onLoadMore?: () => void;

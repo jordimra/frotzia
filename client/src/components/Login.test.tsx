@@ -1,10 +1,9 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { Login } from "./Login.js";
 import { dictFor } from "../i18n.js";
 
 const dict = dictFor("en");
-afterEach(cleanup);
 
 function renderLogin(over: Partial<Parameters<typeof Login>[0]> = {}) {
   const props = {

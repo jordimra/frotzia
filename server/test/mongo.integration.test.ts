@@ -2,15 +2,14 @@ import { afterAll, describe, expect, it } from "vitest";
 import { connectMongo, ReplicaSetError, type MongoConnection } from "../src/store/mongo.js";
 import { ensureIndexes } from "../src/store/indexes.js";
 import { sharedReplSetUri, sharedStandaloneUri } from "./support/shared-mongo.js";
-
-const SETUP_TIMEOUT_MS = 180_000;
+import { TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
 
 describe("MongoDB: replica set e índices (integración)", () => {
   let conn: MongoConnection;
 
   afterAll(async () => {
     await conn?.close();
-  }, SETUP_TIMEOUT_MS);
+  }, TEST_SETUP_TIMEOUT_MS);
 
   it(
     "conecta a un replica set y crear los índices dos veces no falla",
@@ -19,7 +18,7 @@ describe("MongoDB: replica set e índices (integración)", () => {
       await ensureIndexes(conn.db);
       await expect(ensureIndexes(conn.db)).resolves.toBeUndefined();
     },
-    SETUP_TIMEOUT_MS,
+    TEST_SETUP_TIMEOUT_MS,
   );
 
   it(
@@ -29,7 +28,7 @@ describe("MongoDB: replica set e índices (integración)", () => {
         connectMongo(sharedStandaloneUri("frotzia_test"), "frotzia_test"),
       ).rejects.toBeInstanceOf(ReplicaSetError);
     },
-    SETUP_TIMEOUT_MS,
+    TEST_SETUP_TIMEOUT_MS,
   );
 
   it("el índice único de turns impide dos turnos con el mismo número", async () => {

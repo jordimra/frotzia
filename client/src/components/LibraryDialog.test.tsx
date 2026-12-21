@@ -1,53 +1,35 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { api, type GameItem } from "../api.js";
 import { LibraryDialog, ifdbDescriptionToText } from "./LibraryDialog.js";
 import { GAME_ROW_BASE_CLASS, GAME_ROW_COLS_CLASS } from "./game-row-grid.js";
 import { dictFor } from "../i18n.js";
+import { makeGame } from "../test-helpers.js";
 
 vi.mock("../api.js", async () => {
-  const actual = await vi.importActual<typeof import("../api.js")>("../api.js");
-  return {
-    ...actual,
-    api: {
-      ...actual.api,
-      searchIfdb: vi.fn(),
-      getIfdbGame: vi.fn(),
-      downloadIfdbGame: vi.fn(),
-    },
-  };
+  const { mockApiMethods } =
+    await vi.importActual<typeof import("../test-helpers.js")>("../test-helpers.js");
+  return mockApiMethods({
+    searchIfdb: vi.fn(),
+    getIfdbGame: vi.fn(),
+    downloadIfdbGame: vi.fn(),
+  });
 });
 
 const dict = dictFor("en");
 
-afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
-});
-
 const games: GameItem[] = [
-  {
-    id: "zoo",
-    title: "Zoo",
-    savesSupported: true,
-    version: 3,
-    release: 8,
-    gameLanguage: null,
-    languageStatus: "pending",
-    saveVerb: "save",
-  },
-  {
+  makeGame(),
+  makeGame({
     id: "advent",
     title: "Advent",
-    savesSupported: true,
     version: 5,
     release: 287,
     description: "Una búsqueda del grial.",
     gameLanguage: "en",
     languageStatus: "confirmed",
-    saveVerb: "save",
-  },
-  {
+  }),
+  makeGame({
     id: "burg",
     title: "Burg",
     savesSupported: false,
@@ -55,8 +37,7 @@ const games: GameItem[] = [
     release: 1,
     gameLanguage: "de",
     languageStatus: "confirmed",
-    saveVerb: "save",
-  },
+  }),
 ];
 
 function renderDialog(gameList: readonly GameItem[] = games, onImported = vi.fn()) {

@@ -1,32 +1,25 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { api, type GameItem } from "../api.js";
 import { SearchDialog } from "./SearchDialog.js";
 import { dictFor } from "../i18n.js";
+import { makeGame } from "../test-helpers.js";
 
 vi.mock("../api.js", async () => {
-  const actual = await vi.importActual<typeof import("../api.js")>("../api.js");
-  return { ...actual, api: { ...actual.api, searchSessions: vi.fn() } };
+  const { mockApiMethods } =
+    await vi.importActual<typeof import("../test-helpers.js")>("../test-helpers.js");
+  return mockApiMethods({ searchSessions: vi.fn() });
 });
 
 const dict = dictFor("de");
 
-afterEach(() => {
-  cleanup();
-  vi.clearAllMocks();
-});
-
 /** Juego del catálogo que coincide con la consulta «lamp». */
-const lampGame: GameItem = {
+const lampGame: GameItem = makeGame({
   id: "lampworld",
   title: "Lamp World",
-  savesSupported: true,
   version: 5,
   release: 1,
-  gameLanguage: null,
-  languageStatus: "pending",
-  saveVerb: "save",
-};
+});
 /** Partida devuelta por la búsqueda de partidas. */
 const lampHit = {
   id: "s1",

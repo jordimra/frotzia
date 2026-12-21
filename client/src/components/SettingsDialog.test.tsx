@@ -3,23 +3,21 @@
  * valores efectivos, avanzada oculta de primeras, guardado solo de campos sucios, cancelación sin
  * cambios, error del servidor sin cerrar ni perder valores y resultado de la prueba de conexión.
  */
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SettingsDialog } from "./SettingsDialog.js";
 import { COMPACT_PANEL_CLASS } from "./ModalShell.js";
 import { dictFor } from "../i18n.js";
 import { api, ApiError, type MySettings } from "../api.js";
 
-vi.mock("../api.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../api.js")>();
-  return {
-    ...actual,
-    api: {
-      getMySettings: vi.fn(),
-      updateMySettings: vi.fn(),
-      testLlmConnection: vi.fn(),
-    },
-  };
+vi.mock("../api.js", async () => {
+  const { mockApiMethods } =
+    await vi.importActual<typeof import("../test-helpers.js")>("../test-helpers.js");
+  return mockApiMethods({
+    getMySettings: vi.fn(),
+    updateMySettings: vi.fn(),
+    testLlmConnection: vi.fn(),
+  });
 });
 
 const dict = dictFor("en");
@@ -42,7 +40,6 @@ const SETTINGS: MySettings = {
 };
 
 afterEach(() => {
-  cleanup();
   vi.mocked(api.getMySettings).mockReset();
   vi.mocked(api.updateMySettings).mockReset();
   vi.mocked(api.testLlmConnection).mockReset();

@@ -1,71 +1,41 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { sharedReplSetUri } from "./support/shared-mongo.js";
-import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
-import { ensureIndexes } from "../src/store/indexes.js";
-import { createRepositories, type Repositories } from "../src/store/repositories.js";
+import type { Repositories } from "../src/store/repositories.js";
 import type { AdminIdentity } from "../src/config.js";
-import {
-  ProviderError,
-  type ExternalProfile,
-  type OAuthProviderPort,
-  type ProviderName,
-} from "../src/auth/oauth.js";
+import type { ExternalProfile } from "../src/auth/oauth.js";
 import { hashToken, OAUTH_COOKIE, SESSION_COOKIE } from "../src/auth/sessions.js";
 import { authenticate, ownedBy, registerAuthRoutes } from "../src/web/auth-routes.js";
 import { registerAdminRoutes } from "../src/web/admin-routes.js";
-
-const SETUP_TIMEOUT_MS = 180_000;
-const ORIGIN = "http://localhost:3000";
-
-/** Proveedor simulado: el "código" identifica el perfil que devuelve. */
-function fakeProvider(
-  name: ProviderName,
-  profiles: Map<string, ExternalProfile>,
-  verifiers: string[],
-) {
-  const port: OAuthProviderPort = {
-    name,
-    authorizationUrl: (state) => `https://fake.example/${name}?state=${encodeURIComponent(state)}`,
-    async fetchProfile(code, codeVerifier) {
-      verifiers.push(codeVerifier);
-      const profile = profiles.get(`${name}:${code}`);
-      if (!profile) throw new ProviderError("código rechazado");
-      return profile;
-    },
-  };
-  return port;
-}
-
-function cookieValue(setCookie: string | string[] | undefined, name: string): string | undefined {
-  const list = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
-  const found = list.find((c) => c.startsWith(`${name}=`));
-  return found?.slice(name.length + 1).split(";")[0];
-}
+import { ORIGIN, TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
+import { cookieValue, fakeProvider } from "./support/auth-helpers.js";
+import { cleanCollections, startTestStack, type TestStack } from "./support/test-stack.js";
 
 describe("autenticación (integración)", () => {
-  let conn: MongoConnection;
+  let stack: TestStack;
   let repos: Repositories;
   let profiles: Map<string, ExternalProfile>;
   let verifiers: string[];
 
   beforeAll(async () => {
-    conn = await connectMongo(sharedReplSetUri("frotzia_auth_test"), "frotzia_auth_test");
-    await ensureIndexes(conn.db);
-    repos = createRepositories(conn.db);
-  }, SETUP_TIMEOUT_MS);
+    stack = await startTestStack({ dbName: "frotzia_auth_test" });
+    repos = stack.repos;
+  }, TEST_SETUP_TIMEOUT_MS);
 
   beforeEach(async () => {
     profiles = new Map();
     verifiers = [];
-    for (const name of ["users", "authSessions", "oauthStates", "settings", "playSessions"]) {
-      await conn.db.collection(name).deleteMany({});
-    }
+    await cleanCollections(stack.db, [
+      "users",
+      "authSessions",
+      "oauthStates",
+      "settings",
+      "playSessions",
+    ]);
   });
 
   afterAll(async () => {
-    await conn?.close();
-  }, SETUP_TIMEOUT_MS);
+    await stack?.close();
+  }, TEST_SETUP_TIMEOUT_MS);
 
   function buildApp(admins: AdminIdentity[] = []): FastifyInstance {
     const app = Fastify({ logger: false });
@@ -196,7 +166,7 @@ describe("autenticación (integración)", () => {
       const res = await app.inject({ method: "GET", url: "/auth/twitter/login" });
       expect(res.statusCode).toBe(404);
       expect(res.headers.location).toBeUndefined();
-      expect(await conn.db.collection("oauthStates").countDocuments({})).toBe(0);
+      expect(await stack.db.collection("oauthStates").countDocuments({})).toBe(0);
     });
   });
 
@@ -207,7 +177,7 @@ describe("autenticación (integración)", () => {
       const app = buildApp();
       await login(app, "google", "g");
       await login(app, "github", "h");
-      const users = await conn.db.collection("users").find({}).toArray();
+      const users = await stack.db.collection("users").find({}).toArray();
       expect(users).toHaveLength(2);
       expect(new Set(users.map((u) => u["provider"]))).toEqual(new Set(["google", "github"]));
     });
@@ -255,12 +225,12 @@ describe("autenticación (integración)", () => {
       const s = await start(app, "google");
       const { token } = await finish(app, "google", "c", s);
       expect(token).toBeTruthy();
-      const stored = await conn.db
+      const stored = await stack.db
         .collection("authSessions")
         .findOne({ tokenHash: hashToken(token!) });
       expect(stored).not.toBeNull();
       expect(
-        JSON.stringify(await conn.db.collection("authSessions").find({}).toArray()),
+        JSON.stringify(await stack.db.collection("authSessions").find({}).toArray()),
       ).not.toContain(token!);
       const cookie = (
         await app.inject({
@@ -286,7 +256,9 @@ describe("autenticación (integración)", () => {
           })
         ).statusCode,
       ).toBe(401);
-      await conn.db.collection("authSessions").updateMany({}, { $set: { expiresAt: new Date(0) } });
+      await stack.db
+        .collection("authSessions")
+        .updateMany({}, { $set: { expiresAt: new Date(0) } });
       const expired = await app.inject({
         method: "GET",
         url: "/me",
@@ -301,13 +273,13 @@ describe("autenticación (integración)", () => {
       const app = buildApp();
       const { token } = await login(app, "google", "c");
       const past = new Date(Date.now() + 60_000);
-      await conn.db.collection("authSessions").updateMany({}, { $set: { expiresAt: past } });
+      await stack.db.collection("authSessions").updateMany({}, { $set: { expiresAt: past } });
       await app.inject({
         method: "GET",
         url: "/me",
         headers: { cookie: `${SESSION_COOKIE}=${token}` },
       });
-      const doc = await conn.db
+      const doc = await stack.db
         .collection("authSessions")
         .findOne({ tokenHash: hashToken(token!) });
       expect((doc?.["expiresAt"] as Date).getTime()).toBeGreaterThan(
@@ -531,7 +503,7 @@ describe("autenticación (integración)", () => {
       const sa = await start(app, "google");
       const sb = await start(app, "google");
       await Promise.all([finish(app, "google", "a", sa), finish(app, "google", "b", sb)]);
-      const admins = await conn.db.collection("users").countDocuments({ isAdmin: true });
+      const admins = await stack.db.collection("users").countDocuments({ isAdmin: true });
       expect(admins).toBe(1);
       expect(await repos.users.count()).toBe(2);
     });

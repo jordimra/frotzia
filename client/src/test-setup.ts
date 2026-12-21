@@ -1,3 +1,6 @@
+import { cleanup } from "@testing-library/react";
+import { afterEach, vi } from "vitest";
+
 /**
  * Setup de Vitest (solo tests).
  *
@@ -37,4 +40,14 @@ Object.defineProperty(globalThis, "localStorage", {
   configurable: true,
   writable: true,
   value: new MemoryStorage(),
+});
+
+/**
+ * Limpieza global entre tests: desmonta lo renderizado y vacía el historial de llamadas de los
+ * mocks. `vi.clearAllMocks` no borra implementaciones (`vi.fn(impl)` y `mockResolvedValue`
+ * sobreviven); para eso están los `mockReset`/`restoreAllMocks` locales de cada suite.
+ */
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
 });

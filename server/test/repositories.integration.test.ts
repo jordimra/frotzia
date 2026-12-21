@@ -1,9 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { sharedReplSetUri } from "./support/shared-mongo.js";
-import { connectMongo, type MongoConnection } from "../src/store/mongo.js";
-import { ensureIndexes } from "../src/store/indexes.js";
 import {
-  createRepositories,
   isSessionArchived,
   isSessionPinned,
   sessionNormalizationEnabled,
@@ -13,21 +9,20 @@ import {
   type Repositories,
 } from "../src/store/repositories.js";
 import { runInTransaction } from "../src/store/transaction.js";
-
-const SETUP_TIMEOUT_MS = 180_000;
+import { TEST_SETUP_TIMEOUT_MS } from "./support/constants.js";
+import { cleanCollections, startTestStack, type TestStack } from "./support/test-stack.js";
 
 describe("repositorios y transacciones (integración)", () => {
-  let conn: MongoConnection;
+  let stack: TestStack;
   let repos: Repositories;
 
   beforeAll(async () => {
-    conn = await connectMongo(sharedReplSetUri("frotzia_repos_test"), "frotzia_repos_test");
-    await ensureIndexes(conn.db);
-    repos = createRepositories(conn.db);
-  }, SETUP_TIMEOUT_MS);
+    stack = await startTestStack({ dbName: "frotzia_repos_test" });
+    repos = stack.repos;
+  }, TEST_SETUP_TIMEOUT_MS);
 
   beforeEach(async () => {
-    for (const name of [
+    await cleanCollections(stack.db, [
       "users",
       "games",
       "playSessions",
@@ -37,14 +32,12 @@ describe("repositorios y transacciones (integración)", () => {
       "oauthStates",
       "llmUsage",
       "userSettings",
-    ]) {
-      await conn.db.collection(name).deleteMany({});
-    }
+    ]);
   });
 
   afterAll(async () => {
-    await conn?.close();
-  }, SETUP_TIMEOUT_MS);
+    await stack?.close();
+  }, TEST_SETUP_TIMEOUT_MS);
 
   it("upsertByIdentity crea un usuario una sola vez por (proveedor, id externo)", async () => {
     const a = await repos.users.upsertByIdentity("github", "42", { name: "Ana", uiLanguage: "es" });
@@ -55,13 +48,13 @@ describe("repositorios y transacciones (integración)", () => {
     expect(String(b._id)).toBe(String(a._id));
     expect(b.name).toBe("Ana B");
     expect(b.isAdmin).toBe(false);
-    expect(await conn.db.collection("users").countDocuments({})).toBe(1);
+    expect(await stack.db.collection("users").countDocuments({})).toBe(1);
   });
 
   it("un abort de transacción no deja turno ni save parciales", async () => {
     const playSessionId = "ps-abort";
     await expect(
-      runInTransaction(conn.client, async (session) => {
+      runInTransaction(stack.client, async (session) => {
         await repos.turns.insert(
           {
             playSessionId,
@@ -87,7 +80,7 @@ describe("repositorios y transacciones (integración)", () => {
 
   it("una transacción confirmada deja turno y save visibles juntos", async () => {
     const playSessionId = "ps-commit";
-    await runInTransaction(conn.client, async (session) => {
+    await runInTransaction(stack.client, async (session) => {
       await repos.turns.insert(
         {
           playSessionId,
@@ -161,7 +154,7 @@ describe("repositorios y transacciones (integración)", () => {
   it("replaceHistoryWithBase deja solo el turno 0 con el save base importado", async () => {
     await seedGameWithSaves("ps-replace");
     const imported = new Uint8Array([255, 254, 253]);
-    await runInTransaction(conn.client, async (tx) => {
+    await runInTransaction(stack.client, async (tx) => {
       await repos.saves.replaceHistoryWithBase("ps-replace", imported, 0, tx);
     });
 
@@ -182,7 +175,7 @@ describe("repositorios y transacciones (integración)", () => {
   it("replaceHistoryWithBase con versión en conflicto lanza y no cambia nada", async () => {
     await seedGameWithSaves("ps-conflict");
     await expect(
-      runInTransaction(conn.client, async (tx) =>
+      runInTransaction(stack.client, async (tx) =>
         repos.saves.replaceHistoryWithBase("ps-conflict", new Uint8Array([1]), 7, tx),
       ),
     ).rejects.toBeInstanceOf(VersionConflictError);
@@ -199,7 +192,7 @@ describe("repositorios y transacciones (integración)", () => {
   it("un abort de la transacción del replaceHistoryWithBase no deja cambios parciales", async () => {
     await seedGameWithSaves("ps-abort-replace");
     await expect(
-      runInTransaction(conn.client, async (tx) => {
+      runInTransaction(stack.client, async (tx) => {
         await repos.saves.replaceHistoryWithBase("ps-abort-replace", new Uint8Array([1, 2]), 0, tx);
         throw new Error("fallo simulado tras el reemplazo");
       }),
@@ -488,14 +481,14 @@ describe("repositorios y transacciones (integración)", () => {
       const doc = await repos.userSettings.get("u1");
       expect(doc?.llm).toEqual({ model: "b" });
       expect(doc?.quotas).toBeUndefined();
-      expect(await conn.db.collection("userSettings").countDocuments({ _id: "u1" })).toBe(1);
+      expect(await stack.db.collection("userSettings").countDocuments({ _id: "u1" })).toBe(1);
     });
 
     it("delete elimina el documento del usuario", async () => {
       await repos.userSettings.set("u1", { llm: { model: "a" } });
       await repos.userSettings.delete("u1");
       expect(await repos.userSettings.get("u1")).toBeNull();
-      expect(await conn.db.collection("userSettings").countDocuments({})).toBe(0);
+      expect(await stack.db.collection("userSettings").countDocuments({})).toBe(0);
     });
 
     it("el aislamiento por usuario: cada _id ve solo sus propios overrides", async () => {
