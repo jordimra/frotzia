@@ -644,8 +644,10 @@ describe("LibraryDialog: vista de búsqueda en IFDB (add-ifdb-download)", () => 
     await clickResultRow(dialog, "Mi juego");
     await waitFor(() => expect(api.getIfdbGame).toHaveBeenCalledWith("abc123"));
     // La ficha limita su alto (el contenido largo no desborda el modal) y scrollea dentro de sí.
+    // La «x» vive en la fila de cabecera de la ficha, fuera del scroll y sin solaparse con la
+    // scrollbar: el contenedor acotado es el abuelo del botón.
     const close = within(dialog).getByRole("button", { name: `${dict.close}: Mi juego` });
-    const card = close.parentElement as HTMLElement;
+    const card = close.parentElement?.parentElement as HTMLElement;
     expect(card.className).toContain("max-h-");
     const scroller = card.querySelector(".overflow-y-auto") as HTMLElement;
     expect(scroller).toBeTruthy();

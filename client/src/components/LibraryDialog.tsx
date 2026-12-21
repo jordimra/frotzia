@@ -429,22 +429,25 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
       {/* Ficha del juego seleccionado: panel fijo abajo del modal, misma geometría que la ficha
             del catálogo local; su «x» cierra la ficha y deselecciona la fila. Con contenido largo
             (metadatos, etiquetas o descripción extensas) el alto se acota y el contenido scrollea
-            dentro de la ficha; la «x» queda fija, fuera del scroll. */}
+            dentro de la ficha. La «x» vive en una fila de cabecera propia, en el flow y fuera del
+            scroll: no se superpone a la scrollbar de la ficha. */}
       {selectedTuid !== null && game !== null && (
-        <div className="relative flex max-h-[55%] shrink-0 flex-col rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2">
-          <button
-            type="button"
-            aria-label={`${dict.close}: ${game.title}`}
-            title={dict.close}
-            onClick={() => {
-              setSelectedTuid(null);
-              setGame(null);
-              setDownloadError(false);
-            }}
-            className="absolute right-1.5 top-1.5 rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
-          >
-            <CloseIcon />
-          </button>
+        <div className="flex max-h-[55%] shrink-0 flex-col rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2">
+          <div className="flex shrink-0 justify-end">
+            <button
+              type="button"
+              aria-label={`${dict.close}: ${game.title}`}
+              title={dict.close}
+              onClick={() => {
+                setSelectedTuid(null);
+                setGame(null);
+                setDownloadError(false);
+              }}
+              className="-mr-1.5 -mt-0.5 rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700"
+            >
+              <CloseIcon />
+            </button>
+          </div>
           <div className="min-h-0 overflow-y-auto">
             <div className="flex gap-3">
               {game.coverArtUrl !== null && (
@@ -461,7 +464,7 @@ function IfdbPanel({ dict, onImported }: { readonly dict: Dict; readonly onImpor
                 />
               )}
               <div className="min-w-0 flex-1">
-                <p className="m-0 pr-7 text-sm font-medium text-zinc-900">{game.title}</p>
+                <p className="m-0 text-sm font-medium text-zinc-900">{game.title}</p>
                 <dl className="m-0 mt-1 flex flex-col gap-1 text-sm">
                   {game.author !== "" && (
                     <div className="flex gap-2">
