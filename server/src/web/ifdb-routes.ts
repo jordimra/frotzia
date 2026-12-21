@@ -5,6 +5,12 @@
  */
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
+import type {
+  ErrorBody,
+  IfdbDownloadResult,
+  IfdbGame,
+  IfdbSearchResultsView,
+} from "@frotzia/shared";
 import type { AuthDeps } from "../auth/login.js";
 import { authenticate } from "./auth-routes.js";
 import { IfdbError, getIfdbGame, searchIfdbGames, type IfdbClientOptions } from "../ifdb/client.js";
@@ -41,13 +47,17 @@ function ifdbErrorReply(err: unknown, reply: FastifyReply): FastifyReply {
   if (err instanceof IfdbError) {
     const error =
       err.code === "upstream_unavailable" ? "ifdb_unavailable" : "ifdb_invalid_response";
-    return reply.code(502).send({ error, message: err.message });
+    return reply.code(502).send({ error, message: err.message } satisfies ErrorBody);
   }
   if (err instanceof ImportRejection) {
-    return reply.code(400).send({ error: "not_downloadable", message: err.message });
+    return reply
+      .code(400)
+      .send({ error: "not_downloadable", message: err.message } satisfies ErrorBody);
   }
   if (err instanceof DownloadError) {
-    return reply.code(422).send({ error: "download_failed", message: err.message });
+    return reply
+      .code(422)
+      .send({ error: "download_failed", message: err.message } satisfies ErrorBody);
   }
   throw err;
 }
@@ -69,7 +79,7 @@ export function registerIfdbRoutes(app: FastifyInstance, deps: IfdbRouteDeps): v
       if (!parsed.ok) return reply;
       try {
         const results = await searchIfdbGames(parsed.data.q, deps.client);
-        return reply.send({ results });
+        return reply.send({ results } satisfies IfdbSearchResultsView);
       } catch (err) {
         return ifdbErrorReply(err, reply);
       }
@@ -111,7 +121,7 @@ export function registerIfdbRoutes(app: FastifyInstance, deps: IfdbRouteDeps): v
             url: d.url,
             downloadable: downloadRejection(d, deps.policy) === null,
           })),
-        });
+        } satisfies IfdbGame);
       } catch (err) {
         return ifdbErrorReply(err, reply);
       }
@@ -134,7 +144,7 @@ export function registerIfdbRoutes(app: FastifyInstance, deps: IfdbRouteDeps): v
           fetch: deps.client.fetch,
         }),
       );
-      return reply.code(200).send(imported);
+      return reply.code(200).send(imported satisfies IfdbDownloadResult);
     } catch (err) {
       return ifdbErrorReply(err, reply);
     }

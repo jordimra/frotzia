@@ -17,24 +17,28 @@ RUN curl -fsSL -o frotz.tar.gz "https://gitlab.com/DavidGriffith/frotz/-/archive
  && make dumb \
  && install -m 0755 dfrotz /usr/local/bin/dfrotz
 
-# Etapa 2: compila servidor y cliente.
+# Etapa 2: compila el paquete compartido de contratos y después servidor y cliente.
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY shared/package.json shared/
 COPY server/package.json server/
 COPY client/package.json client/
 RUN npm ci
+COPY shared/ shared/
 COPY server/ server/
 COPY client/ client/
 # Los ficheros traídos del host (tar del despliegue) pueden llegar con permisos
 # restrictivos; se normalizan para que el usuario "node" del runtime pueda leer
 # cualquier asset servido (p. ej. client/src/assets/frotzia.svg copiado al compilar).
 RUN chmod -R a+rX client server
-RUN npm run build --workspace server \
+RUN npm run build --workspace shared \
+ && npm run build --workspace server \
  && npm run build --workspace client \
  && npm prune --omit=dev
 
 # Etapa 3 (final): solo runtime de Node, dfrotz y artefactos compilados.
+# @frotzia/shared solo aporta tipos: server/dist no lo importa en runtime y no se copia.
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     DFROTZ_PATH=/usr/local/bin/dfrotz \

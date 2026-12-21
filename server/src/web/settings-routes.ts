@@ -5,6 +5,7 @@
  */
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import type { ErrorBody, LlmTestOutcome, SettingsView } from "@frotzia/shared";
 import { isSupportedLanguage } from "../auth/languages.js";
 import type { AuthDeps } from "../auth/login.js";
 import { createProviderFor } from "../llm/create-provider.js";
@@ -89,7 +90,7 @@ function settingsView(
   uiLanguage: string,
   defaults: SettingsDefaults,
   override: SettingsOverride | null | undefined,
-) {
+): SettingsView {
   const o = override?.llm;
   const eff = effectiveSettings(defaults, override);
   return {
@@ -157,7 +158,7 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
           error: "invalid_settings",
           message:
             "la configuración LLM queda incompleta: faltan los datos de conexión (URL o modelo)",
-        });
+        } satisfies ErrorBody);
       }
     }
 
@@ -197,7 +198,7 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
     if (candidate === null) {
       // Sin configuración completa no se puede realizar la llamada (p. ej. faltan datos de
       // conexión): se informa sin intentar conectar.
-      return reply.send({ ok: false, reason: "not_configured" });
+      return reply.send({ ok: false, reason: "not_configured" } satisfies LlmTestOutcome);
     }
 
     if (candidate.provider === "ollama") {
@@ -208,11 +209,11 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
         timeoutMs: candidate.timeoutMs,
         ...(deps.fetchImpl !== undefined ? { fetchImpl: deps.fetchImpl } : {}),
       });
-      if (probe === "ok") return reply.send({ ok: true });
+      if (probe === "ok") return reply.send({ ok: true } satisfies LlmTestOutcome);
       return reply.send({
         ok: false,
         reason: probe === "unreachable" ? "unreachable" : "invalid_response",
-      });
+      } satisfies LlmTestOutcome);
     }
 
     // Llamada mínima real por el mecanismo de proveedor: consume cuota como una petición normal.
@@ -227,18 +228,26 @@ export function registerSettingsRoutes(app: FastifyInstance, deps: SettingsRoute
     const quotas = effectiveSettings(deps.defaults, doc).quotas;
     try {
       await deps.quota.guard(ctx.userId, llmProvider, quotas).translate(TEST_INPUT, TEST_CTX);
-      return reply.send({ ok: true });
+      return reply.send({ ok: true } satisfies LlmTestOutcome);
     } catch (err) {
       if (err instanceof LlmLimitError) {
-        return reply.code(429).send({ error: "llm_limited", limit: err.reason });
+        return reply
+          .code(429)
+          .send({ error: "llm_limited", limit: err.reason } satisfies ErrorBody);
       }
       if (err instanceof ProviderError) {
-        if (err.code === "network") return reply.send({ ok: false, reason: "unreachable" });
-        if (err.code === "timeout") return reply.send({ ok: false, reason: "timeout" });
+        if (err.code === "network")
+          return reply.send({ ok: false, reason: "unreachable" } satisfies LlmTestOutcome);
+        if (err.code === "timeout")
+          return reply.send({ ok: false, reason: "timeout" } satisfies LlmTestOutcome);
         if (err.code === "http_error")
-          return reply.send({ ok: false, reason: "http_error", status: err.status ?? 0 });
+          return reply.send({
+            ok: false,
+            reason: "http_error",
+            status: err.status ?? 0,
+          } satisfies LlmTestOutcome);
       }
-      return reply.send({ ok: false, reason: "invalid_response" });
+      return reply.send({ ok: false, reason: "invalid_response" } satisfies LlmTestOutcome);
     }
   });
 }

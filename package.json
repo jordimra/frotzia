@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Chat frontend para jugar juegos Z-machine con dfrotz y capa LLM",
   "workspaces": [
+    "shared",
     "server",
     "client"
   ],
@@ -18,7 +19,7 @@
     "format:check": "prettier --check .",
     "test": "npm test --workspaces --if-present",
     "fixtures": "node scripts/fetch-fixtures.mjs",
-    "check": "npm run build --workspace server && node server/dist/check.js",
+    "check": "npm run build --workspace shared && npm run build --workspace server && node server/dist/check.js",
     "dev": "node scripts/dev.mjs",
     "deploy": "node scripts/deploy.mjs"
   },

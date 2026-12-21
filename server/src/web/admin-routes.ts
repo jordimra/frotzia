@@ -5,6 +5,15 @@
  */
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import type {
+  AdminSession,
+  AdminStatus,
+  AdminUser,
+  AdminSessionsListView,
+  ErrorBody,
+  RevokedResult,
+  UsersListView,
+} from "@frotzia/shared";
 import { isAdminUser, type AuthDeps } from "../auth/login.js";
 import type { AdminIdentity } from "../config.js";
 import type { UserDoc } from "../store/repositories.js";
@@ -16,18 +25,6 @@ export interface AdminRouteDeps {
   readonly auth: AuthDeps & { publicOrigin: string };
   /** Si el despliegue tiene LLM configurado (panel de estado; nunca se exponen secretos). */
   readonly llmConfigured: boolean;
-}
-
-/** Vista pública de un usuario para el panel: sin secretos ni tokens de sesión. */
-interface UserView {
-  id: string;
-  provider: string;
-  name: string | null;
-  email: string | null;
-  /** Estado efectivo: flag en BD o allowlist. */
-  isAdmin: boolean;
-  /** Si es administrador por la allowlist de configuración (no se degrada por BD). */
-  allowlisted: boolean;
 }
 
 /**
@@ -54,7 +51,8 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
   const allowlisted = (provider: string, externalId: string): boolean =>
     admins.some((a) => a.provider === provider && a.externalId === externalId);
 
-  const userView = (u: UserDoc): UserView => ({
+  /** Vista pública de un usuario para el panel: sin secretos ni tokens de sesión. */
+  const userView = (u: UserDoc): AdminUser => ({
     id: u._id,
     provider: u.provider,
     name: u.name ?? null,
@@ -66,7 +64,7 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
   // Listado de usuarios con su estado de administrador efectivo.
   app.get("/admin/users", { preHandler: [auth, requireAdmin] }, async () => {
     const users = await repos.users.list();
-    return { users: users.map(userView) };
+    return { users: users.map(userView) } satisfies UsersListView;
   });
 
   // Promoción y degradación con salvaguardas (D3): sin auto-degradación, sin tocar la
@@ -82,24 +80,28 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
       if (!body.ok) return reply;
       const target = await repos.users.findById(req.params.id);
       if (!target) {
-        return reply.code(404).send({ error: "not_found", message: "usuario no encontrado" });
+        return reply
+          .code(404)
+          .send({ error: "not_found", message: "usuario no encontrado" } satisfies ErrorBody);
       }
       if (!body.data.isAdmin) {
         if (target._id === req.auth!.userId) {
-          return reply
-            .code(409)
-            .send({ error: "self_demotion", message: "no puedes degradarte a ti mismo" });
+          return reply.code(409).send({
+            error: "self_demotion",
+            message: "no puedes degradarte a ti mismo",
+          } satisfies ErrorBody);
         }
         if (allowlisted(target.provider, target.externalId)) {
           return reply.code(409).send({
             error: "allowlisted_admin",
             message: "el usuario es administrador por la allowlist de configuración",
-          });
+          } satisfies ErrorBody);
         }
         if (leavesNoAdmins(await repos.users.list(), target._id, admins)) {
-          return reply
-            .code(409)
-            .send({ error: "last_admin", message: "la instalación quedaría sin administradores" });
+          return reply.code(409).send({
+            error: "last_admin",
+            message: "la instalación quedaría sin administradores",
+          } satisfies ErrorBody);
         }
       }
       await repos.users.setAdmin(target._id, body.data.isAdmin);
@@ -121,10 +123,11 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
           provider: u?.provider ?? null,
           userName: u?.name ?? null,
           userEmail: u?.email ?? null,
-          expiresAt: s.expiresAt,
-        };
+          // La caducidad viaja serializada como ISO 8601 (idéntico al stringify histórico del Date).
+          expiresAt: s.expiresAt.toISOString(),
+        } satisfies AdminSession;
       }),
-    };
+    } satisfies AdminSessionsListView;
   });
 
   app.delete<{ Params: { id: string } }>(
@@ -146,9 +149,11 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
     async (req, reply) => {
       const user = await repos.users.findById(req.params.id);
       if (!user) {
-        return reply.code(404).send({ error: "not_found", message: "usuario no encontrado" });
+        return reply
+          .code(404)
+          .send({ error: "not_found", message: "usuario no encontrado" } satisfies ErrorBody);
       }
-      return { revoked: await repos.authSessions.deleteByUser(user._id) };
+      return { revoked: await repos.authSessions.deleteByUser(user._id) } satisfies RevokedResult;
     },
   );
 
@@ -169,6 +174,6 @@ export function registerAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps):
       saves,
       version: VERSION,
       llmConfigured: deps.llmConfigured,
-    };
+    } satisfies AdminStatus;
   });
 }

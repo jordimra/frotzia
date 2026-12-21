@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import { randomUUID } from "node:crypto";
+import type { ErrorBody } from "@frotzia/shared";
 import {
   Interpreter,
   InterpreterError,
@@ -59,11 +60,6 @@ function withHeaderRedaction(
   if (typeof logger !== "object" || logger === null) return logger;
   const paths = [...new Set([...redactPathsOf(logger.redact), ...REDACTED_HEADER_PATHS])];
   return { ...logger, redact: { paths, censor: "[redacted]" } };
-}
-
-interface ErrorBody {
-  error: string;
-  message: string;
 }
 
 const SESSION_PARAMS = {

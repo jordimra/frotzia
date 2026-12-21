@@ -1,337 +1,63 @@
 import type { SseEvent } from "./sse.js";
 import { splitSseEvents } from "./sse.js";
-
-export interface Me {
-  readonly id: string;
-  readonly provider: string;
-  readonly name: string;
-  readonly email: string;
-  readonly uiLanguage: string;
-  readonly isAdmin: boolean;
-  readonly csrfToken: string;
-}
-
-export interface GameItem {
-  readonly id: string;
-  readonly title: string;
-  /** false si el juego no admite guardado: se juega sin saves. */
-  readonly savesSupported: boolean;
-  /** Versión de la máquina Z de la cabecera. */
-  readonly version: number;
-  /** Release de la cabecera. */
-  readonly release: number;
-  /** Descripción del manifiesto (add-game-library, D6); ausente si no se declara. */
-  readonly description?: string;
-  /**
-   * Entradas de introducción curadas en el manifiesto (admin-game-intro-inputs); ausentes si no
-   * se declaran. Cada entrada es una línea enviada al juego tras la introducción ("" = Enter).
-   */
-  readonly introInputs?: readonly string[];
-  /** Idioma del juego fijado en BD; null si todavía no se conoce (add-admin-panel: sección Partidas). */
-  readonly gameLanguage: string | null;
-  /** Estado de la detección/fijación del idioma del juego. */
-  readonly languageStatus: string;
-  /** Verbo de guardar vigente del juego (administrable desde el panel). */
-  readonly saveVerb: string;
-  /**
-   * true si el juego está deshabilitado (disable-games-from-admin). Solo presente en el listado
-   * de administración (`GET /admin/games`): el catálogo público lo oculta.
-   */
-  readonly disabled?: boolean;
-}
-
-export interface SessionSummary {
-  readonly id: string;
-  readonly gameId: string;
-  /** Título efectivo (redesign-main-layout, D4): el personalizado si existe, si no el del juego. */
-  readonly title: string;
-  readonly activeTurn: number;
-  readonly lastActivityAt: string;
-  /** true si la partida está fijada (subsección «Fijados» del panel lateral). */
-  readonly pinned: boolean;
-  /** true si la partida está archivada (subsección «Partidas archivadas», add-session-archive D2). */
-  readonly archived: boolean;
-  /** false si la partida terminó y no puede continuarse. */
-  readonly continuable: boolean;
-  /** true si el juego de la partida está deshabilitado: solo lectura (disable-games-from-admin). */
-  readonly readOnly: boolean;
-  /** false si el juego no admite guardado (disable-games-from-admin, D4): sin saves. */
-  readonly savesSupported: boolean;
-}
-
-/** Coincidencia de búsqueda global (add-global-search): partida con título efectivo y extracto. */
-export interface SessionSearchResult {
-  readonly id: string;
-  readonly gameId: string;
-  readonly title: string;
-  readonly lastActivityAt: string;
-  /** Extracto del primer turno coincidente; ausente si solo coincidió el título. */
-  readonly excerpt?: string;
-}
-
-/** Detalle de un juego del catálogo (add-game-library, D2): cabecera Z-machine y manifiesto. */
-export interface GameDetail {
-  readonly id: string;
-  readonly title: string;
-  /** Versión de la máquina Z de la cabecera. */
-  readonly version: number;
-  /** Release de la cabecera. */
-  readonly release: number;
-  /** Descripción del manifiesto (add-game-library, D6); ausente si no se declara. */
-  readonly description?: string;
-  readonly savesSupported: boolean;
-  readonly gameLanguage: string | null;
-}
-
-export interface TurnView {
-  readonly number: number;
-  readonly input: string;
-  /** Comando enviado a dfrotz; puede diferir de `input` (normalización, traducción). */
-  readonly command: string;
-  readonly rawOutput: string;
-  readonly styledOutput: string | null;
-  readonly fallbackReason: string | null;
-}
-
-/** Estado de la preparación de una partida (fix-new-game-startup-and-header-title, D1). */
-export type SessionStatus = "creating" | "ready" | "failed";
-
-export interface SessionDetail {
-  readonly id: string;
-  readonly gameId: string;
-  readonly playerLanguage: string;
-  /** Idioma del juego de la partida: `auto` o código ISO 639-1 (add-session-game-language). */
-  readonly gameLanguage: string;
-  /**
-   * Idioma efectivo resuelto (show-effective-game-language-on-auto): el override de la partida si
-   * no es `auto` y, si no, el del juego; `null` si todavía no se conoce.
-   */
-  readonly effectiveGameLanguage: string | null;
-  readonly stylingEnabled: boolean;
-  /** Normalización conversacional de la entrada (add-input-normalization, D2). */
-  readonly normalizationEnabled: boolean;
-  /** false si el juego no admite guardado: no hay edición ni rehidratación. */
-  readonly savesSupported: boolean;
-  /** true si el juego de la partida está deshabilitado: solo lectura (disable-games-from-admin). */
-  readonly readOnly: boolean;
-  /** true si la partida terminó y no admite más turnos. */
-  readonly finished: boolean;
-  readonly status: SessionStatus;
-  /** Código identificable del fallo de preparación cuando `status` es `failed`. */
-  readonly statusError?: string;
-  readonly activeTurn: number;
-  readonly turns: readonly TurnView[];
-}
-
-export interface NoticeView {
-  readonly code: string;
-  readonly severity: "info" | "warning" | "error";
-  readonly activeTurn: number;
-}
-
-export interface TurnResult {
-  readonly kind: "turn";
-  readonly ok: boolean;
-  readonly turnNumber: number;
-  readonly rawOutput: string;
-  readonly styledOutput: string | null;
-  readonly fallbackReason: string | null;
-  readonly notices: readonly NoticeView[];
-}
-
-/** Candidata de desambiguación: comando en el idioma del juego, texto en el del jugador. */
-export interface AlternativeOption {
-  readonly command: string;
-  readonly display: string;
-}
-
-export interface ClarifyResult {
-  readonly kind: "clarify";
-  readonly alternatives: readonly AlternativeOption[];
-}
-
-export interface MetaResult {
-  readonly kind: "meta";
-  readonly command: string;
-}
-
-export type InputResult = TurnResult | ClarifyResult | MetaResult;
-
-/** Resultado de la edición de un mensaje: el turno reejecutado y los avisos de la operación. */
-export interface EditResult {
-  readonly turn: TurnResult;
-  readonly notices: readonly NoticeView[];
-}
+import type {
+  AdminSession,
+  AdminStatus,
+  AdminUser,
+  EditOutcome,
+  GameDetail,
+  GameItem,
+  IfdbGame,
+  IfdbSearchResultsView,
+  InputResult,
+  IntroFinal,
+  LlmTestCandidate,
+  LlmTestOutcome,
+  MeView as Me,
+  SessionDetail,
+  SessionSearchResult,
+  SessionSummary,
+  SettingsPatchPayload,
+  SettingsView as MySettings,
+} from "@frotzia/shared";
 
 /**
- * Resultado de una edición: el turno reejecutado o la desambiguación de la entrada (la partida
- * no cambió y el usuario elige entre las alternativas como entrada normal).
- * fix-edit-input-translation, D4.
+ * El cliente consume los contratos compartidos (add-shared-api-contracts, D1): `api.ts` reexporta
+ * los tipos bajo los nombres históricos, de modo que el grafo de importaciones y los tests no
+ * cambian. Solo se usan tipos (`import type` / `export type`): no hay validación en runtime de
+ * producción y el bundle del cliente no incluye `@frotzia/shared`.
  */
-export type EditOutcome = EditResult | ClarifyResult;
-
-/**
- * Terminal de la intro (`final` del stream): la vista del turno 0 con sus avisos
- * (notify-detected-game-language: la detección puede fijar el idioma en el turno 0).
- */
-export interface IntroFinal {
-  readonly number: number;
-  readonly input: string;
-  readonly rawOutput: string;
-  readonly styledOutput: string | null;
-  readonly fallbackReason: string | null;
-  readonly notices: readonly NoticeView[];
-}
-
-/** Proveedor LLM disponible en el diálogo de ajustes. */
-export type LlmProviderKind = "openai" | "ollama";
-
-/** Vista de ajustes del usuario (GET/PATCH /me/settings). La clave nunca se expone: solo `hasApiKey`. */
-export interface MySettings {
-  readonly uiLanguage: string;
-  readonly llm: {
-    readonly provider: LlmProviderKind;
-    readonly baseUrl: string | null;
-    readonly model: string | null;
-    readonly timeoutMs: number;
-    readonly hasApiKey: boolean;
-  };
-  readonly thresholds: {
-    readonly gameLangMinTextChars: number;
-    readonly gameLangConfidence: number;
-    readonly inputTranslationConfidence: number;
-  };
-  readonly quotas: {
-    readonly requestsPerMinute: number;
-    readonly dailyTokenBudget: number;
-  };
-}
-
-/**
- * Parche de ajustes: por campo, valor = guardar override, `null` = eliminar el override
- * (vuelve al valor del despliegue), ausente = sin cambios.
- */
-export interface SettingsPatchPayload {
-  readonly uiLanguage?: string;
-  readonly llm?: {
-    readonly provider?: LlmProviderKind | null;
-    readonly baseUrl?: string | null;
-    readonly model?: string | null;
-    readonly apiKey?: string | null;
-    readonly timeoutMs?: number | null;
-  };
-  readonly thresholds?: {
-    readonly gameLangMinTextChars?: number | null;
-    readonly gameLangConfidence?: number | null;
-    readonly inputTranslationConfidence?: number | null;
-  };
-  readonly quotas?: {
-    readonly requestsPerMinute?: number | null;
-    readonly dailyTokenBudget?: number | null;
-  };
-}
-
-/** Candidatos de la prueba de conexión: valores sin guardar, todos opcionales. */
-export interface LlmTestCandidate {
-  readonly provider?: LlmProviderKind;
-  readonly baseUrl?: string;
-  readonly model?: string;
-  readonly apiKey?: string;
-  readonly timeoutMs?: number;
-}
-
-/** Usuario en el panel de administración: estado efectivo de administrador y su origen. */
-export interface AdminUser {
-  readonly id: string;
-  readonly provider: string;
-  readonly name: string | null;
-  readonly email: string | null;
-  /** true si es administrador por flag en BD o por la allowlist de configuración. */
-  readonly isAdmin: boolean;
-  /** true si la allowlist le concede admin: no se degrada por BD. */
-  readonly allowlisted: boolean;
-}
-
-/**
- * Sesión activa en el panel de administración. `id` es el tokenHash (unidireccional: no permite
- * autenticarse). El modelo de sesión no guarda dispositivo ni IP.
- */
-export interface AdminSession {
-  readonly id: string;
-  readonly userId: string;
-  readonly provider: string | null;
-  readonly userName: string | null;
-  readonly userEmail: string | null;
-  readonly expiresAt: string;
-}
-
-/** Estado del sistema (GET /admin/status): solo lectura, sin secretos. */
-export interface AdminStatus {
-  readonly users: number;
-  readonly games: number;
-  readonly playSessions: number;
-  readonly turns: number;
-  readonly saves: number;
-  readonly version: string;
-  readonly llmConfigured: boolean;
-}
-
-/** Resultado de búsqueda en IFDB (add-ifdb-download): juego del catálogo comunitario. */
-export interface IfdbSearchResult {
-  readonly tuid: string;
-  readonly title: string;
-  readonly author: string;
-  readonly devsys: string;
-  /** Año de publicación; null si IFDB no lo declara (enrich-ifdb-data). */
-  readonly year: string | null;
-  /** Valoración en estrellas (0–5, enteros o medios); null sin valoraciones. */
-  readonly rating: number | null;
-}
-
-/** Opción de descarga de una ficha de IFDB; `downloadable` lo decide la política del servidor. */
-export interface IfdbDownloadOption {
-  readonly title: string | null;
-  readonly format: string | null;
-  /** URL del fichero: se muestra como referencia externa cuando no es descargable. */
-  readonly url: string;
-  readonly downloadable: boolean;
-}
-
-/** Ficha de un juego de IFDB con sus opciones de descarga (proxy del servidor). */
-export interface IfdbGame {
-  readonly tuid: string;
-  readonly title: string;
-  readonly author: string;
-  readonly format: string | null;
-  /** Descripción bibliográfica; solo existe si IFDB la declara (admin-game-curation). */
-  readonly description?: string | undefined;
-  /** Serie, año de primera publicación, género e idioma; null si IFDB no los declara. */
-  readonly series: string | null;
-  readonly firstPublished: string | null;
-  readonly genre: string | null;
-  readonly language: string | null;
-  /** Etiquetas del listado; vacía si no hay ninguna. */
-  readonly tags: readonly string[];
-  /** URL de la portada; null si el juego no tiene portada. */
-  readonly coverArtUrl: string | null;
-  /** Valoración en estrellas (0–5, enteros o medios); null sin valoraciones. */
-  readonly rating: number | null;
-  /** Número total de valoraciones; 0 si ninguna. */
-  readonly ratingCount: number;
-  readonly downloads: readonly IfdbDownloadOption[];
-}
-
-export type LlmTestReason =
-  "not_configured" | "unreachable" | "timeout" | "http_error" | "invalid_response";
-
-/**
- * Resultado de la prueba de conexión: éxito o fallo tipificado (sin secretos). `status` sólo
- * acompaña a `http_error` (D3 del cambio distinguish-llm-test-failures).
- */
-export type LlmTestOutcome =
-  | { readonly ok: true }
-  | { readonly ok: false; readonly reason: Exclude<LlmTestReason, "http_error"> }
-  | { readonly ok: false; readonly reason: "http_error"; readonly status: number };
+export type { MeView as Me } from "@frotzia/shared";
+export type { SettingsView as MySettings } from "@frotzia/shared";
+export type {
+  AdminSession,
+  AdminStatus,
+  AdminUser,
+  AlternativeOption,
+  ClarifyResult,
+  EditOutcome,
+  EditResult,
+  GameDetail,
+  GameItem,
+  IfdbDownloadOption,
+  IfdbGame,
+  IfdbSearchResult,
+  InputResult,
+  IntroFinal,
+  LlmProviderKind,
+  LlmTestCandidate,
+  LlmTestOutcome,
+  LlmTestReason,
+  MetaResult,
+  NoticeView,
+  SessionDetail,
+  SessionSearchResult,
+  SessionStatus,
+  SessionSummary,
+  SettingsPatchPayload,
+  TurnResult,
+  TurnView,
+} from "@frotzia/shared";
 
 export class ApiError extends Error {
   constructor(
@@ -402,7 +128,7 @@ export const api = {
   getGame: (gameId: string) => request<GameDetail>("GET", `/games/${encodeURIComponent(gameId)}`),
   /** Búsqueda de juegos en IFDB (add-ifdb-download): el servidor consulta la API pública. */
   searchIfdb: (q: string) =>
-    request<{ results: IfdbSearchResult[] }>("GET", `/ifdb/search?q=${encodeURIComponent(q)}`),
+    request<IfdbSearchResultsView>("GET", `/ifdb/search?q=${encodeURIComponent(q)}`),
   /** Ficha de un juego de IFDB con sus opciones de descarga. */
   getIfdbGame: (tuid: string) =>
     request<IfdbGame>("GET", `/ifdb/games/${encodeURIComponent(tuid)}`),

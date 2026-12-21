@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { AuthProvidersView, ErrorBody, MeView, UiLanguageResult } from "@frotzia/shared";
 import {
   beginLogin,
   completeDevLogin,
@@ -50,15 +51,22 @@ export function authenticate(deps: AuthDeps & { publicOrigin: string }) {
     const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
     const session = await resolveSession(deps.repos, token, deps.ttlDays, deps.now?.());
     if (!session) {
-      return reply.code(401).send({ error: "unauthorized", message: "sesión no válida" });
+      return reply
+        .code(401)
+        .send({ error: "unauthorized", message: "sesión no válida" } satisfies ErrorBody);
     }
     const user = await deps.repos.users.findById(session.userId);
-    if (!user) return reply.code(401).send({ error: "unauthorized", message: "sesión no válida" });
+    if (!user)
+      return reply
+        .code(401)
+        .send({ error: "unauthorized", message: "sesión no válida" } satisfies ErrorBody);
 
     if (!SAFE_METHODS.has(req.method)) {
       const csrf = req.headers["x-csrf-token"];
       if (req.headers.origin !== deps.publicOrigin || csrf !== session.csrfToken) {
-        return reply.code(403).send({ error: "csrf", message: "petición rechazada" });
+        return reply
+          .code(403)
+          .send({ error: "csrf", message: "petición rechazada" } satisfies ErrorBody);
       }
     }
     req.auth = {
@@ -74,7 +82,9 @@ export function authenticate(deps: AuthDeps & { publicOrigin: string }) {
 /** Solo administradores (7.4). Debe ir después de `authenticate`. */
 export async function requireAdmin(req: FastifyRequest, reply: FastifyReply): Promise<void> {
   if (!req.auth?.isAdmin) {
-    await reply.code(403).send({ error: "forbidden", message: "requiere administrador" });
+    await reply
+      .code(403)
+      .send({ error: "forbidden", message: "requiere administrador" } satisfies ErrorBody);
   }
 }
 
@@ -103,15 +113,19 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     deps.loginMethods ?? (Object.keys(deps.providers) as ProviderName[]);
 
   // Métodos de inicio de sesión activos. Pública: sin secretos ni ids de cliente (add-local-dev-onboarding).
-  app.get("/auth/providers", async () => ({ methods: [...methods] }));
+  app.get("/auth/providers", async () => ({ methods: [...methods] }) satisfies AuthProvidersView);
 
   app.get<{ Params: { provider: string } }>("/auth/:provider/login", async (req, reply) => {
     if (!isProviderName(req.params.provider)) {
-      return reply.code(404).send({ error: "unknown_provider", message: "proveedor no soportado" });
+      return reply
+        .code(404)
+        .send({ error: "unknown_provider", message: "proveedor no soportado" } satisfies ErrorBody);
     }
     const started = await beginLogin(deps, req.params.provider);
     if (!started) {
-      return reply.code(404).send({ error: "unknown_provider", message: "proveedor no soportado" });
+      return reply
+        .code(404)
+        .send({ error: "unknown_provider", message: "proveedor no soportado" } satisfies ErrorBody);
     }
     reply.header(
       "set-cookie",
@@ -124,9 +138,10 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     "/auth/:provider/callback",
     async (req, reply) => {
       if (!isProviderName(req.params.provider)) {
-        return reply
-          .code(404)
-          .send({ error: "unknown_provider", message: "proveedor no soportado" });
+        return reply.code(404).send({
+          error: "unknown_provider",
+          message: "proveedor no soportado",
+        } satisfies ErrorBody);
       }
       const { code, state } = req.query;
       if (!code || !state) {
@@ -158,18 +173,24 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     app.post<{ Body: { name?: unknown } }>("/auth/dev/login", async (req, reply) => {
       // Sin sesión todavía: la protección CSRF se reduce a exigir el Origin propio.
       if (req.headers.origin !== deps.publicOrigin) {
-        return reply.code(403).send({ error: "csrf", message: "petición rechazada" });
+        return reply
+          .code(403)
+          .send({ error: "csrf", message: "petición rechazada" } satisfies ErrorBody);
       }
       const name = req.body?.name;
       if (typeof name !== "string") {
-        return reply.code(400).send({ error: "invalid_name", message: "nombre no válido" });
+        return reply
+          .code(400)
+          .send({ error: "invalid_name", message: "nombre no válido" } satisfies ErrorBody);
       }
       const result = await completeDevLogin(deps, {
         name,
         acceptLanguage: req.headers["accept-language"],
       });
       if (!result.ok) {
-        return reply.code(400).send({ error: "invalid_name", message: "nombre no válido" });
+        return reply
+          .code(400)
+          .send({ error: "invalid_name", message: "nombre no válido" } satisfies ErrorBody);
       }
       reply.header(
         "set-cookie",
@@ -198,7 +219,7 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
       uiLanguage: ctx.user.uiLanguage,
       isAdmin: ctx.isAdmin,
       csrfToken: ctx.csrfToken,
-    };
+    } satisfies MeView;
   });
 
   // userId del cuerpo se ignora: solo cuenta el usuario de la sesión.
@@ -208,10 +229,12 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthRouteDeps): v
     async (req, reply) => {
       const lang = req.body?.uiLanguage;
       if (!isSupportedLanguage(lang)) {
-        return reply.code(400).send({ error: "invalid_language", message: "idioma no soportado" });
+        return reply
+          .code(400)
+          .send({ error: "invalid_language", message: "idioma no soportado" } satisfies ErrorBody);
       }
       await deps.repos.users.setUiLanguage(req.auth!.userId, lang);
-      return { uiLanguage: lang };
+      return { uiLanguage: lang } satisfies UiLanguageResult;
     },
   );
 }

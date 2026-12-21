@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
+import type { ErrorBody } from "@frotzia/shared";
 
 /** Prefijos que pertenecen a la API: nunca reciben el index.html del cliente. */
 const API_PREFIXES = ["/auth", "/me", "/games", "/sessions", "/admin", "/health", "/dev", "/e2e"];
@@ -24,6 +25,8 @@ export async function registerClient(app: FastifyInstance, distDir: string): Pro
     if (req.method === "GET" && !isApiPath(req.url)) {
       return reply.type("text/html; charset=utf-8").sendFile("index.html");
     }
-    return reply.code(404).send({ error: "not_found", message: "ruta no encontrada" });
+    return reply
+      .code(404)
+      .send({ error: "not_found", message: "ruta no encontrada" } satisfies ErrorBody);
   });
 }

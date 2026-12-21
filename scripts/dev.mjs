@@ -1,4 +1,5 @@
-// Arranque de desarrollo (npm run dev): compila una vez, y después vigila servidor y cliente.
+// Arranque de desarrollo (npm run dev): compila una vez, y después vigila los tres paquetes.
+//   - tsc -w de shared (shared/dist se regenera con cada cambio en shared/src).
 //   - tsc -w del servidor (server/dist se regenera con cada cambio en server/src).
 //   - vite build --watch del cliente (client/dist se regenera con cada cambio en client/src).
 //   - node --watch server/dist/index.js, que se reinicia al cambiar server/dist.
@@ -11,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const sharedDir = join(root, "shared");
 const serverDir = join(root, "server");
 const clientDir = join(root, "client");
 const clientDist = join(clientDir, "dist");
@@ -33,7 +35,9 @@ const run = (label, args, cwd) => {
   }
 };
 
-// Primera compilación síncrona: node --watch no debe arrancar sin server/dist.
+// Primera compilación síncrona: node --watch no debe arrancar sin server/dist, y el servidor
+// necesita shared/dist (tipos y runtime de @frotzia/shared) para compilar.
+run("compilando shared", [tscBin, "-p", "tsconfig.json"], sharedDir);
 run("compilando servidor", [tscBin, "-p", "tsconfig.json"], serverDir);
 run("compilando cliente", [viteBin, "build"], clientDir);
 
@@ -63,6 +67,9 @@ function shutdown(code) {
   setTimeout(() => process.exit(code), 500).unref();
 }
 
+start("tsc -w shared", [tscBin, "-p", "tsconfig.json", "--watch", "--preserveWatchOutput"], {
+  cwd: sharedDir,
+});
 start("tsc -w", [tscBin, "-p", "tsconfig.json", "--watch", "--preserveWatchOutput"], {
   cwd: serverDir,
 });

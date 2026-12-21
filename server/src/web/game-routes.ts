@@ -10,6 +10,32 @@ import { basename, join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { MongoClient } from "mongodb";
+import type {
+  ArchivedResult,
+  ClarifyResult,
+  EditResult,
+  ErrorBody,
+  ErrorNotices,
+  GameDetail,
+  GameDisabledResult,
+  GameItem,
+  GameLanguageUpdate,
+  GamesListView,
+  IntroFinal,
+  MetaResult,
+  SaveImportResult,
+  SessionCreated,
+  SessionDetail,
+  SessionSearchResult,
+  SessionSearchResultsView,
+  SessionSettingsPatch,
+  SessionSummary,
+  SessionsListView,
+  TitleResult,
+  TurnFailure,
+  TurnResult,
+  TurnView,
+} from "@frotzia/shared";
 import type { AuthDeps } from "../auth/login.js";
 import { isSupportedLanguage } from "../auth/languages.js";
 import type { CatalogGame } from "../game/catalog.js";
@@ -202,7 +228,9 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     (await deps.repos.games.findById(gameId))?.disabled === true;
   /** Respuesta 409 de las mutaciones sobre partidas de juegos deshabilitados (D3). */
   const replyGameDisabled = (reply: FastifyReply): FastifyReply =>
-    reply.code(409).send({ error: "game_disabled", message: "juego deshabilitado" });
+    reply
+      .code(409)
+      .send({ error: "game_disabled", message: "juego deshabilitado" } satisfies ErrorBody);
   const saveDirOf = (sid: string) => join(deps.saveTmpDir, sid);
 
   /** Partida del usuario autenticado o null (se responde 404 para ajenas e inexistentes). */
@@ -213,7 +241,9 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     const id = idSchema.safeParse((req.params as { id: string }).id);
     const doc = id.success ? await deps.repos.playSessions.findById(id.data) : null;
     if (!doc || doc.userId !== req.auth!.userId) {
-      await reply.code(404).send({ error: "not_found", message: "partida no encontrada" });
+      await reply
+        .code(404)
+        .send({ error: "not_found", message: "partida no encontrada" } satisfies ErrorBody);
       return null;
     }
     return doc;
@@ -287,7 +317,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         gameId: doc._id,
         gameLanguage,
         saveVerb: body.data.saveVerb ?? doc.saveVerb,
-      });
+      } satisfies GameLanguageUpdate);
     },
   );
 
@@ -307,7 +337,10 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       const doc = await deps.repos.games.findById(req.params.gameId);
       if (!doc) return unknownGameReply(reply);
       await deps.repos.games.setDisabled(doc._id, body.data.disabled);
-      return reply.send({ gameId: doc._id, disabled: body.data.disabled });
+      return reply.send({
+        gameId: doc._id,
+        disabled: body.data.disabled,
+      } satisfies GameDisabledResult);
     },
   );
 
@@ -377,19 +410,20 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
   );
 
   /** Vista compartida de un juego del catálogo (GET /games y GET /admin/games, disable-games-from-admin D2). */
-  const gameView = (g: CatalogGame, doc: GameDoc | null) => ({
-    id: g.gameId,
-    title: g.title,
-    savesSupported: g.saves,
-    version: g.header.version,
-    release: g.header.release,
-    ...(g.description !== undefined ? { description: g.description } : {}),
-    // Las entradas de introducción viajan solo cuando se declaran (admin-game-intro-inputs).
-    ...(g.introInputs.length > 0 ? { introInputs: g.introInputs } : {}),
-    gameLanguage: doc?.gameLanguage.code ?? null,
-    languageStatus: doc?.status ?? "pending",
-    saveVerb: doc?.saveVerb ?? SAVE_VERB,
-  });
+  const gameView = (g: CatalogGame, doc: GameDoc | null) =>
+    ({
+      id: g.gameId,
+      title: g.title,
+      savesSupported: g.saves,
+      version: g.header.version,
+      release: g.header.release,
+      ...(g.description !== undefined ? { description: g.description } : {}),
+      // Las entradas de introducción viajan solo cuando se declaran (admin-game-intro-inputs).
+      ...(g.introInputs.length > 0 ? { introInputs: g.introInputs } : {}),
+      gameLanguage: doc?.gameLanguage.code ?? null,
+      languageStatus: doc?.status ?? "pending",
+      saveVerb: doc?.saveVerb ?? SAVE_VERB,
+    }) satisfies GameItem;
 
   // Listado de administración (disable-games-from-admin, D2): incluye los deshabilitados con su
   // flag para poder reactivarlos; el catálogo público los oculta.
@@ -400,7 +434,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         const doc = docs[i] ?? null;
         return { ...gameView(g, doc), disabled: doc?.disabled === true };
       }),
-    };
+    } satisfies GamesListView;
   });
 
   app.get("/games", { preHandler: auth }, async () => {
@@ -415,7 +449,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         if (doc?.disabled === true) return [];
         return [gameView(g, doc)];
       }),
-    };
+    } satisfies GamesListView;
   });
 
   // Detalle de un juego (add-game-library, D2): versión y release de la cabecera Z-machine y la
@@ -435,7 +469,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         ...(game.description !== undefined ? { description: game.description } : {}),
         savesSupported: game.saves,
         gameLanguage: doc?.gameLanguage.code ?? null,
-      };
+      } satisfies GameDetail;
     },
   );
 
@@ -487,7 +521,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       stylingEnabled: Boolean(deps.stylingFor),
       normalizationEnabled: body.data.normalizationEnabled,
       savesSupported: game.saves,
-    });
+    } satisfies SessionCreated);
   });
 
   app.get<{ Querystring: { limit?: string; offset?: string } }>(
@@ -516,23 +550,27 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       const gameDocs = await Promise.all(gameIds.map((id) => deps.repos.games.findById(id)));
       const disabledGames = new Set(gameIds.filter((_, i) => gameDocs[i]?.disabled === true));
       return {
-        sessions: list.map((s) => ({
-          id: s._id,
-          gameId: s.gameId,
-          // Título efectivo (redesign-main-layout, D4): el personalizado o el del juego del catálogo.
-          title: sessionTitle(s, gameById(s.gameId)?.title ?? s.gameId),
-          activeTurn: s.activeTurn,
-          lastActivityAt: s.lastActivityAt,
-          pinned: isSessionPinned(s),
-          // Estado archivado (add-session-archive, D1): el sidebar agrupa las archivadas aparte.
-          archived: isSessionArchived(s),
-          // Con guardado la partida siempre se puede rehidratar; sin guardado solo si no terminó.
-          continuable: gameById(s.gameId)?.saves !== false ? true : s.finished !== true,
-          // La partida es de solo lectura si su juego está deshabilitado (disable-games-from-admin).
-          readOnly: disabledGames.has(s.gameId),
-          savesSupported: gameById(s.gameId)?.saves !== false,
-        })),
-      };
+        sessions: list.map(
+          (s) =>
+            ({
+              id: s._id,
+              gameId: s.gameId,
+              // Título efectivo (redesign-main-layout, D4): el personalizado o el del juego del catálogo.
+              title: sessionTitle(s, gameById(s.gameId)?.title ?? s.gameId),
+              activeTurn: s.activeTurn,
+              // La marca viaja serializada como ISO 8601 (idéntico al stringify histórico del Date).
+              lastActivityAt: s.lastActivityAt.toISOString(),
+              pinned: isSessionPinned(s),
+              // Estado archivado (add-session-archive, D1): el sidebar agrupa las archivadas aparte.
+              archived: isSessionArchived(s),
+              // Con guardado la partida siempre se puede rehidratar; sin guardado solo si no terminó.
+              continuable: gameById(s.gameId)?.saves !== false ? true : s.finished !== true,
+              // La partida es de solo lectura si su juego está deshabilitado (disable-games-from-admin).
+              readOnly: disabledGames.has(s.gameId),
+              savesSupported: gameById(s.gameId)?.saves !== false,
+            }) satisfies SessionSummary,
+        ),
+      } satisfies SessionsListView;
     },
   );
 
@@ -546,14 +584,18 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     if (!parsed.ok) return reply;
     const hits = await deps.repos.playSessions.searchByUser(req.auth!.userId, parsed.data.q);
     return {
-      results: hits.map((h) => ({
-        id: h.session._id,
-        gameId: h.session.gameId,
-        title: h.title,
-        lastActivityAt: h.session.lastActivityAt,
-        ...(h.excerpt !== undefined ? { excerpt: h.excerpt } : {}),
-      })),
-    };
+      results: hits.map(
+        (h) =>
+          ({
+            id: h.session._id,
+            gameId: h.session.gameId,
+            title: h.title,
+            // La marca viaja serializada como ISO 8601 (idéntico al stringify histórico del Date).
+            lastActivityAt: h.session.lastActivityAt.toISOString(),
+            ...(h.excerpt !== undefined ? { excerpt: h.excerpt } : {}),
+          }) satisfies SessionSearchResult,
+      ),
+    } satisfies SessionSearchResultsView;
   });
 
   app.get("/sessions/:id", { preHandler: auth }, async (req, reply) => {
@@ -581,7 +623,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       ...(session.statusError !== undefined ? { statusError: session.statusError } : {}),
       activeTurn: session.activeTurn,
       turns: turns.map((t) => turnView(t, suppress)),
-    });
+    } satisfies SessionDetail);
   });
 
   app.get<{ Params: { id: string }; Querystring: { stream?: string } }>(
@@ -643,9 +685,10 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       saveDirOf(session._id),
     );
     if (!outcome.ok)
-      return reply
-        .code(500)
-        .send({ error: "delete_failed", message: "no se pudo borrar la partida" });
+      return reply.code(500).send({
+        error: "delete_failed",
+        message: "no se pudo borrar la partida",
+      } satisfies ErrorBody);
     return reply.code(204).send();
   });
 
@@ -658,9 +701,10 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     });
     if (!body.ok) return reply;
     if (body.data.stylingEnabled === true && !deps.stylingFor) {
-      return reply
-        .code(409)
-        .send({ error: "styling_unavailable", message: "la estilización no está configurada" });
+      return reply.code(409).send({
+        error: "styling_unavailable",
+        message: "la estilización no está configurada",
+      } satisfies ErrorBody);
     }
     if (body.data.playerLanguage !== undefined) {
       await deps.repos.playSessions.setPlayerLanguage(session._id, body.data.playerLanguage);
@@ -684,7 +728,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       stylingEnabled: updated?.stylingEnabled,
       normalizationEnabled: updated ? sessionNormalizationEnabled(updated) : undefined,
       pinned: updated ? isSessionPinned(updated) : undefined,
-    });
+    } satisfies SessionSettingsPatch);
   });
 
   /**
@@ -700,7 +744,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     });
     if (!body.ok) return reply;
     await deps.repos.playSessions.setArchived(session._id, body.data.archived);
-    return reply.send({ archived: body.data.archived });
+    return reply.send({ archived: body.data.archived } satisfies ArchivedResult);
   });
 
   /** Cambia el título personalizado de la partida (redesign-main-layout, D4). */
@@ -710,9 +754,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     const body = titleBody.safeParse(req.body);
     const title = body.success ? body.data.title.trim() : "";
     if (title.length < 1 || title.length > 80)
-      return reply.code(400).send({ error: "invalid_request", message: "título no válido" });
+      return reply
+        .code(400)
+        .send({ error: "invalid_request", message: "título no válido" } satisfies ErrorBody);
     await deps.repos.playSessions.setCustomTitle(session._id, title);
-    return reply.send({ title });
+    return reply.send({ title } satisfies TitleResult);
   });
 
   // El import de saves sube bytes Quetzal crudos (add-save-export-import, D2): el cuerpo llega
@@ -734,7 +780,9 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     if (!session) return reply;
     const save = await deps.repos.saves.findLatest(session._id);
     if (!save)
-      return reply.code(404).send({ error: "not_found", message: "la partida no tiene save" });
+      return reply
+        .code(404)
+        .send({ error: "not_found", message: "la partida no tiene save" } satisfies ErrorBody);
     const bytes = new Uint8Array(save.data.buffer.subarray(0, save.data.length()));
     return reply
       .header("content-type", "application/octet-stream")
@@ -769,18 +817,22 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       });
       // Un juego sin soporte de guardado no admite importación (el cliente oculta la acción).
       if (game.saves === false)
-        return reply
-          .code(422)
-          .send({ error: SAVE_UNAVAILABLE, message: "esta partida no admite guardado" });
+        return reply.code(422).send({
+          error: SAVE_UNAVAILABLE,
+          message: "esta partida no admite guardado",
+        } satisfies ErrorBody);
       const body = req.body;
       if (!Buffer.isBuffer(body) || body.length === 0)
-        return reply.code(400).send({ error: "invalid_save", message: "save no válido" });
+        return reply
+          .code(400)
+          .send({ error: "invalid_save", message: "save no válido" } satisfies ErrorBody);
       // La validación IFhd precede a cualquier escritura: un save inválido deja la partida intacta.
       const check = checkSaveForStory(new Uint8Array(body), game.header);
       if (!check.ok)
-        return reply
-          .code(400)
-          .send({ error: "invalid_save", message: "save no válido para esta historia" });
+        return reply.code(400).send({
+          error: "invalid_save",
+          message: "save no válido para esta historia",
+        } satisfies ErrorBody);
       // El lock se toma retirando el proceso vivo (409 si hay una operación en curso). Si la
       // transacción falla, la partida queda como estaba; el proceso se reconstruirá en la
       // próxima operación desde el save que tuviera.
@@ -802,9 +854,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         );
       } catch (err) {
         if (err instanceof VersionConflictError)
-          return reply.code(409).send({ error: "busy", message: err.message });
+          return reply.code(409).send({ error: "busy", message: err.message } satisfies ErrorBody);
         log.error({ err }, "importación de save fallida");
-        return reply.code(500).send({ error: "internal", message: "no se pudo importar el save" });
+        return reply
+          .code(500)
+          .send({ error: "internal", message: "no se pudo importar el save" } satisfies ErrorBody);
       }
       // Arranque en caliente desde el save base: si falla, el reemplazo ya persistió y el
       // proceso se rehidratará en la próxima operación (con -L desde el save del turno 0).
@@ -813,7 +867,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       } catch (err) {
         log.error({ err }, "arranque tras importar fallido");
       }
-      return reply.send({ restored: true });
+      return reply.send({ restored: true } satisfies SaveImportResult);
     },
   );
 
@@ -826,7 +880,9 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     });
     if (!body.ok) return reply;
     if (body.data.input.length > deps.maxInputChars)
-      return reply.code(400).send({ error: "invalid_input", message: "entrada no válida" });
+      return reply
+        .code(400)
+        .send({ error: "invalid_input", message: "entrada no válida" } satisfies ErrorBody);
     const game = await routeGame(session.gameId);
     if (!game) return unknownGameReply(reply);
     // Partida de solo lectura: un juego deshabilitado no admite comandos (disable-games-from-admin, D3).
@@ -884,16 +940,19 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       });
       if (!body.ok) return reply;
       if (!Number.isInteger(n) || n < 1 || body.data.input.length > deps.maxInputChars)
-        return reply.code(400).send({ error: "invalid_request", message: "edición no válida" });
+        return reply
+          .code(400)
+          .send({ error: "invalid_request", message: "edición no válida" } satisfies ErrorBody);
       const game = await routeGame(session.gameId);
       if (!game) return unknownGameReply(reply);
       // Partida de solo lectura: editar exige escribir turnos nuevos (disable-games-from-admin, D3).
       if (await isGameDisabled(session.gameId)) return replyGameDisabled(reply);
       // Sin guardado no hay save desde el que reconstruir: la edición no es posible.
       if (!game.saves) {
-        return reply
-          .code(422)
-          .send({ error: SAVE_UNAVAILABLE, message: "esta partida no admite guardado" });
+        return reply.code(422).send({
+          error: SAVE_UNAVAILABLE,
+          message: "esta partida no admite guardado",
+        } satisfies ErrorBody);
       }
       // Log de la petición con el contexto de la partida: gameId/sessionId/userId en cada línea.
       const log = req.log.child({
@@ -925,7 +984,13 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
           return rejectedResolutionReply(resolution);
         }
         if (resolution.kind === "clarify") {
-          return { status: 200, body: { kind: "clarify", alternatives: resolution.alternatives } };
+          return {
+            status: 200,
+            body: {
+              kind: "clarify",
+              alternatives: resolution.alternatives,
+            } satisfies ClarifyResult,
+          };
         }
         const command = resolution.command;
         // La entrada registrada es el texto editado, aunque la resolución cambie el comando.
@@ -949,22 +1014,35 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
             log.error({ reason: edited.reason, turn: n }, "edición de turno fallida");
             return {
               status: editStatus(edited.reason),
-              body: { error: edited.reason, notices: [...pending, ...edited.notices] },
+              body: {
+                error: edited.reason,
+                notices: [...pending, ...edited.notices],
+              } satisfies ErrorNotices,
             };
           }
           slot.live = edited.live;
           // Con mismo idioma la cruda reejecutada se entrega sin aviso (D2).
           const suppress = rawNoticeSuppressed(gameLanguage, ctx.user.uiLanguage);
+          const editNotices = [
+            ...pending,
+            ...(normalizedFallback ? [notice("input_not_normalized", "info", n)] : []),
+            ...deliveredNotices(edited.notices, suppress),
+          ];
+          // Borde histórico: el rollback tuvo éxito pero el turno reejecutado falló. Se conserva
+          // la forma `{ turn: { ok: false, reason } }`; el cliente no lee `turn` en esta rama
+          // (solo refresca la conversación).
+          if (!edited.turn.ok) {
+            return {
+              status: 200,
+              body: { turn: { ok: false, reason: edited.turn.reason }, notices: editNotices },
+            };
+          }
           return {
             status: 200,
             body: {
-              turn: turnResult(edited.turn, suppress),
-              notices: [
-                ...pending,
-                ...(normalizedFallback ? [notice("input_not_normalized", "info", n)] : []),
-                ...deliveredNotices(edited.notices, suppress),
-              ],
-            },
+              turn: turnResultOk(edited.turn, suppress),
+              notices: editNotices,
+            } satisfies EditResult,
           };
         });
       };
@@ -1073,16 +1151,25 @@ async function handleInput(r: InputRequest): Promise<Reply> {
   const { deps, session, game, ctx, log } = r;
   const parsed = parseMetaCommand(r.input);
   if (parsed.kind === "unknown") {
-    return { status: 400, body: { error: "unknown_command", message: META_COMMAND_HELP } };
+    return {
+      status: 400,
+      body: { error: "unknown_command", message: META_COMMAND_HELP } satisfies ErrorBody,
+    };
   }
   if (parsed.kind === "meta" && parsed.command === "save") {
     const out = await confirmSaved(deps.repos, session._id);
-    return { status: 200, body: { kind: "meta", command: "save", notices: out.notices } };
+    return {
+      status: 200,
+      body: { kind: "meta", command: "save", notices: out.notices } satisfies MetaResult,
+    };
   }
   if (parsed.kind === "meta" && parsed.command === "restart" && !r.confirmed) {
     return {
       status: 409,
-      body: { error: "not_confirmed", message: "el reinicio requiere confirmación" },
+      body: {
+        error: "not_confirmed",
+        message: "el reinicio requiere confirmación",
+      } satisfies ErrorBody,
     };
   }
   if (parsed.kind === "meta") {
@@ -1092,7 +1179,10 @@ async function handleInput(r: InputRequest): Promise<Reply> {
         if (!game.saves) {
           return {
             status: 422,
-            body: { error: SAVE_UNAVAILABLE, message: "esta partida no admite guardado" },
+            body: {
+              error: SAVE_UNAVAILABLE,
+              message: "esta partida no admite guardado",
+            } satisfies ErrorBody,
           };
         }
         const out = await undoLastTurn(
@@ -1105,7 +1195,11 @@ async function handleInput(r: InputRequest): Promise<Reply> {
         else log.error({ reason: out.reason }, "deshacer fallido");
         return {
           status: out.ok ? 200 : 409,
-          body: { kind: "meta", command: "undo", notices: [...pending, ...out.notices] },
+          body: {
+            kind: "meta",
+            command: "undo",
+            notices: [...pending, ...out.notices],
+          } satisfies MetaResult,
         };
       }
       const out = await restartGame(
@@ -1127,7 +1221,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
           command: "restart",
           intro: out.ok ? out.introOutput : null,
           notices: [...pending, ...out.notices],
-        },
+        } satisfies MetaResult,
       };
     });
   }
@@ -1144,7 +1238,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
     // está en el idioma del juego; se sanea y se envía directa, sin llamada al LLM. Meta-comandos
     // y saneamiento siguen aplicándose.
     const sanitized = sanitizeCommand(r.input, deps.maxInputChars);
-    if (!sanitized.ok) return { status: 400, body: { error: sanitized.error } };
+    if (!sanitized.ok) return { status: 400, body: { error: sanitized.error } satisfies ErrorBody };
     command = sanitized.command;
     originalInput = sanitized.command;
   } else {
@@ -1154,7 +1248,10 @@ async function handleInput(r: InputRequest): Promise<Reply> {
       return rejectedResolutionReply(translation);
     }
     if (translation.kind === "clarify") {
-      return { status: 200, body: { kind: "clarify", alternatives: translation.alternatives } };
+      return {
+        status: 200,
+        body: { kind: "clarify", alternatives: translation.alternatives } satisfies ClarifyResult,
+      };
     }
     command = translation.command;
     originalInput = translation.sanitizedInput;
@@ -1199,7 +1296,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
           error: "session_ended",
           message: "esta partida ha terminado y no admite más turnos",
           notices: [...pending, ...turn.notices],
-        },
+        } satisfies ErrorNotices,
       };
     }
     // Con mismo idioma la cruda se entrega sin aviso (suppress-raw-notice-same-language, D2).
@@ -1216,17 +1313,23 @@ async function handleInput(r: InputRequest): Promise<Reply> {
         : []),
       ...deliveredNotices(turn.notices, suppress),
     ];
-    return {
-      status: turn.ok ? 200 : 500,
-      // El cuerpo de un turno fallido lleva `error`: el cliente necesita un código identificable
-      // (D4), no solo `reason` dentro de `kind: "turn"`.
-      body: {
-        kind: "turn",
-        ...(turn.ok ? {} : { error: turn.reason }),
-        ...turnResult(turn, suppress),
-        notices: notes,
-      },
-    };
+    // Ramas explícitas para tipar cada forma con su contrato: éxito (TurnResult) o fallo
+    // tipado (TurnFailure). El cuerpo de un turno fallido lleva `error`: el cliente necesita un
+    // código identificable (D4), no solo `reason` dentro de `kind: "turn"`.
+    const body = turn.ok
+      ? ({
+          kind: "turn",
+          ...turnResultOk(turn, suppress),
+          notices: notes,
+        } satisfies TurnResult)
+      : ({
+          kind: "turn",
+          error: turn.reason,
+          ok: false,
+          reason: turn.reason,
+          notices: notes,
+        } satisfies TurnFailure);
+    return { status: turn.ok ? 200 : 500, body };
   });
 }
 
@@ -1248,7 +1351,7 @@ function rejectedResolutionReply(
     body: {
       error: resolution.error,
       ...(resolution.limit ? { limit: resolution.limit } : {}),
-    },
+    } satisfies ErrorBody,
   };
 }
 
@@ -1346,23 +1449,35 @@ function restoreOptsOf(deps: GameRouteDeps, game: RouteGame, sid: string): Resto
 
 function mapError(err: unknown): Reply | null {
   if (err instanceof SessionBusyError)
-    return { status: 409, body: { error: "busy", message: err.message } };
+    return { status: 409, body: { error: "busy", message: err.message } satisfies ErrorBody };
   if (err instanceof SessionNotFoundError)
-    return { status: 404, body: { error: "not_found", message: err.message } };
+    return {
+      status: 404,
+      body: { error: "not_found", message: err.message } satisfies ErrorBody,
+    };
   if (err instanceof SessionEndedError)
-    return { status: 410, body: { error: "session_ended", message: err.message } };
+    return {
+      status: 410,
+      body: { error: "session_ended", message: err.message } satisfies ErrorBody,
+    };
   if (err instanceof IntroNotReachedError)
-    return { status: 422, body: { error: "intro_not_reached", message: err.message } };
+    return {
+      status: 422,
+      body: { error: "intro_not_reached", message: err.message } satisfies ErrorBody,
+    };
   if (err instanceof PoolBusyError) {
     return err.code === "user_limit"
-      ? { status: 429, body: { error: err.code, message: err.message } }
-      : { status: 503, body: { error: err.code, message: err.message } };
+      ? { status: 429, body: { error: err.code, message: err.message } satisfies ErrorBody }
+      : { status: 503, body: { error: err.code, message: err.message } satisfies ErrorBody };
   }
   if (err instanceof InterpreterError) {
     if (err.code === "timeout")
-      return { status: 504, body: { error: "timeout", message: err.message } };
+      return { status: 504, body: { error: "timeout", message: err.message } satisfies ErrorBody };
     if (err.code === "exited" || err.code === "closed")
-      return { status: 410, body: { error: "session_ended", message: err.message } };
+      return {
+        status: 410,
+        body: { error: "session_ended", message: err.message } satisfies ErrorBody,
+      };
   }
   return null;
 }
@@ -1383,8 +1498,7 @@ interface TurnRow {
   fallbackReason?: string | undefined;
 }
 
-function turnView(t: TurnRow | null | undefined, suppress = false) {
-  if (!t) return null;
+function turnView(t: TurnRow, suppress = false): TurnView {
   return {
     number: t.number,
     input: t.input,
@@ -1392,11 +1506,17 @@ function turnView(t: TurnRow | null | undefined, suppress = false) {
     rawOutput: t.rawOutput,
     styledOutput: t.styledOutput ?? null,
     fallbackReason: suppress ? null : (t.fallbackReason ?? null),
-  };
+  } satisfies TurnView;
 }
 
-function turnResult(turn: TurnOutcome, suppress = false) {
-  if (!turn.ok) return { ok: false, reason: turn.reason };
+/**
+ * Resultado de un turno exitoso (sin `kind` ni `notices`: la rama de fallo se construye en línea
+ * en `handleInput` y la edición en su ruta, para tipar cada forma con su contrato).
+ */
+function turnResultOk(
+  turn: Extract<TurnOutcome, { ok: true }>,
+  suppress = false,
+): Omit<TurnResult, "kind" | "notices"> {
   return {
     ok: true,
     turnNumber: turn.turnNumber,
@@ -1549,7 +1669,7 @@ function introTurnView(
   turn: Extract<TurnOutcome, { ok: true }>,
   suppress = false,
   notices: readonly Notice[] = [],
-) {
+): IntroFinal {
   return {
     number: turn.turnNumber,
     input: "",
@@ -1557,7 +1677,7 @@ function introTurnView(
     styledOutput: turn.styledOutput,
     fallbackReason: suppress ? null : turn.fallbackReason,
     notices,
-  };
+  } satisfies IntroFinal;
 }
 
 /**
@@ -1592,14 +1712,12 @@ async function sendIntroTerminalFromDb(
     effectiveGameLanguage(current, await gameLanguageOf(deps, current.gameId)),
     ctx.user.uiLanguage,
   );
-  const view = turnView(
-    turns.find((t) => t.number === 0),
-    suppress,
-  );
-  if (view === null) {
+  const row = turns.find((t) => t.number === 0);
+  if (row === undefined) {
     sse.send("error", { status: 500, error: "internal", message: "turno 0 no encontrado" });
     return;
   }
+  const view = turnView(row, suppress);
   if (stream) await replayChunks(sse, view.styledOutput ?? view.rawOutput);
   sse.send("final", view);
 }

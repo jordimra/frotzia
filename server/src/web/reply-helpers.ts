@@ -6,6 +6,7 @@
  */
 import type { FastifyReply } from "fastify";
 import { z } from "zod";
+import type { ErrorBody, GameDescriptionResult, GameIntroInputsResult } from "@frotzia/shared";
 import {
   ManifestError,
   findManifestEntryIndex,
@@ -38,7 +39,7 @@ export function parseOrReply<T>(
 ): ParseResult<T> {
   const parsed = schema.safeParse(value);
   if (!parsed.success) {
-    reply.code(400).send({ error: error.code, message: error.message });
+    reply.code(400).send({ error: error.code, message: error.message } satisfies ErrorBody);
     return { ok: false };
   }
   return { ok: true, data: parsed.data };
@@ -46,7 +47,9 @@ export function parseOrReply<T>(
 
 /** 404 compartido de los juegos que no están en el catálogo. */
 export function unknownGameReply(reply: FastifyReply): FastifyReply {
-  return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+  return reply
+    .code(404)
+    .send({ error: "unknown_game", message: "juego no encontrado" } satisfies ErrorBody);
 }
 
 /** Abre una respuesta text/event-stream y devuelve el emisor de eventos. */
@@ -108,21 +111,20 @@ export async function streamTurnReply(
   return reply;
 }
 
-/** Parámetros de la curaduría de un campo del manifiesto. */
-export interface CurationParams {
+/** Parámetros de la curaduría de un campo del manifiesto. `field` discrimina el tipo de `value`. */
+export type CurationParams = {
   readonly queue: ManifestQueue;
   readonly storiesDir: string;
   readonly reloadCatalog: () => Promise<void>;
   readonly gameId: string;
   /** Nombre del fichero de la historia (basename de su ruta absoluta del catálogo). */
   readonly fileName: string;
-  /** Campo del manifiesto que se curaduría. */
-  readonly field: "description" | "introInputs";
-  /** Valor a declarar (la descripción ya viene recortada; las entradas, sin recortar). */
-  readonly value: string | string[];
   /** Etiqueta del registro de fallo (difiere del nombre del campo en la descripción). */
   readonly logLabel: string;
-}
+} & (
+  | { readonly field: "description"; readonly value: string }
+  | { readonly field: "introInputs"; readonly value: readonly string[] }
+);
 
 /**
  * Curaduría genérica de un campo del manifiesto (admin-game-curation / admin-game-intro-inputs):
@@ -135,7 +137,7 @@ export async function curateManifestField(
   reply: FastifyReply,
   p: CurationParams,
 ): Promise<FastifyReply> {
-  const empty = p.field === "description" ? p.value === "" : (p.value as string[]).length === 0;
+  const empty = p.field === "description" ? p.value === "" : p.value.length === 0;
   try {
     await p.queue.run(async () => {
       const stories = await readManifestStories(p.storiesDir);
@@ -166,10 +168,22 @@ export async function curateManifestField(
     // Sin logger de Fastify, este log es la única constancia de un fallo de manifiesto.
     console.error(`[catálogo] curaduría de ${p.logLabel} fallida (${p.gameId}):`, err);
     if (err instanceof ManifestError)
-      return reply.code(500).send({ error: "manifest_error", message: err.message });
+      return reply
+        .code(500)
+        .send({ error: "manifest_error", message: err.message } satisfies ErrorBody);
     throw err;
   }
-  return reply.send({ gameId: p.gameId, [p.field]: empty ? null : p.value });
+  // Ramas explícitas por campo: cada respuesta se tipa con su contrato (el valor vacío borra la
+  // declaración y viaja como null).
+  return p.field === "description"
+    ? reply.send({
+        gameId: p.gameId,
+        description: p.value === "" ? null : p.value,
+      } satisfies GameDescriptionResult)
+    : reply.send({
+        gameId: p.gameId,
+        introInputs: p.value.length === 0 ? null : p.value,
+      } satisfies GameIntroInputsResult);
 }
 
 /**
