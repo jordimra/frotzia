@@ -189,7 +189,8 @@ describe("resolveInput", () => {
 
   it("rechaza con error reintentable si el proveedor falla", async () => {
     const res = await resolveInput(opts({ translate: new Error("timeout") }));
-    expect(res).toEqual({ kind: "rejected", error: "translation_failed" });
+    // El error original viaja en el resultado para el log de la ruta (add-structured-logging).
+    expect(res).toEqual({ kind: "rejected", error: "translation_failed", err: expect.any(Error) });
   });
 
   it("rechaza entradas vacías antes de llamar al LLM", async () => {

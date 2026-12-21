@@ -6,7 +6,7 @@ El servidor no tiene observabilidad: `Fastify({ logger: false })` (`server/src/w
 
 ## What Changes
 
-- Logger estructurado mediante Fastify (pino integrado, sin dependencia nueva): nivel configurable con `LOG_LEVEL` (default `info`), salida JSON en producción y legible en desarrollo.
+- Logger estructurado mediante Fastify (pino integrado, sin dependencia nueva): nivel configurable con `LOG_LEVEL` (default `info`), salida JSON con mensajes legibles en todos los entornos.
 - Request id por petición (el que genera pino/Fastify), presente en todas las líneas de log de esa petición y devuelto en la cabecera de respuesta `X-Request-Id`.
 - Logs con contexto de partida: las operaciones de turno, edición e introducción registran con `gameId`/`sessionId`/`userId` (nunca payloads ni secretos).
 - Protección de datos sensibles: los logs no incluyen claves API del LLM, tokens o cookies de sesión ni bytes de saves Quetzal.

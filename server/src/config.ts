@@ -32,8 +32,13 @@ export function formatConfigIssues(details: readonly ConfigIssue[]): string {
   return [header, ...body].join("\n");
 }
 
+/** Niveles de log admitidos (los de pino); `LOG_LEVEL` los valida (add-structured-logging). */
+export const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+
 const HINTS: Readonly<Record<string, string>> = {
   NODE_ENV: "usa development, production o test (en .env.example viene development).",
+  LOG_LEVEL: "nivel de log (fatal, error, warn, info, debug, trace o silent); si se omite, info.",
   PUBLIC_ORIGIN: "URL exacta desde la que abres la app, p. ej. http://localhost:3000.",
   MONGODB_URI:
     "mongodb://localhost:27017/?replicaSet=rs0 en local, o mongodb://mongodb:27017/?replicaSet=rs0 dentro de docker compose.",
@@ -100,6 +105,8 @@ const adminIdentity = z
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  /** Nivel de log del servidor (pino). Por defecto info. */
+  LOG_LEVEL: z.enum(LOG_LEVELS).default("info"),
   PUBLIC_ORIGIN: httpUrl,
 
   MONGODB_URI: z.string().min(1),
@@ -200,6 +207,8 @@ export interface LlmQuotasConfig {
 export interface AppConfig {
   readonly env: "development" | "production" | "test";
   readonly port: number;
+  /** Nivel de log del servidor (add-structured-logging); default `info`. */
+  readonly logLevel: LogLevel;
   readonly publicOrigin: string;
   readonly mongo: { readonly uri: string; readonly dbName: string };
   readonly games: {
@@ -407,6 +416,7 @@ export function loadConfig(
   return {
     env: e.NODE_ENV,
     port: e.PORT,
+    logLevel: e.LOG_LEVEL,
     publicOrigin: e.PUBLIC_ORIGIN.replace(/\/+$/, ""),
     mongo: { uri: e.MONGODB_URI, dbName: e.MONGODB_DB },
     games: {

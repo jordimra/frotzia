@@ -8,6 +8,14 @@ y `X-CSRF-Token` con el valor de `csrfToken` devuelto por `GET /me`.
 El `userId` se deriva solo de la sesión. Un recurso de otro usuario responde **404**, igual que uno
 inexistente.
 
+## Trazado de peticiones
+
+Todas las respuestas incluyen la cabecera `X-Request-Id` con el identificador de la petición
+(también los **404**). El servidor registra cada petición con ese identificador en sus líneas de
+log. El nivel de log se configura con `LOG_LEVEL` (niveles de pino: `fatal`, `error`, `warn`,
+`info` —valor por defecto—, `debug`, `trace` y `silent`). Los logs nunca incluyen cabeceras de
+autenticación ni cookies de sesión, ni claves API, tokens ni bytes de saves.
+
 ## Autenticación
 
 ### GET /auth/providers

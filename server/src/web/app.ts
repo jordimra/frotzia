@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import { randomUUID } from "node:crypto";
 import {
   Interpreter,
@@ -33,6 +33,32 @@ export interface DevAppOptions {
   readonly pool: ProcessPool<DevSession>;
   /** Propietario de las partidas de desarrollo (sin autenticación todavía). */
   readonly userId: string;
+  /** Logger de la aplicación (Fastify/pino). Por defecto desactivado (add-structured-logging). */
+  readonly logger?: FastifyServerOptions["logger"];
+}
+
+/** Rutas de redacción de pino para el serializado automático de peticiones (design D4). */
+const REDACTED_HEADER_PATHS = ["req.headers.authorization", "req.headers.cookie"];
+
+/** Extrae las rutas de un valor de `redact` de pino (string, array u objeto con `paths`). */
+function redactPathsOf(redact: unknown): string[] {
+  if (typeof redact === "string") return [redact];
+  if (Array.isArray(redact)) return redact.filter((p): p is string => typeof p === "string");
+  if (typeof redact === "object" && redact !== null && "paths" in redact)
+    return redactPathsOf((redact as { paths: unknown }).paths);
+  return [];
+}
+
+/**
+ * Aplica la redacción de cabeceras sensibles al logger de objeto que pasa quien construye la app
+ * (`false`/`"silent"` pasan sin cambios). Conserva cualquier `redact` previa del llamador.
+ */
+function withHeaderRedaction(
+  logger: NonNullable<FastifyServerOptions["logger"]>,
+): NonNullable<FastifyServerOptions["logger"]> {
+  if (typeof logger !== "object" || logger === null) return logger;
+  const paths = [...new Set([...redactPathsOf(logger.redact), ...REDACTED_HEADER_PATHS])];
+  return { ...logger, redact: { paths, censor: "[redacted]" } };
 }
 
 interface ErrorBody {
@@ -81,7 +107,16 @@ const FATAL_CODES = new Set(["timeout", "exited", "closed"]);
  * Ninguna respuesta incluye rutas del sistema de ficheros.
  */
 export function buildApp(opts: DevAppOptions): FastifyInstance {
-  const app = Fastify({ logger: false });
+  const app = Fastify({ logger: withHeaderRedaction(opts.logger ?? false) });
+
+  // Trazado de peticiones (observability): el id de la petición —el que ya lleva cada línea de
+  // log de esa petición— se devuelve en X-Request-Id. Se fija en onRequest con raw.setHeader
+  // porque onResponse llega tarde para cabeceras, y así se cubren también las respuestas SSE
+  // hijackeadas y los 404 del notFound handler.
+  app.addHook("onRequest", (req, reply, done) => {
+    reply.raw.setHeader("X-Request-Id", req.id);
+    done();
+  });
 
   app.get("/health", async () => ({ status: "ok", version: VERSION }));
 

@@ -3,7 +3,7 @@
  * ajustes, meta-comandos, traducción con cupo, borrado. Los turnos con proceso real van en
  * los tests gated por DFROTZ_PATH.
  */
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import {
   existsSync,
   mkdirSync,
@@ -62,6 +62,11 @@ const SPANISH =
   "abandonada cuya puerta entreabierta invita a entrar. Dentro, el polvo cubre una mesa de roble " +
   "y una lámpara de aceite espera ser encendida por una mano valiente. Las ventanas dejan pasar " +
   "una luz débil, y en las paredes hay dibujos de caballos que nadie recuerda haber pintado.";
+
+/** Parsea las líneas de un stream pino en memoria capturado (add-structured-logging). */
+function parseLogLines(lines: readonly string[]): Array<Record<string, unknown>> {
+  return lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+}
 
 describe("rutas de partidas (integración, sin dfrotz)", () => {
   let stack: TestStack;
@@ -132,9 +137,13 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       /** Directorio de historias para la curaduría de descripciones; sin uso en el resto. */
       storiesDir?: string;
       reloadCatalog?: () => Promise<void>;
+      /** Logger para probar el trazado (add-structured-logging); por defecto desactivado. */
+      logger?: FastifyServerOptions["logger"];
+      /** Configuración efectiva alternativa; por defecto SETTINGS. */
+      settings?: EffectiveSettings;
     } = {},
   ): FastifyInstance {
-    const app = Fastify({ logger: false });
+    const app = Fastify({ logger: opts.logger ?? false });
     const quota = new LlmQuota({ usage: memoryUsage() });
     const authDeps = {
       repos,
@@ -156,7 +165,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       reloadCatalog: opts.reloadCatalog ?? (async () => undefined),
       limits: { turnTimeoutMs: 2000, turnQuiescenceMs: 300, maxOutputChars: 20_000 },
       maxInputChars: 300,
-      settingsFor: async () => SETTINGS,
+      settingsFor: async () => opts.settings ?? SETTINGS,
       translatorFor: (userId) =>
         quota.guard(
           userId,
@@ -1821,6 +1830,43 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect((await repos.playSessions.findById(id))?.activeTurn).toBe(1);
   });
 
+  it("un fallo de traducción se registra con contexto y sin la clave API", async () => {
+    const lines: string[] = [];
+    const app = buildApp({
+      logger: { level: "info", stream: { write: (line: string) => lines.push(line) } },
+      settings: {
+        ...SETTINGS,
+        llm: {
+          provider: "openai",
+          baseUrl: "https://llm.example/v1",
+          model: "model-x",
+          apiKey: "sk-SECRET-NO-LOGGEAR",
+        },
+      },
+    });
+    translate = async () => {
+      throw new Error("caída del proveedor");
+    };
+    const a = await userWithSession(repos, "a");
+    const id = await seedSession(a.id, { playerLanguage: "es", gameLanguage: "en" });
+    const res = await post(app, `/sessions/${id}/turns`, a, { input: "abre la caja" });
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toMatchObject({ error: "translation_failed" });
+    // El log del rechazo lleva el error original y el contexto de la petición (add-structured-logging).
+    const failure = parseLogLines(lines).find((l) =>
+      String(l.msg).startsWith("resolución de entrada rechazada"),
+    );
+    expect(failure).toBeDefined();
+    expect(failure?.error).toBe("translation_failed");
+    expect(failure?.gameId).toBe("advent");
+    expect(failure?.sessionId).toBe(id);
+    expect(failure?.userId).toBe(a.id);
+    expect(typeof failure?.reqId).toBe("string");
+    expect(JSON.stringify(failure)).toContain("caída del proveedor");
+    // La clave API del proveedor nunca aparece en los logs.
+    expect(JSON.stringify(lines)).not.toContain("sk-SECRET-NO-LOGGEAR");
+  });
+
   it("editar con cupo LLM agotado responde 429 sin aplicar el rollback", async () => {
     translate = async () => {
       throw new LlmLimitError("budget_exhausted");
@@ -2652,8 +2698,8 @@ describe("partidas sin guardado (4b)", () => {
     await cleanCollections(stack.db, ["users", "authSessions", "playSessions", "turns", "saves"]);
   });
 
-  function buildApp(): FastifyInstance {
-    const app = Fastify({ logger: false });
+  function buildApp(opts: { logger?: FastifyServerOptions["logger"] } = {}): FastifyInstance {
+    const app = Fastify({ logger: opts.logger ?? false });
     registerGameRoutes(app, {
       client: stack.client,
       repos,
@@ -2822,7 +2868,10 @@ describe("partidas sin guardado (4b)", () => {
   });
 
   it("el SSE de un turno fallido lleva el estado HTTP y deja constancia en el log", async () => {
-    const app = buildApp();
+    const lines: string[] = [];
+    const app = buildApp({
+      logger: { level: "info", stream: { write: (line: string) => lines.push(line) } },
+    });
     const u = await userWithSession(repos, "a");
     const id = randomUUID();
     await repos.playSessions.create({
@@ -2836,28 +2885,29 @@ describe("partidas sin guardado (4b)", () => {
       createdAt: new Date(),
       lastActivityAt: new Date(),
     });
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    try {
-      const res = await app.inject({
-        method: "POST",
-        url: `/sessions/${id}/turns`,
-        headers: {
-          cookie: u.cookie,
-          origin: ORIGIN,
-          "x-csrf-token": u.csrf,
-          "content-type": "application/json",
-        },
-        payload: { input: "look", stream: true },
-      });
-      // La respuesta SSE arranca 200; el fallo viaja como evento error con su estado (D4).
-      expect(res.statusCode).toBe(200);
-      expect(res.headers["content-type"]).toContain("text/event-stream");
-      expect(res.body).toContain("event: error");
-      expect(res.body).toContain('"status":410');
-      // El turno fallido queda registrado con la partida afectada (D5).
-      expect(errSpy.mock.calls.some((call) => String(call[0]).includes(id))).toBe(true);
-    } finally {
-      errSpy.mockRestore();
-    }
+    const res = await app.inject({
+      method: "POST",
+      url: `/sessions/${id}/turns`,
+      headers: {
+        cookie: u.cookie,
+        origin: ORIGIN,
+        "x-csrf-token": u.csrf,
+        "content-type": "application/json",
+      },
+      payload: { input: "look", stream: true },
+    });
+    // La respuesta SSE arranca 200; el fallo viaja como evento error con su estado (D4).
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toContain("text/event-stream");
+    expect(res.body).toContain("event: error");
+    expect(res.body).toContain('"status":410');
+    // El turno fallido queda registrado con la partida afectada y su contexto (D5).
+    const failure = parseLogLines(lines).find((l) => l.msg === "operación de partida fallida");
+    expect(failure).toBeDefined();
+    expect(failure?.gameId).toBe("aisle");
+    expect(failure?.sessionId).toBe(id);
+    expect(failure?.userId).toBe(u.id);
+    // Correlación petición-log: la línea lleva el id de la petición (add-structured-logging).
+    expect(typeof failure?.reqId).toBe("string");
   });
 });

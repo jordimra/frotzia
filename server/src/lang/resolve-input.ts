@@ -40,12 +40,18 @@ export type ResolveInputResult =
       readonly kind: "rejected";
       readonly error: SanitizeError | "translation_invalid" | "translation_failed" | "llm_limited";
       readonly limit?: LlmLimitReason;
+      /**
+       * Error original de la llamada al proveedor (solo `translation_failed`): alimenta el log de
+       * la ruta con contexto; nunca viaja en la respuesta HTTP.
+       */
+      readonly err?: unknown;
     };
 
 /** Resultado de una llamada al proveedor: traducción validada o causa tipificada del fallo (D6). */
 type TranslateOutcome =
   | { readonly ok: true; readonly translation: TranslationResult }
-  | { readonly ok: false; readonly reason: "unavailable" | "invalid" | "failed" }
+  | { readonly ok: false; readonly reason: "unavailable" | "invalid" }
+  | { readonly ok: false; readonly reason: "failed"; readonly err: unknown }
   | { readonly ok: false; readonly reason: "limited"; readonly limit: LlmLimitReason };
 
 /**
@@ -107,10 +113,10 @@ export async function resolveInput(opts: ResolveInputOptions): Promise<ResolveIn
     if (outcome.reason === "limited") {
       return { kind: "rejected", error: "llm_limited", limit: outcome.limit };
     }
-    if (outcome.reason === "invalid") {
-      return { kind: "rejected", error: "translation_invalid" };
+    if (outcome.reason === "failed") {
+      return { kind: "rejected", error: "translation_failed", err: outcome.err };
     }
-    return { kind: "rejected", error: "translation_failed" };
+    return { kind: "rejected", error: "translation_invalid" };
   }
   const translation = outcome.translation;
 
@@ -147,7 +153,7 @@ async function translateOnce(
   } catch (err) {
     if (err instanceof LlmUnavailableError) return { ok: false, reason: "unavailable" };
     if (err instanceof LlmLimitError) return { ok: false, reason: "limited", limit: err.reason };
-    return { ok: false, reason: "failed" };
+    return { ok: false, reason: "failed", err };
   }
 }
 

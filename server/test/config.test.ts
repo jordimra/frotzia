@@ -19,6 +19,7 @@ describe("loadConfig", () => {
   it("aplica valores por defecto y normaliza URLs", () => {
     const cfg = loadConfig({ ...base });
     expect(cfg.port).toBe(3000);
+    expect(cfg.logLevel).toBe("info");
     expect(cfg.mongo.dbName).toBe("frotzia");
     expect(cfg.llm.baseUrl).toBe("https://llm.example/v1");
     expect(cfg.thresholds.gameLangConfidence).toBe(0.8);
@@ -88,6 +89,20 @@ describe("modo E2E y cliente estático", () => {
   it("CLIENT_DIST es opcional y debe ser absoluta", () => {
     expect(loadConfig({ ...base }).games.clientDist).toBeUndefined();
     expect(() => loadConfig({ ...base, CLIENT_DIST: "relativo/dist" })).toThrow(ConfigError);
+  });
+
+  it("LOG_LEVEL acepta los niveles de pino y rechaza otros valores", () => {
+    for (const level of ["fatal", "error", "warn", "info", "debug", "trace", "silent"]) {
+      expect(loadConfig({ ...base, LOG_LEVEL: level }).logLevel).toBe(level);
+    }
+    try {
+      loadConfig({ ...base, LOG_LEVEL: "verbose" });
+      expect.unreachable();
+    } catch (err) {
+      const e = err as ConfigError;
+      expect(e).toBeInstanceOf(ConfigError);
+      expect(e.issues.some((i) => i.startsWith("LOG_LEVEL"))).toBe(true);
+    }
   });
 });
 

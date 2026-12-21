@@ -4,7 +4,7 @@
  * responde 404 igual que una inexistente. Las entradas van por el mismo camino que el orquestador:
  * meta-comando, traducción con cupo, desambiguación o turno.
  */
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { mkdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -220,7 +220,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
   }
 
   /** Maneja errores de proceso: los fatales retiran el slot para que no quede inservible en el pool. */
-  async function guarded(session: PlaySessionDoc, fn: () => Promise<Reply>): Promise<Reply> {
+  async function guarded(
+    log: FastifyBaseLogger,
+    session: PlaySessionDoc,
+    fn: () => Promise<Reply>,
+  ): Promise<Reply> {
     try {
       return await fn();
     } catch (err) {
@@ -234,13 +238,13 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       }
       const mapped = mapError(err);
       if (mapped) {
-        // Sin logger de Fastify, este log es la única constancia de una operación fallida (D5).
+        // El log con contexto de partida es la única constancia de una operación fallida (D5).
         if (mapped.status >= 410) {
-          console.error(`[partida] operación fallida (sesión ${session._id}):`, mapped.body);
+          log.error({ ...mapped.body, status: mapped.status }, "operación de partida fallida");
         }
         return mapped;
       }
-      console.error(`[partida] error interno (sesión ${session._id}):`, err);
+      log.error({ err }, "error interno en operación de partida");
       throw err;
     }
   }
@@ -454,6 +458,8 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       await gameLanguageOf(deps, game.gameId),
     );
     const sid = randomUUID();
+    // Log de la petición con el contexto de la partida: gameId/sessionId/userId en cada línea.
+    const log = req.log.child({ gameId: game.gameId, sessionId: sid, userId: ctx.userId });
     const saveDir = saveDirOf(sid);
     await mkdir(saveDir, { recursive: true });
     await deps.repos.playSessions.create({
@@ -472,7 +478,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     });
     // La preparación corre en segundo plano (D1): se responde de inmediato y el progreso se
     // informa por GET /sessions/:id (estado) y GET /sessions/:id/intro (stream de la intro).
-    void prepareSession(deps, introStreams, { game, ctx, gameLanguage, sid, saveDir });
+    void prepareSession(deps, introStreams, { game, ctx, gameLanguage, sid, saveDir, log });
     return reply.code(201).send({
       id: sid,
       gameId: game.gameId,
@@ -755,6 +761,12 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       if (!game) return unknownGameReply(reply);
       // Partida de solo lectura: importar reemplaza el historial (disable-games-from-admin, D3).
       if (await isGameDisabled(session.gameId)) return replyGameDisabled(reply);
+      // Log de la petición con el contexto de la partida: gameId/sessionId/userId en cada línea.
+      const log = req.log.child({
+        gameId: session.gameId,
+        sessionId: session._id,
+        userId: (req.auth as AuthContext).userId,
+      });
       // Un juego sin soporte de guardado no admite importación (el cliente oculta la acción).
       if (game.saves === false)
         return reply
@@ -791,7 +803,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       } catch (err) {
         if (err instanceof VersionConflictError)
           return reply.code(409).send({ error: "busy", message: err.message });
-        console.error(`[importación] partida ${session._id}:`, err);
+        log.error({ err }, "importación de save fallida");
         return reply.code(500).send({ error: "internal", message: "no se pudo importar el save" });
       }
       // Arranque en caliente desde el save base: si falla, el reemplazo ya persistió y el
@@ -799,7 +811,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       try {
         await withSlot(deps, session, game, async () => undefined);
       } catch (err) {
-        console.error(`[importación] arranque tras importar (partida ${session._id}):`, err);
+        log.error({ err }, "arranque tras importar fallido");
       }
       return reply.send({ restored: true });
     },
@@ -822,24 +834,32 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
 
     // Idioma efectivo de la partida: override de la sesión o el del documento del juego (D2).
     const gameLanguage = effectiveGameLanguage(session, await gameLanguageOf(deps, game.gameId));
+    const ctx = req.auth as AuthContext;
+    // Log de la petición con el contexto de la partida: gameId/sessionId/userId en cada línea.
+    const log = req.log.child({
+      gameId: session.gameId,
+      sessionId: session._id,
+      userId: ctx.userId,
+    });
     const request = {
       deps,
       session,
       game,
-      ctx: req.auth as AuthContext,
+      ctx,
+      log,
       gameLanguage,
       input: body.data.input,
       confirmed: body.data.confirmed === true,
       resolved: body.data.resolved === true,
     };
     if (body.data.stream !== true) {
-      const result = await guarded(session, () => handleInput(request));
+      const result = await guarded(log, session, () => handleInput(request));
       return reply.code(result.status).send(result.body);
     }
     // SSE (10.2): token mientras se estiliza; al terminar, turn + final (validado o RAW) o error.
     return streamTurnReply(
       reply,
-      (onToken) => guarded(session, () => handleInput({ ...request, onToken })),
+      (onToken) => guarded(log, session, () => handleInput({ ...request, onToken })),
       (resultBody) => {
         const body = resultBody as {
           kind?: string;
@@ -875,6 +895,12 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
           .code(422)
           .send({ error: SAVE_UNAVAILABLE, message: "esta partida no admite guardado" });
       }
+      // Log de la petición con el contexto de la partida: gameId/sessionId/userId en cada línea.
+      const log = req.log.child({
+        gameId: session.gameId,
+        sessionId: session._id,
+        userId: (req.auth as AuthContext).userId,
+      });
       // La configuración efectiva del usuario se resuelve una vez por edición.
       const runEdit = async (onToken: ((text: string) => void) | undefined): Promise<Reply> => {
         const ctx = req.auth as AuthContext;
@@ -894,7 +920,10 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
           body.data.input,
           settings,
         );
-        if (resolution.kind === "rejected") return rejectedResolutionReply(resolution);
+        if (resolution.kind === "rejected") {
+          logRejectedResolution(log, resolution);
+          return rejectedResolutionReply(resolution);
+        }
         if (resolution.kind === "clarify") {
           return { status: 200, body: { kind: "clarify", alternatives: resolution.alternatives } };
         }
@@ -917,9 +946,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
             originalInput,
           );
           if (!edited.ok) {
-            console.error(`[edición] partida ${session._id}, turno ${n}:`, {
-              reason: edited.reason,
-            });
+            log.error({ reason: edited.reason, turn: n }, "edición de turno fallida");
             return {
               status: editStatus(edited.reason),
               body: { error: edited.reason, notices: [...pending, ...edited.notices] },
@@ -942,7 +969,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         });
       };
       if (body.data.stream !== true) {
-        const result = await guarded(session, () => runEdit(undefined));
+        const result = await guarded(log, session, () => runEdit(undefined));
         return reply.code(result.status).send(result.body);
       }
       // SSE (fix-edit-turn-parity, D2): token mientras se estiliza; al terminar, turn + final
@@ -950,7 +977,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       // turno normal.
       return streamTurnReply(
         reply,
-        (onToken) => guarded(session, () => runEdit(onToken)),
+        (onToken) => guarded(log, session, () => runEdit(onToken)),
         (resultBody) => {
           const turn = (
             resultBody as {
@@ -1029,6 +1056,8 @@ interface InputRequest {
   readonly session: PlaySessionDoc;
   readonly game: RouteGame;
   readonly ctx: AuthContext;
+  /** Log de la petición con el contexto de la partida (add-structured-logging). */
+  readonly log: FastifyBaseLogger;
   /** Idioma del juego si ya se conoce; null hace que la entrada se envíe sin traducir. */
   readonly gameLanguage: string | null;
   readonly input: string;
@@ -1041,7 +1070,7 @@ interface InputRequest {
 
 /** Entrada del usuario: meta-comando, traducción con cupo, desambiguación o turno. */
 async function handleInput(r: InputRequest): Promise<Reply> {
-  const { deps, session, game, ctx } = r;
+  const { deps, session, game, ctx, log } = r;
   const parsed = parseMetaCommand(r.input);
   if (parsed.kind === "unknown") {
     return { status: 400, body: { error: "unknown_command", message: META_COMMAND_HELP } };
@@ -1073,7 +1102,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
           restoreOptsOf(deps, game, session._id),
         );
         if (out.ok) slot.live = out.live;
-        else console.error(`[deshacer] partida ${session._id}:`, { reason: out.reason });
+        else log.error({ reason: out.reason }, "deshacer fallido");
         return {
           status: out.ok ? 200 : 409,
           body: { kind: "meta", command: "undo", notices: [...pending, ...out.notices] },
@@ -1090,7 +1119,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
         true,
       );
       if (out.ok) slot.live = out.live;
-      else console.error(`[reinicio] partida ${session._id}:`, { reason: out.reason });
+      else log.error({ reason: out.reason }, "reinicio fallido");
       return {
         status: out.ok ? 200 : 500,
         body: {
@@ -1120,7 +1149,10 @@ async function handleInput(r: InputRequest): Promise<Reply> {
     originalInput = sanitized.command;
   } else {
     const translation = await resolveInputCommon(deps, session, r.gameLanguage, r.input, settings);
-    if (translation.kind === "rejected") return rejectedResolutionReply(translation);
+    if (translation.kind === "rejected") {
+      logRejectedResolution(log, translation);
+      return rejectedResolutionReply(translation);
+    }
     if (translation.kind === "clarify") {
       return { status: 200, body: { kind: "clarify", alternatives: translation.alternatives } };
     }
@@ -1146,12 +1178,16 @@ async function handleInput(r: InputRequest): Promise<Reply> {
         languageThresholdsOf(settings),
       );
     } else {
-      // Sin logger de Fastify, este log es la única constancia del motivo de un turno fallido (D5).
-      console.error(`[turno] partida ${session._id}, comando "${command}":`, {
-        reason: turn.reason,
-        detail: turn.detail,
-        notices: turn.notices.map((n) => n.code),
-      });
+      // El log con contexto de partida es la única constancia del motivo de un turno fallido (D5).
+      log.error(
+        {
+          command,
+          reason: turn.reason,
+          detail: turn.detail,
+          notices: turn.notices.map((n) => n.code),
+        },
+        "turno fallido",
+      );
     }
     // Sin guardado no hay save desde el que rehidratar: si el intérprete muere, la partida
     // termina y no puede continuarse.
@@ -1214,6 +1250,26 @@ function rejectedResolutionReply(
       ...(resolution.limit ? { limit: resolution.limit } : {}),
     },
   };
+}
+
+/**
+ * Registra el rechazo de una resolución de entrada con su causa (add-structured-logging): los
+ * fallos del proveedor se registran como error y las causas del cliente como aviso. Nunca incluye
+ * la entrada ni secretos; el error original viaja en `resolution.err` (solo translation_failed).
+ */
+function logRejectedResolution(
+  log: FastifyBaseLogger,
+  resolution: Extract<ResolveInputResult, { kind: "rejected" }>,
+): void {
+  const fields = {
+    error: resolution.error,
+    ...(resolution.limit !== undefined ? { limit: resolution.limit } : {}),
+    ...(resolution.err !== undefined ? { err: resolution.err } : {}),
+  };
+  const serverSide =
+    resolution.error === "translation_failed" || resolution.error === "translation_invalid";
+  if (serverSide) log.error(fields, "resolución de entrada rechazada (fallo de traducción)");
+  else log.warn(fields, "resolución de entrada rechazada");
 }
 
 /**
@@ -1356,6 +1412,8 @@ interface PrepareParams {
   readonly gameLanguage: string | null;
   readonly sid: string;
   readonly saveDir: string;
+  /** Log de la petición de creación con el contexto de la partida (add-structured-logging). */
+  readonly log: FastifyBaseLogger;
 }
 
 /**
@@ -1370,7 +1428,7 @@ async function prepareSession(
   introStreams: IntroStreamRegistry,
   p: PrepareParams,
 ): Promise<void> {
-  const { game, ctx, gameLanguage, sid, saveDir } = p;
+  const { game, ctx, gameLanguage, sid, saveDir, log } = p;
   try {
     // La configuración efectiva del usuario rige la estilización del turno 0 y la detección.
     const settings = await deps.settingsFor(ctx.userId);
@@ -1423,7 +1481,7 @@ async function prepareSession(
         introTurn.rawOutput,
         languageThresholdsOf(settings),
       ).catch((err: unknown) => {
-        console.error(`[partida] detección de idioma fallida (sesión ${sid}):`, err);
+        log.error({ err }, "detección de idioma fallida");
         return false;
       });
       // Con mismo idioma la cruda del turno 0 se entrega sin aviso (D2): la preparación estiliza
@@ -1439,10 +1497,11 @@ async function prepareSession(
       });
     }
   } catch (err) {
-    // Sin logger de Fastify, este registro es la única pista del motivo (p. ej. intro o guardado inicial).
-    console.error(
-      `[partida] no se pudo preparar ${game.gameId} (sesión ${sid}):`,
-      err instanceof IntroNotReachedError ? { output: err.output, reason: err.message } : err,
+    // Este registro es la única pista del motivo del fallo de preparación (p. ej. intro o
+    // guardado inicial); el contexto de la partida viaja en el log.
+    log.error(
+      err instanceof IntroNotReachedError ? { output: err.output, reason: err.message } : { err },
+      "no se pudo preparar la partida",
     );
     const code = statusErrorCodeOf(err);
     await deps.repos.playSessions.setStatus(sid, "failed", code).catch(() => undefined);

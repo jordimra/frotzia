@@ -111,6 +111,8 @@ Variables principales (la lista completa está en `.env.example` y `server/src/c
   `LLM_REQUESTS_PER_MINUTE`, `LLM_DAILY_TOKEN_BUDGET`.
 - **Límites de runtime**: `MAX_INPUT_CHARS`, `TURN_TIMEOUT_MS`, `MAX_PROCESSES_GLOBAL`,
   `MAX_PROCESSES_PER_USER`, entre otras.
+- **Observabilidad**: `LOG_LEVEL` (nivel de log del servidor; por defecto `info`). Las respuestas
+  exponen `X-Request-Id` para correlacionar las líneas de log de cada petición.
 
 Obligatorio para arrancar el servidor (si falta, la app no inicia y el log indica la variable y cómo
 corregirla):

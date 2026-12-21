@@ -8,6 +8,7 @@ import { createSerialQueue } from "./game/manifest.js";
 import { syncCatalogToStore } from "./game/catalog-sync.js";
 import { dfrotzArgs, type InterpreterLimits } from "./game/interpreter.js";
 import { ProcessPool } from "./game/process-pool.js";
+import type { DevCatalogEntry } from "./game/story-catalog.js";
 import { buildApp, type DevSession } from "./web/app.js";
 import { connectMongo } from "./store/mongo.js";
 import { ensureIndexes } from "./store/indexes.js";
@@ -42,10 +43,40 @@ async function main(): Promise<void> {
   loadDotEnvFile(process.env.FROTZIA_ENV_FILE ?? join(findRepoRoot(), ".env"));
   const config = loadConfig();
 
+  // La aplicación se construye primero para que todo el arranque registre por el logger
+  // estructurado (add-structured-logging, D5). El catálogo de desarrollo es una referencia
+  // estable que se rellena en sitio tras el descubrimiento (mismo patrón que el catálogo vivo
+  // de las rutas de juego): buildApp la captura al construirla.
+  const limits: InterpreterLimits = {
+    turnTimeoutMs: config.limits.turnTimeoutMs,
+    turnQuiescenceMs: config.limits.turnQuiescenceMs,
+    maxOutputChars: config.limits.maxOutputChars,
+  };
+  const poolLimits = {
+    maxGlobal: config.limits.maxProcessesGlobal,
+    maxPerUser: config.limits.maxProcessesPerUser,
+    idleTimeoutMs: config.limits.idleTimeoutMs,
+  };
+  const devCatalog: DevCatalogEntry[] = [];
+  const pool = new ProcessPool<DevSession>(poolLimits);
+  const app = buildApp({
+    nodeEnv: config.env,
+    storiesDir: config.games.storiesDir,
+    interpreterSpec: (storyPath) => ({
+      command: config.games.dfrotzPath,
+      args: dfrotzArgs(storyPath),
+    }),
+    catalog: devCatalog,
+    limits,
+    pool,
+    userId: "dev",
+    logger: { level: config.logLevel },
+  });
+
   // Dependencias antes de aceptar nada: dfrotz y el directorio de historias (MongoDB abajo).
   const deps = await checkDependencies(config, { mongo: false });
   if (deps.issues.length > 0) throw new ConfigError(deps.issues);
-  for (const w of deps.warnings) console.warn(`aviso: ${w}`);
+  for (const w of deps.warnings) app.log.warn(`aviso: ${w}`);
 
   let mongo: Awaited<ReturnType<typeof connectMongo>>;
   try {
@@ -66,35 +97,27 @@ async function main(): Promise<void> {
   // `creating` pasan a `failed` con `creation_lost` (fix-new-game-startup-and-header-title, D1).
   const stuck = await repos.playSessions.failStuckCreating();
   if (stuck > 0) {
-    console.warn(`arranque: ${stuck} partida(s) atrapadas en preparación marcadas como fallidas`);
+    app.log.warn(`arranque: ${stuck} partida(s) atrapadas en preparación marcadas como fallidas`);
   }
 
   const discovered = await discoverStories(config.games.storiesDir);
   const loaded = await loadCatalog(config.games.storiesDir, discovered.entries);
   for (const w of discovered.warnings) {
-    console.warn(`catálogo: ${w}`);
+    app.log.warn(`catálogo: ${w}`);
   }
   for (const r of loaded.rejected) {
-    console.warn(`catálogo: entrada ${r.gameId} excluida (${r.reason})`);
+    app.log.warn(`catálogo: entrada ${r.gameId} excluida (${r.reason})`);
   }
-
-  const limits: InterpreterLimits = {
-    turnTimeoutMs: config.limits.turnTimeoutMs,
-    turnQuiescenceMs: config.limits.turnQuiescenceMs,
-    maxOutputChars: config.limits.maxOutputChars,
-  };
-  const poolLimits = {
-    maxGlobal: config.limits.maxProcessesGlobal,
-    maxPerUser: config.limits.maxProcessesPerUser,
-    idleTimeoutMs: config.limits.idleTimeoutMs,
-  };
-  const pool = new ProcessPool<DevSession>(poolLimits);
+  // El catálogo de desarrollo se rellena en sitio: buildApp ya capturó la referencia.
+  devCatalog.push(
+    ...discovered.entries.map((e) => ({ gameId: e.gameId, relativePath: e.relativePath })),
+  );
   const gamePool = new ProcessPool<GameSlot>(poolLimits);
 
   // LLM opcional (runtime-config): sin configuración, la traducción y la estilización se desactivan.
   // La configuración efectiva de cada usuario (defaults del despliegue + sus overrides) rige
   // proveedor, cupo y umbrales de sus peticiones (add-runtime-settings-dialog).
-  for (const notice of startupNotices(config)) console.warn(`aviso: ${notice}`);
+  for (const notice of startupNotices(config)) app.log.warn(`aviso: ${notice}`);
   const quota = new LlmQuota({ usage: repos.llmUsage });
   const settingsDefaults: SettingsDefaults = {
     llm: config.llm,
@@ -113,23 +136,10 @@ async function main(): Promise<void> {
   };
   const styleCache = new LruCache<string, StyleResult>(STYLE_CACHE_ENTRIES);
 
-  const app = buildApp({
-    nodeEnv: config.env,
-    storiesDir: config.games.storiesDir,
-    interpreterSpec: (storyPath) => ({
-      command: config.games.dfrotzPath,
-      args: dfrotzArgs(storyPath),
-    }),
-    catalog: discovered.entries.map((e) => ({ gameId: e.gameId, relativePath: e.relativePath })),
-    limits,
-    pool,
-    userId: "dev",
-  });
-
   // Catálogo a MongoDB sin sobrescribir correcciones manuales (4.3).
   const synced = await syncCatalogToStore(repos, loaded.games);
   if (synced.migrated > 0) {
-    console.warn(`migración: ${synced.migrated} juego(s) devueltos a idioma pendiente`);
+    app.log.warn(`migración: ${synced.migrated} juego(s) devueltos a idioma pendiente`);
   }
 
   // Registro vivo del catálogo: la importación IFDB lo recarga en caliente (add-ifdb-download, D5).
@@ -137,7 +147,7 @@ async function main(): Promise<void> {
     storiesDir: config.games.storiesDir,
     repos,
     initial: loaded.games,
-    warn: (message) => console.warn(message),
+    warn: (message) => app.log.warn(message),
   });
   // Escrituras al manifiesto compartidas entre la importación IFDB y la curaduría de
   // descripciones del panel de administración (admin-game-curation).
@@ -212,12 +222,12 @@ async function main(): Promise<void> {
   });
 
   const sweeper = setInterval(() => {
-    pool.sweep().catch((err: unknown) => console.error("barrido de procesos fallido", err));
-    gamePool.sweep().catch((err: unknown) => console.error("barrido de partidas fallido", err));
+    pool.sweep().catch((err: unknown) => app.log.error({ err }, "barrido de procesos fallido"));
+    gamePool.sweep().catch((err: unknown) => app.log.error({ err }, "barrido de partidas fallido"));
   }, SWEEP_INTERVAL_MS);
 
   const shutdown = async (signal: string): Promise<void> => {
-    console.log(`apagando (${signal})`);
+    app.log.info(`apagando (${signal})`);
     clearInterval(sweeper);
     await app.close();
     await pool.disposeAll();
@@ -231,10 +241,12 @@ async function main(): Promise<void> {
   if (config.games.clientDist) await registerClient(app, config.games.clientDist);
 
   await app.listen({ port: config.port, host: "0.0.0.0" });
-  console.log(`frotzia escuchando en el puerto ${config.port} (${config.env})`);
-  console.log(`métodos de inicio de sesión: ${config.loginMethods.join(", ")}`);
+  app.log.info(`frotzia escuchando en el puerto ${config.port} (${config.env})`);
+  app.log.info(`métodos de inicio de sesión: ${config.loginMethods.join(", ")}`);
 }
 
+// Último recurso: puede fallar antes de existir la app (configuración), así que se imprime en
+// consola con el formato legible de formatConfigIssues (add-structured-logging).
 main().catch((err: unknown) => {
   if (err instanceof ConfigError) {
     console.error(formatConfigIssues(err.details));

@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyServerOptions } from "fastify";
 import { ProcessPool } from "../src/game/process-pool.js";
 import { buildApp, type DevSession } from "../src/web/app.js";
 import type { InterpreterLimits } from "../src/game/interpreter.js";
@@ -29,6 +29,8 @@ function build(
     maxGlobal?: number;
     maxPerUser?: number;
     limits?: Partial<InterpreterLimits>;
+    /** Logger para probar el trazado (add-structured-logging); por defecto desactivado. */
+    logger?: FastifyServerOptions["logger"];
   } = {},
 ): Ctx {
   const pool = new ProcessPool<DevSession>({
@@ -44,6 +46,7 @@ function build(
     limits: { ...LIMITS, ...overrides.limits },
     pool,
     userId: "dev",
+    logger: overrides.logger,
   });
   const ctx = { app, pool };
   open.push(ctx);
@@ -207,5 +210,69 @@ describe("rutas /dev en producción", () => {
       payload: { gameId: "advent" },
     });
     expect(res.statusCode).toBe(404);
+  });
+});
+
+describe("observabilidad (add-structured-logging)", () => {
+  /** Stream pino en memoria para capturar líneas de log. */
+  function capture(lines: string[], level: string) {
+    return { level, stream: { write: (line: string) => lines.push(line) } };
+  }
+
+  it("toda respuesta lleva X-Request-Id, también los 404", async () => {
+    const ctx = build({ nodeEnv: "production" });
+    const ok = await ctx.app.inject({ method: "GET", url: "/health" });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.headers["x-request-id"]).toBeTruthy();
+    const missing = await ctx.app.inject({ method: "GET", url: "/no-existe" });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.headers["x-request-id"]).toBeTruthy();
+    expect(missing.headers["x-request-id"]).not.toBe(ok.headers["x-request-id"]);
+  });
+
+  it("todas las líneas de log de una petición comparten su X-Request-Id", async () => {
+    const lines: string[] = [];
+    const ctx = build({ logger: capture(lines, "info") });
+    const res = await ctx.app.inject({ method: "GET", url: "/health" });
+    const reqId = res.headers["x-request-id"];
+    expect(reqId).toBeTruthy();
+    const parsed = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+    // Fastify registra la petición entrante y la completada: al menos dos líneas correlacionadas.
+    expect(parsed.length).toBeGreaterThanOrEqual(2);
+    for (const line of parsed) expect(line.reqId).toBe(reqId);
+  });
+
+  it("el nivel del logger filtra las líneas (LOG_LEVEL → config.logLevel)", async () => {
+    const silent: string[] = [];
+    const quiet = build({ logger: capture(silent, "silent") });
+    await quiet.app.inject({ method: "GET", url: "/health" });
+    expect(silent).toEqual([]);
+
+    const loud: string[] = [];
+    const verbose = build({ logger: capture(loud, "debug") });
+    await verbose.app.inject({ method: "GET", url: "/health" });
+    expect(loud.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("redacta las cabeceras de sesión y autenticación en los logs", async () => {
+    const lines: string[] = [];
+    // El serializador eco incluye cabeceras para verificar la redacción que aplica buildApp.
+    const ctx = build({
+      logger: {
+        ...capture(lines, "info"),
+        serializers: {
+          req: (req: { headers: Record<string, unknown> }) => ({ headers: req.headers }),
+        },
+      },
+    });
+    const res = await ctx.app.inject({
+      method: "GET",
+      url: "/health",
+      headers: { cookie: "frotzia_session=TOKEN-SECRETO", authorization: "Bearer TOKEN-SECRETO" },
+    });
+    expect(res.statusCode).toBe(200);
+    const all = JSON.stringify(lines);
+    expect(all).not.toContain("TOKEN-SECRETO");
+    expect(all).toContain("[redacted]");
   });
 });
