@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   api,
   ApiError,
@@ -154,6 +154,21 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
   const [saving, setSaving] = useState(false);
   const [test, setTest] = useState<TestState>({ kind: "idle" });
 
+  // Altura clavada de la zona de secciones: al desplegar «Avanzado» el modal no crece, el
+  // contenido se desplaza dentro de la altura que tenía la zona en colapsado.
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [sectionsHeight, setSectionsHeight] = useState<number | null>(null);
+  const sectionsRef = useRef<HTMLDivElement | null>(null);
+
+  // Con la sección plegada se mide la altura real de la zona (offsetHeight respeta el tope
+  // viewport si lo hubiera) para clavarla al desplegarla. Se vuelve a medir cuando cambia el
+  // formulario cargado: en el montaje la zona aún no está renderizada.
+  useLayoutEffect(() => {
+    if (!advancedOpen && sectionsRef.current !== null) {
+      setSectionsHeight(sectionsRef.current.offsetHeight);
+    }
+  }, [advancedOpen, settings]);
+
   useEffect(() => {
     let cancelled = false;
     api
@@ -232,9 +247,16 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
             void save();
           }}
         >
-          {/* Zona de secciones con tope de altura: desplegar «Avanzado» desplaza el contenido
-              dentro de ella en vez de crecer el modal, que se mantiene en una altura estable. */}
-          <div className="flex max-h-[50dvh] min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+          {/* Zona de secciones: en colapsado su altura es la natural (con tope viewport de
+              seguridad); al desplegar «Avanzado» se clava la altura medida en colapsado y el
+              contenido se desplaza dentro, sin crecer el modal. */}
+          <div
+            ref={sectionsRef}
+            className="flex max-h-[50dvh] min-h-0 flex-1 flex-col gap-4 overflow-y-auto"
+            style={
+              advancedOpen && sectionsHeight !== null ? { maxHeight: sectionsHeight } : undefined
+            }
+          >
             <section className="flex flex-col gap-2">
               <h3 className="m-0 text-sm font-medium text-zinc-800">
                 {dict.settingsSectionInterface}
@@ -330,7 +352,12 @@ export function SettingsDialog({ dict, onSaved, onCancel }: Props) {
             </section>
 
             <details className="rounded-md border border-zinc-200 p-2">
-              <summary className="cursor-pointer text-sm font-medium text-zinc-800">
+              {/* El estado se sigue por el click del summary (ratón y teclado activan el mismo
+                  click): `onToggle` no se dispara en jsdom y se quiere una única fuente. */}
+              <summary
+                className="cursor-pointer text-sm font-medium text-zinc-800"
+                onClick={() => setAdvancedOpen((v) => !v)}
+              >
                 {dict.settingsSectionAdvanced}
               </summary>
               <div className="mt-2 flex flex-col gap-2">

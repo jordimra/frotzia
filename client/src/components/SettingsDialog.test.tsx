@@ -117,6 +117,25 @@ describe("SettingsDialog", () => {
     expect(details).toHaveProperty("open", true);
   });
 
+  it("desplegar Avanzado no crece el modal: la zona de secciones queda clavada a su altura", async () => {
+    vi.mocked(api.getMySettings).mockResolvedValue(SETTINGS);
+    // jsdom no maqueta: se fija la altura que la zona tiene en colapsado.
+    const offset = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(300);
+    try {
+      await openDialog();
+      const details = screen.getByText(dict.settingsSectionAdvanced).closest("details")!;
+      const area = details.parentElement as HTMLElement;
+      // Colapsado: sin tope clavado (altura natural).
+      expect(area).not.toHaveProperty("style.maxHeight", "300px");
+      fireEvent.click(screen.getByText(dict.settingsSectionAdvanced));
+      expect(details).toHaveProperty("open", true);
+      // Desplegado: la zona conserva la altura colapsada y desplaza su contenido.
+      expect(area).toHaveProperty("style.maxHeight", "300px");
+    } finally {
+      offset.mockRestore();
+    }
+  });
+
   it("guardar envía un único PATCH solo con los campos sucios", async () => {
     const next = { ...SETTINGS, llm: { ...SETTINGS.llm, model: "new-model" } };
     vi.mocked(api.getMySettings).mockResolvedValue(SETTINGS);
