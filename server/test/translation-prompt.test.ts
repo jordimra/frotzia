@@ -28,6 +28,20 @@ describe("translationSystemPrompt", () => {
     );
     expect(prompt).toContain("nunca la entrada del jugador ni una paráfrasis de ella");
   });
+
+  it("instruye normalizar la prosa conversacional conservando la sintaxis del parser", () => {
+    const prompt = translationSystemPrompt(ctx());
+    expect(prompt).toContain("prosa conversacional");
+    expect(prompt).toContain("comando simple del parser que exprese la intención");
+    expect(prompt).toContain("conserva sus abreviaturas y sintaxis");
+  });
+
+  it("exige una alternativa por intención en las entradas multientención", () => {
+    const prompt = translationSystemPrompt(ctx());
+    expect(prompt).toContain("varias intenciones de juego distintas");
+    expect(prompt).toContain("una alternativa por intención");
+    expect(prompt).toContain("nunca elijas una intención en silencio");
+  });
 });
 
 describe("translationUserPrompt", () => {

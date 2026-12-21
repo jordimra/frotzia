@@ -26,6 +26,7 @@ function detailWith(turns: SessionDetail["turns"]): SessionDetail {
     gameLanguage: "auto",
     effectiveGameLanguage: null,
     stylingEnabled: false,
+    normalizationEnabled: true,
     savesSupported: true,
     finished: false,
     status: "ready",
@@ -445,12 +446,17 @@ describe("Conversation: cabecera fusionada y toggles icono (redesign-main-layout
     expect(screen.queryByRole("button", { name: dict.games })).toBeNull();
   });
 
-  it("los toggles de estilización y streaming son botones-icono con tooltip y aria-pressed", async () => {
+  it("los toggles de estilización, normalización y streaming son botones-icono con tooltip y aria-pressed", async () => {
     vi.mocked(api.updateSettings).mockResolvedValue({});
-    // Tras cambiar la estilización, la recarga devuelve la partida con el ajuste aplicado.
+    // Tras cada cambio, la recarga devuelve la partida con el ajuste aplicado.
     vi.mocked(api.getSession)
       .mockResolvedValueOnce(detailWith(base))
-      .mockResolvedValue({ ...detailWith(base), stylingEnabled: true });
+      .mockResolvedValueOnce({ ...detailWith(base), stylingEnabled: true })
+      .mockResolvedValue({
+        ...detailWith(base),
+        stylingEnabled: true,
+        normalizationEnabled: false,
+      });
     render(<Conversation dict={dict} sessionId="s1" />);
     await screen.findByRole("textbox", { name: dict.inputPlaceholder });
 
@@ -462,6 +468,16 @@ describe("Conversation: cabecera fusionada y toggles icono (redesign-main-layout
       expect(api.updateSettings).toHaveBeenCalledWith("s1", { stylingEnabled: true }),
     );
     expect(styling.getAttribute("aria-pressed")).toBe("true");
+
+    // La normalización viene activada por defecto (add-input-normalization, D2).
+    const normalization = screen.getByRole("button", { name: dict.normalization });
+    expect(normalization).toHaveProperty("title", dict.normalization);
+    expect(normalization.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(normalization);
+    await waitFor(() =>
+      expect(api.updateSettings).toHaveBeenCalledWith("s1", { normalizationEnabled: false }),
+    );
+    expect(normalization.getAttribute("aria-pressed")).toBe("false");
 
     const streaming = screen.getByRole("button", { name: dict.streaming });
     expect(streaming).toHaveProperty("title", dict.streaming);
@@ -881,6 +897,23 @@ describe("Conversation: avisos (11.6)", () => {
     const notice = await screen.findByText(/resumed_from_turn/);
     expect(notice.className).toContain("notice-warning");
     expect(notice.textContent).toContain("(2)");
+  });
+
+  it("el aviso de entrada no normalizada muestra su texto traducido y el turno", async () => {
+    vi.mocked(api.postTurn).mockResolvedValue({
+      kind: "turn",
+      ok: true,
+      turnNumber: 2,
+      rawOutput: "Back.",
+      styledOutput: null,
+      fallbackReason: null,
+      notices: [{ code: "input_not_normalized", severity: "info", activeTurn: 1 }],
+    });
+    await open();
+    typeAndSend("look");
+    // add-input-normalization, D6: el código se traduce con la clave i18n del aviso.
+    const notice = await screen.findByText(/could not be normalized/);
+    expect(notice.textContent).toContain("(1)");
   });
 });
 

@@ -49,6 +49,7 @@ export interface Dict {
   readonly chooseGame: string;
   readonly notice: string;
   readonly noticeGameLanguageDetected: string;
+  readonly noticeInputNotNormalized: string;
   readonly alternatives: string;
   readonly errorGeneric: string;
   readonly settings: string;
@@ -56,6 +57,7 @@ export interface Dict {
   readonly playerLanguage: string;
   readonly gameLanguage: string;
   readonly styling: string;
+  readonly normalization: string;
   readonly streaming: string;
   readonly search: string;
   readonly searchTabAll: string;
@@ -238,6 +240,7 @@ const EN: Dict = {
   chooseGame: "Choose a game or start a new one.",
   notice: "Notice",
   noticeGameLanguageDetected: "Game language detected.",
+  noticeInputNotNormalized: "The input could not be normalized and was sent as you typed it.",
   alternatives: "Did you mean one of these?",
   errorGeneric: "Something went wrong. Your text was kept.",
   settings: "Settings",
@@ -245,6 +248,7 @@ const EN: Dict = {
   playerLanguage: "Writing language",
   gameLanguage: "Game language",
   styling: "Styling",
+  normalization: "Input normalization",
   streaming: "Stream output",
   search: "Search",
   searchTabAll: "All",
@@ -425,6 +429,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     chooseGame: "Elige una partida o crea una nueva.",
     notice: "Aviso",
     noticeGameLanguageDetected: "Idioma del juego detectado.",
+    noticeInputNotNormalized: "La entrada no se pudo normalizar y se envió tal cual.",
     alternatives: "¿Quisiste decir una de estas?",
     errorGeneric: "Algo salió mal. Tu texto se ha conservado.",
     settings: "Ajustes",
@@ -432,6 +437,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     playerLanguage: "Idioma de escritura",
     gameLanguage: "Idioma del juego",
     styling: "Estilización",
+    normalization: "Normalización",
     streaming: "Mostrar salida en streaming",
     search: "Buscar",
     searchTabAll: "Todo",
@@ -611,6 +617,8 @@ const DICTS: Record<UiLanguage, Dict> = {
     chooseGame: "Wähle ein Spiel oder starte ein neues.",
     notice: "Hinweis",
     noticeGameLanguageDetected: "Spielsprache erkannt.",
+    noticeInputNotNormalized:
+      "Die Eingabe konnte nicht normalisiert werden und wurde unverändert gesendet.",
     alternatives: "Meintest du eine dieser Möglichkeiten?",
     errorGeneric: "Etwas ist schiefgelaufen. Dein Text wurde behalten.",
     settings: "Einstellungen",
@@ -618,6 +626,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     playerLanguage: "Schreibsprache",
     gameLanguage: "Spielsprache",
     styling: "Stilisierung",
+    normalization: "Eingabenormalisierung",
     streaming: "Ausgabe streamen",
     search: "Suchen",
     searchTabAll: "Alle",
@@ -797,6 +806,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     chooseGame: "Choisissez une partie ou commencez-en une nouvelle.",
     notice: "Avis",
     noticeGameLanguageDetected: "Langue du jeu détectée.",
+    noticeInputNotNormalized: "La saisie n’a pas pu être normalisée et a été envoyée telle quelle.",
     alternatives: "Vouliez-vous dire l’une de ces options ?",
     errorGeneric: "Une erreur est survenue. Ton texte a été conservé.",
     settings: "Réglages",
@@ -804,6 +814,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     playerLanguage: "Langue d’écriture",
     gameLanguage: "Langue du jeu",
     styling: "Stylisation",
+    normalization: "Normalisation",
     streaming: "Afficher la sortie en flux",
     search: "Rechercher",
     searchTabAll: "Tout",
@@ -985,6 +996,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     chooseGame: "Scegli una partita o creane una nuova.",
     notice: "Avviso",
     noticeGameLanguageDetected: "Lingua del gioco rilevata.",
+    noticeInputNotNormalized: "L’input non è stato normalizzato ed è stato inviato così com’è.",
     alternatives: "Intendevi una di queste?",
     errorGeneric: "Qualcosa è andato storto. Il tuo testo è stato conservato.",
     settings: "Impostazioni",
@@ -992,6 +1004,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     playerLanguage: "Lingua di scrittura",
     gameLanguage: "Lingua di gioco",
     styling: "Stilizzazione",
+    normalization: "Normalizzazione",
     streaming: "Mostra output in streaming",
     search: "Cerca",
     searchTabAll: "Tutto",
@@ -1171,6 +1184,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     chooseGame: "Escolhe uma partida ou cria uma nova.",
     notice: "Aviso",
     noticeGameLanguageDetected: "Idioma do jogo detetado.",
+    noticeInputNotNormalized: "A entrada não pôde ser normalizada e foi enviada tal como.",
     alternatives: "Querias dizer uma destas?",
     errorGeneric: "Algo correu mal. O teu texto foi mantido.",
     settings: "Definições",
@@ -1178,6 +1192,7 @@ const DICTS: Record<UiLanguage, Dict> = {
     playerLanguage: "Idioma de escrita",
     gameLanguage: "Idioma do jogo",
     styling: "Estilização",
+    normalization: "Normalização",
     streaming: "Mostrar saída em streaming",
     search: "Pesquisar",
     searchTabAll: "Tudo",

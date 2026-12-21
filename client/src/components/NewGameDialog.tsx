@@ -15,6 +15,8 @@ export interface NewGameOptions {
   /** Idioma del juego de la partida (add-session-game-language); `auto` confía en el del juego. */
   readonly gameLanguage: string;
   readonly stylingEnabled: boolean;
+  /** Normalización conversacional (add-input-normalization, D2); activada por defecto. */
+  readonly normalizationEnabled: boolean;
   readonly streaming: boolean;
 }
 
@@ -37,8 +39,8 @@ interface Props {
  * Diálogo modal de creación de partida (fix-new-game-options-and-dialog-alignment): la lista de
  * juegos con filtro por título y orden conmutable A–Z/Z–A ocupa la zona intermedia con scroll; el
  * filtro queda fijo arriba y las opciones de configuración (idioma de escritura, idioma del juego,
- * estilización y streaming) fijas abajo en una rejilla 2×2 (etiqueta | control por columna),
- * ambas fuera del scroll y siempre visibles. Al abrir con un juego preseleccionado (biblioteca o
+ * estilización, normalización y streaming) fijas abajo en una rejilla de dos columnas con filas
+ * que fluyen (etiqueta | control por columna), ambas fuera del scroll y siempre visibles. Al abrir con un juego preseleccionado (biblioteca o
  * búsqueda) la lista se desplaza hasta él para que su marca sea visible. Elegir un juego lo marca
  * en la lista y, si no admite guardado, muestra su aviso. Cada entrada informa de sus datos al
  * lado del título: versión y release de la cabecera Z y la descripción del manifiesto cuando se
@@ -68,6 +70,9 @@ export function NewGameDialog({
   const [gameLanguage, setGameLanguage] = useState<string>(lastOptions?.gameLanguage ?? "auto");
   const [stylingEnabled, setStylingEnabled] = useState<boolean>(
     lastOptions?.stylingEnabled ?? true,
+  );
+  const [normalizationEnabled, setNormalizationEnabled] = useState<boolean>(
+    lastOptions?.normalizationEnabled ?? true,
   );
   const [streaming, setStreaming] = useState<boolean>(lastOptions?.streaming ?? false);
 
@@ -178,10 +183,11 @@ export function NewGameDialog({
           </p>
         )}
         {games.length > 0 && (
-          /* Rejilla de opciones: dos columnas en pantallas anchas (4 celdas: idioma de
-             escritura | estilización / idioma del juego | streaming, con los dos idiomas a
-             la izquierda y sus desplegables —etiquetas de ancho fijo para que los dos select
-             midan lo mismo—) y una columna en pantallas estrechas (add-responsive-ui, D4). */
+          /* Rejilla de opciones: dos columnas en pantallas anchas con filas que fluyen (5
+             opciones: idioma de escritura | estilización / idioma del juego | normalización /
+             streaming, con los dos idiomas a la izquierda y sus desplegables —etiquetas de
+             ancho fijo para que los dos select midan lo mismo—) y una columna en pantallas
+             estrechas (add-responsive-ui, D4; add-input-normalization, D9). */
           <div className="grid grid-cols-1 gap-x-4 gap-y-2 md:grid-cols-2">
             <label className="flex min-w-0 items-center gap-2 text-sm text-zinc-700">
               <span className="w-36 shrink-0">{dict.playerLanguage}</span>
@@ -221,6 +227,15 @@ export function NewGameDialog({
               </select>
             </label>
             <label className="flex min-w-0 items-center justify-between gap-2 text-sm text-zinc-700">
+              <span>{dict.normalization}</span>
+              <input
+                type="checkbox"
+                className="shrink-0"
+                checked={normalizationEnabled}
+                onChange={(e) => setNormalizationEnabled(e.target.checked)}
+              />
+            </label>
+            <label className="flex min-w-0 items-center justify-between gap-2 text-sm text-zinc-700">
               <span>{dict.streaming}</span>
               <input
                 type="checkbox"
@@ -254,6 +269,7 @@ export function NewGameDialog({
               playerLanguage,
               gameLanguage,
               stylingEnabled,
+              normalizationEnabled,
               streaming,
             });
           }}

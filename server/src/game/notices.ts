@@ -15,6 +15,7 @@ export type NoticeCode =
   | "nothing_to_undo"
   | "raw_output"
   | "game_language_detected"
+  | "input_not_normalized"
   | "saved";
 
 export type NoticeSeverity = "info" | "warning" | "error";

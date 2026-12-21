@@ -17,6 +17,8 @@ export interface LastNewGameOptions {
   /** Idioma del juego (add-session-game-language); los guardados heredados sin el campo se leen como `auto`. */
   readonly gameLanguage: string;
   readonly stylingEnabled: boolean;
+  /** Normalización conversacional (add-input-normalization); los guardados heredados sin el campo se leen como `true`. */
+  readonly normalizationEnabled: boolean;
   readonly streaming: boolean;
 }
 
@@ -101,6 +103,9 @@ export function getLastNewGameOptions(): LastNewGameOptions | null {
       // Heredados sin el campo (grabados antes de add-session-game-language): `auto`.
       gameLanguage: typeof value.gameLanguage === "string" ? value.gameLanguage : "auto",
       stylingEnabled: value.stylingEnabled,
+      // Heredados sin el campo (grabados antes de add-input-normalization): activada.
+      normalizationEnabled:
+        typeof value.normalizationEnabled === "boolean" ? value.normalizationEnabled : true,
       streaming: value.streaming,
     };
   } catch {

@@ -6,6 +6,7 @@ import {
   createRepositories,
   isSessionArchived,
   isSessionPinned,
+  sessionNormalizationEnabled,
   sessionStatus,
   sessionTitle,
   VersionConflictError,
@@ -298,6 +299,41 @@ describe("repositorios y transacciones (integración)", () => {
       expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
       expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
       expect((await repos.playSessions.findById("ps-ver-2"))?.version).toBe(1);
+    });
+  });
+
+  describe("normalización conversacional de la partida (add-input-normalization)", () => {
+    const now = new Date();
+    const newSession = (id: string, normalizationEnabled?: boolean) => ({
+      _id: id,
+      userId: "u1",
+      gameId: "advent",
+      playerLanguage: "es",
+      stylingEnabled: true,
+      activeTurn: 0,
+      version: 0,
+      createdAt: now,
+      lastActivityAt: now,
+      ...(normalizationEnabled !== undefined ? { normalizationEnabled } : {}),
+    });
+
+    it("setNormalization escribe el ajuste y se lee de la partida", async () => {
+      await repos.playSessions.create(newSession("ps-norm-1"));
+      await repos.playSessions.setNormalization("ps-norm-1", false);
+      expect(sessionNormalizationEnabled(await repos.playSessions.findById("ps-norm-1"))).toBe(
+        false,
+      );
+      await repos.playSessions.setNormalization("ps-norm-1", true);
+      expect(sessionNormalizationEnabled(await repos.playSessions.findById("ps-norm-1"))).toBe(
+        true,
+      );
+    });
+
+    it("los documentos heredados sin el campo se leen como activados", async () => {
+      await repos.playSessions.create(newSession("ps-norm-2"));
+      expect(sessionNormalizationEnabled(await repos.playSessions.findById("ps-norm-2"))).toBe(
+        true,
+      );
     });
   });
 

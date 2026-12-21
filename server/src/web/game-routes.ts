@@ -59,6 +59,7 @@ import {
   isSessionArchived,
   isSessionPinned,
   sessionGameLanguage,
+  sessionNormalizationEnabled,
   sessionStatus,
   sessionTitle,
   VersionConflictError,
@@ -131,11 +132,15 @@ const createBody = z.object({
   playerLanguage: languageOrAuto.default("auto"),
   /** Idioma del juego de la partida (add-session-game-language, D3); `auto` confía en el del juego. */
   gameLanguage: languageOrAuto.default("auto"),
+  /** Normalización conversacional (add-input-normalization, D2); activada por defecto. */
+  normalizationEnabled: z.boolean().default(true),
 });
 const settingsBody = z.object({
   playerLanguage: languageOrAuto.optional(),
   gameLanguage: languageOrAuto.optional(),
   stylingEnabled: z.boolean().optional(),
+  /** Normalización conversacional de la partida (add-input-normalization, D2). */
+  normalizationEnabled: z.boolean().optional(),
   /** Estado fijado de la partida (redesign-main-layout, D3). */
   pinned: z.boolean().optional(),
 });
@@ -468,6 +473,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       playerLanguage: body.data.playerLanguage,
       gameLanguage: body.data.gameLanguage,
       stylingEnabled: Boolean(deps.stylingFor),
+      normalizationEnabled: body.data.normalizationEnabled,
       activeTurn: -1,
       version: 0,
       createdAt: new Date(),
@@ -483,6 +489,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       playerLanguage: body.data.playerLanguage,
       gameLanguage: body.data.gameLanguage,
       stylingEnabled: Boolean(deps.stylingFor),
+      normalizationEnabled: body.data.normalizationEnabled,
       savesSupported: game.saves,
     });
   });
@@ -558,6 +565,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       gameLanguage: sessionGameLanguage(session),
       effectiveGameLanguage: effective,
       stylingEnabled: session.stylingEnabled,
+      normalizationEnabled: sessionNormalizationEnabled(session),
       savesSupported: game?.saves !== false,
       finished: session.finished === true,
       status: sessionStatus(session),
@@ -652,6 +660,9 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     if (body.data.stylingEnabled !== undefined) {
       await deps.repos.playSessions.setStyling(session._id, body.data.stylingEnabled);
     }
+    if (body.data.normalizationEnabled !== undefined) {
+      await deps.repos.playSessions.setNormalization(session._id, body.data.normalizationEnabled);
+    }
     if (body.data.pinned !== undefined) {
       await deps.repos.playSessions.setPinned(session._id, body.data.pinned);
     }
@@ -660,6 +671,7 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       playerLanguage: updated?.playerLanguage,
       gameLanguage: updated ? sessionGameLanguage(updated) : undefined,
       stylingEnabled: updated?.stylingEnabled,
+      normalizationEnabled: updated ? sessionNormalizationEnabled(updated) : undefined,
       pinned: updated ? isSessionPinned(updated) : undefined,
     });
   });
@@ -897,12 +909,16 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
           maxInputChars: deps.maxInputChars,
           confidenceThreshold: settings.thresholds.inputTranslationConfidence,
           translator: deps.translatorFor(session.userId, settings),
+          normalizationEnabled: sessionNormalizationEnabled(session),
         });
         if (resolution.kind === "rejected") return rejectedResolutionReply(resolution);
         if (resolution.kind === "clarify") {
           return { status: 200, body: { kind: "clarify", alternatives: resolution.alternatives } };
         }
         const command = resolution.command;
+        // Fallback de normalización (add-input-normalization, D6): la edición se aplica con la
+        // entrada cruda y se avisa de que no se normalizó.
+        const normalizedFallback = resolution.normalizedFallback === true;
         // Las deps de la reejecución son las del turno normal: estilización con cupo y
         // configuración efectiva (fix-edit-turn-parity, D1).
         return withSlot(deps, session, game, async (slot, pending) => {
@@ -930,7 +946,11 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
             status: 200,
             body: {
               turn: turnResult(edited.turn, suppress),
-              notices: [...pending, ...deliveredNotices(edited.notices, suppress)],
+              notices: [
+                ...pending,
+                ...(normalizedFallback ? [notice("input_not_normalized", "info", n)] : []),
+                ...deliveredNotices(edited.notices, suppress),
+              ],
             },
           };
         });
@@ -1117,6 +1137,7 @@ async function handleInput(r: InputRequest): Promise<Reply> {
   // La configuración efectiva del usuario se resuelve una vez por turno (defaults + overrides).
   const settings = await deps.settingsFor(session.userId);
   let command: string;
+  let normalizedFallback = false;
   if (r.resolved) {
     // Entrada ya resuelta (elección de una alternativa de desambiguación, design D4): el comando
     // está en el idioma del juego; se sanea y se envía directa, sin llamada al LLM. Meta-comandos
@@ -1133,12 +1154,14 @@ async function handleInput(r: InputRequest): Promise<Reply> {
       maxInputChars: deps.maxInputChars,
       confidenceThreshold: settings.thresholds.inputTranslationConfidence,
       translator: deps.translatorFor(session.userId, settings),
+      normalizationEnabled: sessionNormalizationEnabled(session),
     });
     if (translation.kind === "rejected") return rejectedResolutionReply(translation);
     if (translation.kind === "clarify") {
       return { status: 200, body: { kind: "clarify", alternatives: translation.alternatives } };
     }
     command = translation.command;
+    normalizedFallback = translation.normalizedFallback === true;
   }
 
   return withSlot(deps, session, game, async (slot, pending) => {
@@ -1185,6 +1208,9 @@ async function handleInput(r: InputRequest): Promise<Reply> {
       ...pending,
       ...(languageChanged && turn.ok
         ? [notice("game_language_detected", "info", turn.turnNumber)]
+        : []),
+      ...(normalizedFallback && turn.ok
+        ? [notice("input_not_normalized", "info", turn.turnNumber)]
         : []),
       ...deliveredNotices(turn.notices, suppress),
     ];

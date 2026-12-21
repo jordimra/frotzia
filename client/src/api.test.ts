@@ -203,15 +203,20 @@ describe("api: creación de partida (add-session-game-language)", () => {
     setCsrfToken("");
   });
 
-  it("createSession envía el idioma del juego elegido", async () => {
+  it("createSession envía el idioma del juego y la normalización elegidos", async () => {
     setCsrfToken("tok");
     const fetchMock = mockFetch({ id: "s1" });
-    await api.createSession("advent", "es", "en");
+    await api.createSession("advent", "es", "en", false);
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/sessions");
     expect(init.method).toBe("POST");
     expect(init.body).toBe(
-      JSON.stringify({ gameId: "advent", playerLanguage: "es", gameLanguage: "en" }),
+      JSON.stringify({
+        gameId: "advent",
+        playerLanguage: "es",
+        gameLanguage: "en",
+        normalizationEnabled: false,
+      }),
     );
   });
 });

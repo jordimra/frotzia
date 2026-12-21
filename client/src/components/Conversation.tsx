@@ -56,6 +56,8 @@ function noticeText(dict: Dict, n: NoticeView): string {
   // (notify-detected-game-language); el resto se cualifica por su código.
   if (n.code === "game_language_detected")
     return `${dict.notice} (${n.activeTurn}): ${dict.noticeGameLanguageDetected}`;
+  if (n.code === "input_not_normalized")
+    return `${dict.notice} (${n.activeTurn}): ${dict.noticeInputNotNormalized}`;
   return `${dict.notice} (${n.activeTurn}): ${n.code}`;
 }
 
@@ -321,6 +323,7 @@ export function Conversation({
     playerLanguage?: string;
     gameLanguage?: string;
     stylingEnabled?: boolean;
+    normalizationEnabled?: boolean;
   }): Promise<void> {
     setError(null);
     try {
@@ -397,6 +400,19 @@ export function Conversation({
         }`}
       >
         <StylingIcon />
+      </button>
+      <button
+        type="button"
+        aria-pressed={detail.normalizationEnabled}
+        aria-label={dict.normalization}
+        title={dict.normalization}
+        disabled={busy}
+        onClick={() => void changeSetting({ normalizationEnabled: !detail.normalizationEnabled })}
+        className={`rounded-md p-1.5 hover:bg-zinc-100 ${
+          detail.normalizationEnabled ? "bg-zinc-200 text-zinc-900" : "text-zinc-400"
+        }`}
+      >
+        <NormalizationIcon />
       </button>
       <button
         type="button"
@@ -773,6 +789,27 @@ function StylingIcon() {
     >
       <path d="M5 3v4M3 5h4M6 17v4M4 19h4" />
       <path d="M13 3l2.5 6.5L22 12l-6.5 2.5L13 21l-2.5-6.5L4 12l6.5-2.5L13 3z" />
+    </svg>
+  );
+}
+
+/** Icono de normalización conversacional (prosa que converge en un comando; add-input-normalization, D9). */
+function NormalizationIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M3 5h8M3 9h6M3 13h8" />
+      <path d="M14 9h4" />
+      <path d="M18 5l4 4-4 4" />
     </svg>
   );
 }

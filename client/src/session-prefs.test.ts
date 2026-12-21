@@ -109,17 +109,19 @@ describe("session-prefs: ajustes recordados del diálogo de nueva partida", () =
       playerLanguage: "es",
       gameLanguage: "en",
       stylingEnabled: false,
+      normalizationEnabled: false,
       streaming: true,
     });
     expect(getLastNewGameOptions()).toEqual({
       playerLanguage: "es",
       gameLanguage: "en",
       stylingEnabled: false,
+      normalizationEnabled: false,
       streaming: true,
     });
   });
 
-  it("los ajustes heredados sin idioma del juego se leen con auto", () => {
+  it("los ajustes heredados sin idioma del juego ni normalización se leen con auto y activada", () => {
     window.localStorage.setItem(
       "frotzia:new-game-options",
       JSON.stringify({ playerLanguage: "es", stylingEnabled: false, streaming: true }),
@@ -128,6 +130,7 @@ describe("session-prefs: ajustes recordados del diálogo de nueva partida", () =
       playerLanguage: "es",
       gameLanguage: "auto",
       stylingEnabled: false,
+      normalizationEnabled: true,
       streaming: true,
     });
   });
@@ -157,6 +160,7 @@ describe("session-prefs: ajustes recordados del diálogo de nueva partida", () =
         playerLanguage: "en",
         gameLanguage: "auto",
         stylingEnabled: true,
+        normalizationEnabled: true,
         streaming: false,
       }),
     ).not.toThrow();

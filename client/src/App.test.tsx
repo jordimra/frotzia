@@ -197,6 +197,7 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     gameLanguage: "auto",
     effectiveGameLanguage: null,
     stylingEnabled: false,
+    normalizationEnabled: true,
     savesSupported: true,
     finished: false,
     status: "ready" as const,
@@ -364,6 +365,7 @@ describe("App: búsqueda global en un modal (move-search-to-modal)", () => {
     gameLanguage: "auto",
     effectiveGameLanguage: null,
     stylingEnabled: false,
+    normalizationEnabled: true,
     savesSupported: true,
     finished: false,
     status: "ready" as const,
@@ -461,6 +463,7 @@ describe("App: biblioteca de juegos (add-game-library)", () => {
     gameLanguage: "auto",
     effectiveGameLanguage: null,
     stylingEnabled: true,
+    normalizationEnabled: true,
     savesSupported: false,
     finished: false,
     status: "ready" as const,
@@ -552,7 +555,9 @@ describe("App: biblioteca de juegos (add-game-library)", () => {
       within(screen.getByRole("dialog")).getByRole("button", { name: "Spielen: Aisle" }),
     );
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Bestätigen" }));
-    await waitFor(() => expect(api.createSession).toHaveBeenCalledWith("aisle", "auto", "auto"));
+    await waitFor(() =>
+      expect(api.createSession).toHaveBeenCalledWith("aisle", "auto", "auto", true),
+    );
   });
 });
 
@@ -638,6 +643,7 @@ describe("App: crear partida con configuración inicial", () => {
     gameLanguage: "auto",
     effectiveGameLanguage: null,
     stylingEnabled: false,
+    normalizationEnabled: true,
     savesSupported: true,
     finished: false,
     status: "ready" as const,
@@ -682,7 +688,9 @@ describe("App: crear partida con configuración inicial", () => {
     fireEvent.click(within(dialog).getByLabelText("Ausgabe streamen"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Bestätigen" }));
 
-    await waitFor(() => expect(api.createSession).toHaveBeenCalledWith("advent", "es", "auto"));
+    await waitFor(() =>
+      expect(api.createSession).toHaveBeenCalledWith("advent", "es", "auto", true),
+    );
     await waitFor(() =>
       expect(api.updateSettings).toHaveBeenCalledWith("new1", { stylingEnabled: false }),
     );
@@ -746,6 +754,7 @@ describe("App: crear partida con configuración inicial", () => {
       playerLanguage: "es",
       gameLanguage: "auto",
       stylingEnabled: false,
+      normalizationEnabled: true,
       streaming: true,
     });
   });
@@ -1031,6 +1040,7 @@ describe("App: archivo de partidas (add-session-archive)", () => {
     gameLanguage: "auto",
     effectiveGameLanguage: null,
     stylingEnabled: false,
+    normalizationEnabled: true,
     savesSupported: true,
     finished: false,
     status: "ready" as const,
@@ -1359,6 +1369,7 @@ describe("App: atajos de teclado (add-keyboard-shortcuts)", () => {
     gameLanguage: "auto",
     effectiveGameLanguage: null,
     stylingEnabled: false,
+    normalizationEnabled: true,
     savesSupported: true,
     finished: false,
     status: "ready" as const,

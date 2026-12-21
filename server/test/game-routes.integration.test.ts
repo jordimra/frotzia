@@ -29,6 +29,7 @@ import { ProcessPool } from "../src/game/process-pool.js";
 import { Interpreter } from "../src/game/interpreter.js";
 import type { LiveGame } from "../src/game/turn-engine.js";
 import { registerGameRoutes, type GameSlot } from "../src/web/game-routes.js";
+import { IntroStreamRegistry, type IntroSubscriber } from "../src/web/intro-stream.js";
 import { issueSession, SESSION_COOKIE } from "../src/auth/sessions.js";
 import { LlmQuota, LlmLimitError, type UsageStore } from "../src/llm/quota.js";
 import { LruCache } from "../src/style/lru.js";
@@ -210,6 +211,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       status?: "creating" | "ready" | "failed";
       statusError?: string;
       stylingEnabled?: boolean;
+      normalizationEnabled?: boolean;
       gameLanguage?: string;
       fallbackReason?: string;
     } = {},
@@ -221,6 +223,9 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       gameId: opts.gameId ?? "advent",
       playerLanguage: opts.playerLanguage ?? "en",
       stylingEnabled: opts.stylingEnabled ?? false,
+      ...(opts.normalizationEnabled !== undefined
+        ? { normalizationEnabled: opts.normalizationEnabled }
+        : {}),
       activeTurn: (opts.turns ?? 0) - 1,
       version: 0,
       createdAt: new Date(),
@@ -842,10 +847,23 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       status: "pending",
       saveVerb: "save",
     });
-    // El arranque del intérprete se retrasa: la partida queda en preparación mientras el cliente
-    // se suscribe al stream de intro en vivo (sin la delay, el final saldría de la base de datos).
+    // La preparación se detiene hasta que el cliente se suscribe al stream en vivo: una ventana
+    // temporizada no basta bajo carga (el final caería en la vía de base de datos, que no entrega
+    // el aviso). El espía de `subscribe` libera el arranque del intérprete en cuanto hay suscripción.
+    const originalSubscribe = IntroStreamRegistry.prototype.subscribe;
+    let releaseStart: (() => void) | undefined;
+    const startGate = new Promise<void>((resolve) => {
+      releaseStart = resolve;
+    });
+    const subSpy = vi
+      .spyOn(IntroStreamRegistry.prototype, "subscribe")
+      .mockImplementation(function (this: IntroStreamRegistry, sid: string, sub: IntroSubscriber) {
+        const result = originalSubscribe.call(this, sid, sub);
+        releaseStart?.();
+        return result;
+      });
     const spy = vi.spyOn(Interpreter, "start").mockImplementation(async () => {
-      await new Promise((r) => setTimeout(r, 200));
+      await startGate;
       return {
         interpreter: fakeInterpreter(SPANISH),
         intro: { output: SPANISH, endReason: "prompt" as const, truncated: false },
@@ -857,11 +875,14 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       const created = await post(app, "/sessions", a, { gameId: "detect-intro" });
       expect(created.statusCode).toBe(201);
       const sid = (created.json() as { id: string }).id;
-      const res = await app.inject({
+      const intro = app.inject({
         method: "GET",
         url: `/sessions/${sid}/intro?stream=0`,
         headers: { cookie: a.cookie },
       });
+      // La suscripción ocurre antes de soltar la preparación: el final sale del stream en vivo.
+      await startGate;
+      const res = await intro;
       expect(res.body).toContain("event: final");
       expect(res.body).not.toContain("event: error");
       expect(res.body).toContain('"code":"game_language_detected"');
@@ -871,6 +892,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
       expect(doc?.gameLanguage.code).toBe("es");
     } finally {
       spy.mockRestore();
+      subSpy.mockRestore();
       catalog.pop();
     }
   });
@@ -1203,6 +1225,134 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect(persisted?.["fallbackReason"]).toBe("provider_unavailable");
   });
 
+  const fakeLive = (): LiveGame => ({
+    interpreter: fakeInterpreter("Un pasillo oscuro."),
+    story,
+    saveVerb: "save",
+    saveDir: join(here, "..", ".tmp-routes"),
+    // Sin ciclo de save: el turno se persiste solo con su salida.
+    savesSupported: false,
+  });
+
+  const noticeCodes = (body: unknown): string[] =>
+    (body as { notices: Array<{ code: string }> }).notices.map((n) => n.code);
+
+  it("alta de partida: normalizationEnabled se acepta en el cuerpo y se expone en el detalle", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const res = await post(app, "/sessions", a, {
+      gameId: "advent",
+      playerLanguage: "en",
+      normalizationEnabled: false,
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ normalizationEnabled: false });
+    const id = (res.json() as { id: string }).id;
+    const detail = (
+      await app.inject({
+        method: "GET",
+        url: `/sessions/${id}`,
+        headers: { cookie: a.cookie },
+      })
+    ).json();
+    expect(detail).toMatchObject({ normalizationEnabled: false });
+  });
+
+  it("ajustes: la normalización se cambia por PATCH sin comprobación de proveedor", async () => {
+    const app = buildApp();
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id);
+    const patch = (payload: unknown) =>
+      app.inject({
+        method: "PATCH",
+        url: `/sessions/${id}/settings`,
+        headers: {
+          cookie: a.cookie,
+          origin: ORIGIN,
+          "x-csrf-token": a.csrf,
+          "content-type": "application/json",
+        },
+        payload,
+      });
+    expect((await patch({ normalizationEnabled: false })).json()).toMatchObject({
+      normalizationEnabled: false,
+    });
+    const detail = (
+      await app.inject({
+        method: "GET",
+        url: `/sessions/${id}`,
+        headers: { cookie: a.cookie },
+      })
+    ).json();
+    expect(detail).toMatchObject({ normalizationEnabled: false });
+    expect((await patch({ normalizationEnabled: true })).json()).toMatchObject({
+      normalizationEnabled: true,
+    });
+  });
+
+  it("normalización: la prosa mismo-idioma se normaliza y el turno persiste el comando", async () => {
+    translate = async () => ({
+      command: "north",
+      sourceLanguage: "en",
+      confidence: 0.95,
+      ambiguous: false,
+      alternatives: [],
+    });
+    const app = buildApp({ pool: fakePool(fakeLive()) });
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { playerLanguage: "en", turns: 1 });
+    const res = await post(app, `/sessions/${id}/turns`, a, {
+      input: "let's try to go north and see what happens",
+    });
+    expect(res.statusCode).toBe(200);
+    expect(noticeCodes(res.json())).not.toContain("input_not_normalized");
+    const persisted = await conn.db.collection("turns").findOne({ playSessionId: id, number: 1 });
+    expect(persisted?.["command"]).toBe("north");
+  });
+
+  it("normalización: el fallback envía la entrada cruda y avisa en el turno", async () => {
+    // El translate por defecto lanza Error("sin proveedor"): causa "failed" → fallback con aviso.
+    const app = buildApp({ pool: fakePool(fakeLive()) });
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, { playerLanguage: "en", turns: 1 });
+    const res = await post(app, `/sessions/${id}/turns`, a, {
+      input: "let's try to go north",
+    });
+    expect(res.statusCode).toBe(200);
+    expect(noticeCodes(res.json())).toContain("input_not_normalized");
+    const persisted = await conn.db.collection("turns").findOne({ playSessionId: id, number: 1 });
+    expect(persisted?.["command"]).toBe("let's try to go north");
+  });
+
+  it("normalización: con el conmutador apagado la prosa se envía directa sin LLM", async () => {
+    let called = 0;
+    translate = async () => {
+      called += 1;
+      return {
+        command: "north",
+        sourceLanguage: "en",
+        confidence: 0.95,
+        ambiguous: false,
+        alternatives: [],
+      };
+    };
+    const app = buildApp({ pool: fakePool(fakeLive()) });
+    const a = await userWithSession("a");
+    const id = await seedSession(a.id, {
+      playerLanguage: "en",
+      turns: 1,
+      normalizationEnabled: false,
+    });
+    const res = await post(app, `/sessions/${id}/turns`, a, {
+      input: "let's try to go north",
+    });
+    expect(res.statusCode).toBe(200);
+    expect(called).toBe(0);
+    expect(noticeCodes(res.json())).not.toContain("input_not_normalized");
+    const persisted = await conn.db.collection("turns").findOne({ playSessionId: id, number: 1 });
+    expect(persisted?.["command"]).toBe("let's try to go north");
+  });
+
   it("streaming de turno: mismo idioma entrega el final sin motivo ni aviso RAW", async () => {
     const live: LiveGame = {
       interpreter: fakeInterpreter("Un pasillo oscuro."),
@@ -1488,7 +1638,7 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     expect(await conn.db.collection("turns").countDocuments({ playSessionId: id })).toBe(0);
   });
 
-  it("el cuerpo de desambiguación descarta candidatas redundantes", async () => {
+  it("el cuerpo de desambiguación descarta duplicados y conserva la candidata igual al comando principal", async () => {
     translate = async () => ({
       command: "open mailbox",
       sourceLanguage: "es",
@@ -1506,9 +1656,12 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     const id = await seedSession(a.id, { playerLanguage: "es" });
     const res = await post(app, `/sessions/${id}/turns`, a, { input: "abre" });
     expect(res.statusCode).toBe(200);
+    // add-input-normalization, D7: la candidata igual al comando principal se conserva (la
+    // multientención ofrece todas las intenciones); solo se descartan duplicadas entre sí.
     expect(res.json()).toEqual({
       kind: "clarify",
       alternatives: [
+        { command: "open mailbox", display: "abrir el buzón" },
         { command: "open box", display: "abrir la caja" },
         { command: "open latch", display: "abrir el pestillo" },
       ],

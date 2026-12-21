@@ -121,6 +121,7 @@ describe("GameList (11.1)", () => {
       playerLanguage: "auto",
       gameLanguage: "auto",
       stylingEnabled: true,
+      normalizationEnabled: true,
       streaming: false,
     });
   });
@@ -155,6 +156,7 @@ describe("GameList (11.1)", () => {
       playerLanguage: "es",
       gameLanguage: "auto",
       stylingEnabled: false,
+      normalizationEnabled: true,
       streaming: true,
     });
   });
@@ -316,6 +318,7 @@ describe("GameList: progreso y memoria del diálogo de nueva partida", () => {
       playerLanguage: "es",
       gameLanguage: "fr",
       stylingEnabled: false,
+      normalizationEnabled: false,
       streaming: true,
     });
     render(
@@ -340,6 +343,7 @@ describe("GameList: progreso y memoria del diálogo de nueva partida", () => {
     expect(comboboxes[0]).toHaveProperty("value", "es");
     expect(comboboxes[1]).toHaveProperty("value", "fr");
     expect(within(dialog).getByLabelText(dict.styling)).not.toHaveProperty("checked", true);
+    expect(within(dialog).getByLabelText(dict.normalization)).not.toHaveProperty("checked", true);
     expect(within(dialog).getByLabelText(dict.streaming)).toHaveProperty("checked", true);
   });
 });
@@ -466,6 +470,7 @@ describe("GameList: juegos sin guardado (4b.8)", () => {
       playerLanguage: "auto",
       gameLanguage: "auto",
       stylingEnabled: true,
+      normalizationEnabled: true,
       streaming: false,
     });
   });

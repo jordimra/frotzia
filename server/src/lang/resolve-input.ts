@@ -1,6 +1,7 @@
 import type { TranslateContext, TranslationResult, LlmProvider } from "../llm/provider.js";
 import { TranslationResultSchema } from "../llm/provider.js";
 import { sanitizeCommand, type SanitizeError } from "./input.js";
+import { looksConversational } from "./conversational.js";
 import { LlmLimitError, type LlmLimitReason } from "../llm/quota.js";
 import { LlmUnavailableError } from "../llm/disabled-provider.js";
 
@@ -18,12 +19,16 @@ export interface ResolveInputOptions {
   readonly maxInputChars: number;
   readonly confidenceThreshold: number;
   readonly translator: Pick<LlmProvider, "translate">;
+  /** Normalización conversacional de la vía mismo-idioma (add-input-normalization, D2). */
+  readonly normalizationEnabled: boolean;
 }
 
 export type ResolveInputResult =
   | {
       readonly kind: "send";
       readonly command: string;
+      /** La normalización conversacional no pudo completarse y se envió la entrada cruda (D6). */
+      readonly normalizedFallback?: boolean;
     }
   | {
       readonly kind: "clarify";
@@ -35,11 +40,21 @@ export type ResolveInputResult =
       readonly limit?: LlmLimitReason;
     };
 
+/** Resultado de una llamada al proveedor: traducción validada o causa tipificada del fallo (D6). */
+type TranslateOutcome =
+  | { readonly ok: true; readonly translation: TranslationResult }
+  | { readonly ok: false; readonly reason: "unavailable" | "invalid" | "failed" }
+  | { readonly ok: false; readonly reason: "limited"; readonly limit: LlmLimitReason };
+
 /**
  * Decide qué se envía a dfrotz. No ejecuta el juego ni persiste nada.
  * - Sin idioma de juego conocido: se envía sin traducir.
- * - playerLanguage igual al del juego: se envía tal cual.
+ * - playerLanguage igual al del juego: se envía tal cual; con la normalización activada y la
+ *   entrada pareciendo prosa conversacional o multientención, se normaliza con el LLM y cualquier
+ *   fallo de la llamada se resuelve enviando la entrada cruda sin cortar el turno (D4/D6).
  * - Si no: traducción estructurada. Ambigua o de baja confianza: desambiguación, nada se envía.
+ *   En modo auto con el idioma detectado igual al del juego se respeta la entrada original, salvo
+ *   prosa normalizada (D5).
  */
 export async function resolveInput(opts: ResolveInputOptions): Promise<ResolveInputResult> {
   const sanitized = sanitizeCommand(opts.rawInput, opts.maxInputChars);
@@ -50,61 +65,109 @@ export async function resolveInput(opts: ResolveInputOptions): Promise<ResolveIn
     return { kind: "send", command: sanitized.command };
   }
   if (opts.playerLanguage === gameCode) {
-    return { kind: "send", command: sanitized.command };
+    if (!opts.normalizationEnabled || !looksConversational(sanitized.command, gameCode)) {
+      return { kind: "send", command: sanitized.command };
+    }
+    // Normalización conversacional mismo-idioma (D4): la entrada cruda es interpretable por el
+    // parser, así que sin LLM configurado el fallback es silencioso y el resto se notifica (D6).
+    const outcome = await translateOnce(opts, sanitized.command, gameCode);
+    if (!outcome.ok) {
+      if (outcome.reason === "unavailable") {
+        return { kind: "send", command: sanitized.command };
+      }
+      return { kind: "send", command: sanitized.command, normalizedFallback: true };
+    }
+    const clarified = clarifyIfAmbiguous(opts, outcome.translation, sanitized.command);
+    if (clarified) return clarified;
+    const finalCommand = sanitizeCommand(outcome.translation.command, opts.maxInputChars);
+    if (!finalCommand.ok) {
+      return { kind: "send", command: sanitized.command, normalizedFallback: true };
+    }
+    return { kind: "send", command: finalCommand.command };
   }
 
-  let translation: TranslationResult;
+  const outcome = await translateOnce(opts, sanitized.command, gameCode);
+  if (!outcome.ok) {
+    // Sin LLM configurado la entrada se envía tal cual (runtime-config): no hay traducción posible.
+    if (outcome.reason === "unavailable") {
+      return { kind: "send", command: sanitized.command };
+    }
+    if (outcome.reason === "limited") {
+      return { kind: "rejected", error: "llm_limited", limit: outcome.limit };
+    }
+    if (outcome.reason === "invalid") {
+      return { kind: "rejected", error: "translation_invalid" };
+    }
+    return { kind: "rejected", error: "translation_failed" };
+  }
+  const translation = outcome.translation;
+
+  const clarified = clarifyIfAmbiguous(opts, translation, sanitized.command);
+  if (clarified) return clarified;
+
+  // En modo auto, si el idioma detectado es el del juego se respeta la entrada original para no
+  // alterar abreviaturas ni sintaxis del parser; la excepción es la prosa normalizada (D5).
+  const normalized = opts.normalizationEnabled && looksConversational(sanitized.command, gameCode);
+  const useOriginal =
+    opts.playerLanguage === "auto" && translation.sourceLanguage === gameCode && !normalized;
+  const commandSource = useOriginal ? sanitized.command : translation.command;
+  const finalCommand = sanitizeCommand(commandSource, opts.maxInputChars);
+  if (!finalCommand.ok) return { kind: "rejected", error: "translation_invalid" };
+  return { kind: "send", command: finalCommand.command };
+}
+
+/** Llama al proveedor y valida el esquema; traduce los fallos a una causa tipificada (D6). */
+async function translateOnce(
+  opts: ResolveInputOptions,
+  input: string,
+  gameCode: string,
+): Promise<TranslateOutcome> {
   try {
     const ctx: TranslateContext = {
       gameLanguage: gameCode,
       playerLanguage: opts.playerLanguage,
       recentOutput: opts.recentOutput,
     };
-    const raw = await opts.translator.translate(sanitized.command, ctx);
+    const raw = await opts.translator.translate(input, ctx);
     const parsed = TranslationResultSchema.safeParse(raw);
-    if (!parsed.success) return { kind: "rejected", error: "translation_invalid" };
-    translation = parsed.data;
+    if (!parsed.success) return { ok: false, reason: "invalid" };
+    return { ok: true, translation: parsed.data };
   } catch (err) {
-    // Sin LLM configurado la entrada se envía tal cual (runtime-config): no hay traducción posible.
-    if (err instanceof LlmUnavailableError) {
-      return { kind: "send", command: sanitized.command };
-    }
-    if (err instanceof LlmLimitError) {
-      return { kind: "rejected", error: "llm_limited", limit: err.reason };
-    }
-    return { kind: "rejected", error: "translation_failed" };
+    if (err instanceof LlmUnavailableError) return { ok: false, reason: "unavailable" };
+    if (err instanceof LlmLimitError) return { ok: false, reason: "limited", limit: err.reason };
+    return { ok: false, reason: "failed" };
   }
+}
 
-  if (translation.ambiguous || translation.confidence < opts.confidenceThreshold) {
-    // Filtrado determinista de candidatas (fix-redundant-ambiguity-options, D2): se descartan
-    // las duplicadas y las iguales al comando principal o a la entrada saneada (el modelo
-    // reprodujo lo que el jugador ya escribió).
-    const mainKey = commandKey(translation.command);
-    const inputKey = commandKey(sanitized.command);
-    const seen = new Set<string>();
-    const distinct: { command: string; display: string }[] = [];
-    for (const a of translation.alternatives) {
-      const key = commandKey(a.command);
-      if (key === mainKey || key === inputKey || seen.has(key)) continue;
-      seen.add(key);
-      // Un display vacío se rellena con el command (display-alternatives-in-player-language, D2).
-      distinct.push({
-        command: a.command,
-        display: a.display.trim() === "" ? a.command : a.display,
-      });
-    }
-    // Colapso (D3): con menos de dos candidatas distintas no hay elección que ofrecer; se
-    // continúa al camino de envío del comando principal (cubre también candidatas vacías).
-    if (distinct.length >= 2) return { kind: "clarify", alternatives: distinct };
+/**
+ * Desambiguación compartida por las dos vías (fix-redundant-ambiguity-options, D2/D3;
+ * add-input-normalization, D7): si el resultado es ambiguo o de baja confianza, filtra las
+ * candidatas —se descartan las duplicadas entre sí y las iguales a la entrada (ecos)— y devuelve
+ * `clarify` con dos o más distintas; con menos, null y se continúa al camino de envío del
+ * comando principal.
+ */
+function clarifyIfAmbiguous(
+  opts: ResolveInputOptions,
+  translation: TranslationResult,
+  sanitizedInput: string,
+): ResolveInputResult | null {
+  if (!translation.ambiguous && translation.confidence >= opts.confidenceThreshold) return null;
+  const inputKey = commandKey(sanitizedInput);
+  const seen = new Set<string>();
+  const distinct: { command: string; display: string }[] = [];
+  for (const a of translation.alternatives) {
+    const key = commandKey(a.command);
+    if (key === inputKey || seen.has(key)) continue;
+    seen.add(key);
+    // Un display vacío se rellena con el command (display-alternatives-in-player-language, D2).
+    distinct.push({
+      command: a.command,
+      display: a.display.trim() === "" ? a.command : a.display,
+    });
   }
-
-  // En modo auto, si el idioma detectado es el del juego se respeta la entrada original
-  // para no alterar abreviaturas ni sintaxis del parser.
-  const useOriginal = opts.playerLanguage === "auto" && translation.sourceLanguage === gameCode;
-  const commandSource = useOriginal ? sanitized.command : translation.command;
-  const finalCommand = sanitizeCommand(commandSource, opts.maxInputChars);
-  if (!finalCommand.ok) return { kind: "rejected", error: "translation_invalid" };
-  return { kind: "send", command: finalCommand.command };
+  // Colapso (D3): con menos de dos candidatas distintas no hay elección que ofrecer.
+  if (distinct.length >= 2) return { kind: "clarify", alternatives: distinct };
+  return null;
 }
 
 /** Clave de comparación de comandos: dfrotz no distingue mayúsculas ni espacios interiores. */

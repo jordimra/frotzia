@@ -481,16 +481,23 @@ export function App() {
   }
 
   /**
-   * Crea la partida con los ajustes iniciales del diálogo (D3): idioma en el servidor, estilización
-   * vía settings y streaming en localStorage. El POST responde de inmediato y la preparación
-   * (intro y primer guardado) corre en segundo plano (D1): la conversación se abre en cuanto existe
-   * la partida y ajustes/lista se refrescan sin bloquear la apertura.
+   * Crea la partida con los ajustes iniciales del diálogo (D3): idioma y normalización en el cuerpo
+   * de creación, estilización vía settings y streaming en localStorage. El POST responde de
+   * inmediato y la preparación (intro y primer guardado) corre en segundo plano (D1): la
+   * conversación se abre en cuanto existe la partida y ajustes/lista se refrescan sin bloquear la
+   * apertura.
    */
   async function createGame(gameId: string, options: NewGameOptions): Promise<void> {
     let createdId: string;
     try {
-      createdId = (await api.createSession(gameId, options.playerLanguage, options.gameLanguage))
-        .id;
+      createdId = (
+        await api.createSession(
+          gameId,
+          options.playerLanguage,
+          options.gameLanguage,
+          options.normalizationEnabled,
+        )
+      ).id;
     } catch (err) {
       setError(messageFor(dict, err));
       return;

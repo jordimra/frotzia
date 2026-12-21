@@ -108,17 +108,18 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
   it("las opciones de configuración están visibles sin elegir juego", () => {
     const { dialog } = renderDialog();
     expect(within(dialog).getAllByRole("combobox")).toHaveLength(2);
-    // Defaults de configuración: estilización activada y streaming desactivado.
+    // Defaults de configuración: estilización y normalización activadas, streaming desactivado.
     expect(within(dialog).getByLabelText(dict.styling)).toHaveProperty("checked", true);
+    expect(within(dialog).getByLabelText(dict.normalization)).toHaveProperty("checked", true);
     expect(within(dialog).getByLabelText(dict.streaming)).not.toHaveProperty("checked", true);
-    // Rejilla responsiva: los cuatro ajustes son celdas de una rejilla de una columna bajo md
-    // y de dos columnas en pantallas anchas (add-responsive-ui, D4).
+    // Rejilla responsiva: los cinco ajustes son celdas de una rejilla de una columna bajo md
+    // y de dos columnas en pantallas anchas (add-responsive-ui, D4; add-input-normalization, D9).
     const grid = within(dialog).getByText(dict.playerLanguage).parentElement!.parentElement!;
     expect(grid.className).toContain("grid-cols-2");
     expect(grid.className).toContain("grid-cols-1");
     expect(grid.className).toContain("md:grid-cols-2");
-    expect(grid.children).toHaveLength(4);
-    expect(within(grid).getAllByRole("checkbox")).toHaveLength(2);
+    expect(grid.children).toHaveLength(5);
+    expect(within(grid).getAllByRole("checkbox")).toHaveLength(3);
     // Los dos select miden lo mismo: sus etiquetas comparten clase de ancho fijo.
     expect(within(dialog).getByText(dict.playerLanguage).className).toBe(
       within(dialog).getByText(dict.gameLanguage).className,
@@ -186,12 +187,14 @@ describe("NewGameDialog: lista de juegos con búsqueda y orden (add-game-picker-
     fireEvent.click(within(dialog).getByRole("button", { name: /Aisle/ }));
     fireEvent.change(within(dialog).getAllByRole("combobox")[0]!, { target: { value: "es" } });
     fireEvent.click(within(dialog).getByLabelText(dict.styling));
+    fireEvent.click(within(dialog).getByLabelText(dict.normalization));
     fireEvent.click(within(dialog).getByLabelText(dict.streaming));
     fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
     expect(onCreate).toHaveBeenCalledWith("aisle", {
       playerLanguage: "es",
       gameLanguage: "auto",
       stylingEnabled: false,
+      normalizationEnabled: false,
       streaming: true,
     });
   });

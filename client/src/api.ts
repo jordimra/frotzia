@@ -97,6 +97,8 @@ export interface SessionDetail {
    */
   readonly effectiveGameLanguage: string | null;
   readonly stylingEnabled: boolean;
+  /** Normalización conversacional de la entrada (add-input-normalization, D2). */
+  readonly normalizationEnabled: boolean;
   /** false si el juego no admite guardado: no hay edición ni rehidratación. */
   readonly savesSupported: boolean;
   /** true si la partida terminó y no admite más turnos. */
@@ -403,8 +405,18 @@ export const api = {
       `/sessions/search?q=${encodeURIComponent(q)}`,
     ),
   /** Crea la partida: responde de inmediato; la preparación ocurre en segundo plano (D1). */
-  createSession: (gameId: string, playerLanguage: string, gameLanguage: string) =>
-    request<{ id: string }>("POST", "/sessions", { gameId, playerLanguage, gameLanguage }),
+  createSession: (
+    gameId: string,
+    playerLanguage: string,
+    gameLanguage: string,
+    normalizationEnabled: boolean,
+  ) =>
+    request<{ id: string }>("POST", "/sessions", {
+      gameId,
+      playerLanguage,
+      gameLanguage,
+      normalizationEnabled,
+    }),
   getSession: (id: string) => request<SessionDetail>("GET", `/sessions/${encodeURIComponent(id)}`),
   deleteSession: (id: string) => request<void>("DELETE", `/sessions/${encodeURIComponent(id)}`),
   updateSettings: (
@@ -413,6 +425,7 @@ export const api = {
       playerLanguage?: string;
       gameLanguage?: string;
       stylingEnabled?: boolean;
+      normalizationEnabled?: boolean;
       pinned?: boolean;
     },
   ) => request<unknown>("PATCH", `/sessions/${encodeURIComponent(id)}/settings`, settings),

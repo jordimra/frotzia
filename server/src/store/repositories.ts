@@ -47,6 +47,11 @@ export interface PlaySessionDoc {
    */
   gameLanguage?: string;
   stylingEnabled: boolean;
+  /**
+   * Normalización conversacional de la entrada (add-input-normalization, D2). Los documentos
+   * heredados sin el campo se leen como `true` (helper `sessionNormalizationEnabled`).
+   */
+  normalizationEnabled?: boolean;
   activeTurn: number;
   version: number;
   createdAt: Date;
@@ -91,6 +96,13 @@ export function sessionStatus(doc: Pick<PlaySessionDoc, "status">): PlaySessionS
 /** Idioma del juego de la partida; los heredados sin el campo son `auto` (add-session-game-language, D1). */
 export function sessionGameLanguage(doc: Pick<PlaySessionDoc, "gameLanguage">): string {
   return doc.gameLanguage ?? "auto";
+}
+
+/** Normalización conversacional de la partida; los heredados sin el campo son `true` (add-input-normalization, D2). */
+export function sessionNormalizationEnabled(
+  doc: Pick<PlaySessionDoc, "normalizationEnabled">,
+): boolean {
+  return doc.normalizationEnabled !== false;
 }
 
 /** Estado fijado de una partida; los documentos heredados sin el campo son `false` (redesign-main-layout, D3). */
@@ -449,6 +461,14 @@ export function createRepositories(db: Db) {
       /** Activa o desactiva la estilización de la partida (9.4). */
       async setStyling(id: string, stylingEnabled: boolean, session?: ClientSession) {
         await playSessions.updateOne({ _id: id }, { $set: { stylingEnabled } }, sess(session));
+      },
+      /** Activa o desactiva la normalización conversacional de la partida (add-input-normalization, D2). */
+      async setNormalization(id: string, normalizationEnabled: boolean, session?: ClientSession) {
+        await playSessions.updateOne(
+          { _id: id },
+          { $set: { normalizationEnabled } },
+          sess(session),
+        );
       },
       /** Fija o desfija la partida (redesign-main-layout, D3). */
       async setPinned(id: string, pinned: boolean, session?: ClientSession) {
