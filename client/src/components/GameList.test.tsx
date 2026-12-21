@@ -21,6 +21,8 @@ const sessions = [
     pinned: false,
     archived: false,
     continuable: true,
+    readOnly: false,
+    savesSupported: true,
   },
   {
     id: "new",
@@ -31,6 +33,8 @@ const sessions = [
     pinned: false,
     archived: false,
     continuable: true,
+    readOnly: false,
+    savesSupported: true,
   },
 ];
 const games = [
@@ -392,6 +396,8 @@ describe("GameList: partidas finalizadas (4b.10)", () => {
             pinned: false,
             archived: false,
             continuable: false,
+            readOnly: false,
+            savesSupported: true,
           },
         ]}
         games={games}
@@ -560,6 +566,8 @@ describe("GameList: subsecciones plegables (redesign-main-layout, D7)", () => {
     pinned: true,
     archived: false,
     continuable: true,
+    readOnly: false,
+    savesSupported: true,
   };
 
   function renderList(sessionsArg: readonly (typeof sessions)[number][], activeId?: string) {
@@ -935,7 +943,13 @@ describe("GameList: indicadores de actividad (redesign-main-layout, D5)", () => 
 });
 
 describe("GameList: archivo de partidas (add-session-archive, D2)", () => {
-  const base = { gameId: "advent", activeTurn: 1, continuable: true };
+  const base = {
+    gameId: "advent",
+    activeTurn: 1,
+    continuable: true,
+    readOnly: false,
+    savesSupported: true,
+  };
   const inProgress = {
     ...base,
     id: "run",
@@ -1057,15 +1071,16 @@ describe("GameList: archivo de partidas (add-session-archive, D2)", () => {
 });
 
 describe("GameList: exportación e importación de saves (add-save-export-import, D4)", () => {
-  const noSavesGames = [{ ...games[0]!, savesSupported: false }];
-
-  function renderList(extra?: { readonly games?: typeof games }) {
+  function renderList(extra?: {
+    readonly games?: typeof games;
+    readonly sessions?: readonly (typeof sessions)[number][];
+  }) {
     const onExportSave = vi.fn();
     const onRestoreSave = vi.fn();
     render(
       <GameList
         dict={dict}
-        sessions={sessions}
+        sessions={extra?.sessions ?? sessions}
         games={extra?.games ?? games}
         onOpen={vi.fn()}
         onCreate={vi.fn()}
@@ -1092,12 +1107,67 @@ describe("GameList: exportación e importación de saves (add-save-export-import
   });
 
   it("un juego sin soporte de guardado no ofrece las acciones de save", () => {
-    renderList({ games: noSavesGames });
+    // El soporte de guardado se resuelve por el resumen de la partida (disable-games-from-admin,
+    // D4): el catálogo público deja de ser la fuente para las partidas existentes.
+    renderList({ sessions: sessions.map((s) => ({ ...s, savesSupported: false })) });
     fireEvent.click(screen.getAllByRole("button", { name: dict.gameMenu })[0]!);
     expect(screen.queryByRole("menuitem", { name: dict.exportSave })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: dict.restoreSave })).toBeNull();
     // El resto del menú se conserva.
     expect(screen.getByRole("menuitem", { name: dict.renameTitle })).toBeTruthy();
+  });
+});
+
+describe("GameList: partidas de juegos deshabilitados (disable-games-from-admin, D7)", () => {
+  const disabledSession = {
+    id: "off",
+    gameId: "advent",
+    title: "Off",
+    activeTurn: 1,
+    lastActivityAt: "2026-03-01T10:00:00.000Z",
+    pinned: false,
+    archived: false,
+    continuable: true,
+    readOnly: true,
+    savesSupported: true,
+  };
+
+  function renderDisabled() {
+    const onExportSave = vi.fn();
+    const onRestoreSave = vi.fn();
+    render(
+      <GameList
+        dict={dict}
+        sessions={[disabledSession]}
+        games={games}
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        onDelete={vi.fn()}
+        onTogglePin={vi.fn()}
+        onArchive={vi.fn()}
+        onUnarchive={vi.fn()}
+        onRename={vi.fn().mockResolvedValue(undefined)}
+        onExportSave={onExportSave}
+        onRestoreSave={onRestoreSave}
+      />,
+    );
+  }
+
+  it("la fila muestra el icono de juego deshabilitado y el título atenuado", () => {
+    renderDisabled();
+    const icon = screen.getByRole("img", { name: dict.gameDisabled });
+    expect(icon.className).toContain("text-zinc-400");
+    const title = screen.getByText("Off");
+    expect(title.className).toContain("text-zinc-400");
+  });
+
+  it("el menú conserva renombrar, eliminar y exportar, y oculta la importación", () => {
+    renderDisabled();
+    fireEvent.click(screen.getByRole("button", { name: dict.gameMenu }));
+    expect(screen.getByRole("menuitem", { name: dict.renameTitle })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: dict.delete })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: dict.exportSave })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: dict.restoreSave })).toBeNull();
   });
 });
 

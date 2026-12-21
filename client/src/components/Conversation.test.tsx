@@ -28,6 +28,7 @@ function detailWith(turns: SessionDetail["turns"]): SessionDetail {
     stylingEnabled: false,
     normalizationEnabled: true,
     savesSupported: true,
+    readOnly: false,
     finished: false,
     status: "ready",
     activeTurn: turns.length - 1,
@@ -990,6 +991,28 @@ describe("Conversation: partida archivada en solo lectura (add-session-archive, 
   });
 });
 
+describe("Conversation: partida de juego deshabilitado (disable-games-from-admin, D7)", () => {
+  it("muestra el aviso permanente en la cabecera y deshabilita la entrada", async () => {
+    render(<Conversation dict={dict} sessionId="s1" gameDisabled />);
+    // El aviso no depende de hover y convive con el historial.
+    expect(await screen.findByText(dict.readOnlyNotice)).toBeTruthy();
+    expect(screen.getByText("Bosque")).toBeTruthy();
+    // A diferencia de las archivadas, el campo se muestra deshabilitado (no oculto).
+    expect(screen.getByRole("textbox", { name: dict.inputPlaceholder })).toHaveProperty(
+      "disabled",
+      true,
+    );
+    expect(screen.getByRole("button", { name: dict.send })).toHaveProperty("disabled", true);
+  });
+
+  it("oculta la edición de mensajes y no muestra el aviso de archivada", async () => {
+    render(<Conversation dict={dict} sessionId="s1" gameDisabled />);
+    await screen.findByText("Bosque");
+    expect(screen.queryByRole("button", { name: dict.edit })).toBeNull();
+    expect(screen.queryByText(dict.archivedReadOnly)).toBeNull();
+  });
+});
+
 describe("Conversation: comando enviado junto a la edición (preserve-original-input, D4)", () => {
   it("muestra el comando cuando difiere de la entrada, con la visibilidad por hover del edit", async () => {
     vi.mocked(api.getSession).mockResolvedValue(
@@ -1024,5 +1047,91 @@ describe("Conversation: comando enviado junto a la edición (preserve-original-i
     // El fixture base tiene los turnos 1 y 2 con command == input: solo se muestra la entrada.
     expect(screen.getAllByText("north").length).toBe(1);
     expect(screen.getAllByText("look").length).toBe(1);
+  });
+});
+
+describe("Conversation: lápiz de título en la cabecera (polish-conversation-ui)", () => {
+  async function openWithTitle(
+    title: string,
+  ): Promise<ReturnType<typeof vi.fn<(t: string) => Promise<void>>>> {
+    const onRenameTitle = vi.fn<(t: string) => Promise<void>>().mockResolvedValue(undefined);
+    render(<Conversation dict={dict} sessionId="s1" title={title} onRenameTitle={onRenameTitle} />);
+    await screen.findByRole("textbox", { name: dict.inputPlaceholder });
+    return onRenameTitle;
+  }
+
+  function pencil(): HTMLElement {
+    return screen.getByRole("button", { name: dict.renameTitle });
+  }
+
+  function renameInput(): HTMLElement {
+    return screen.getByRole("textbox", { name: dict.renameTitle });
+  }
+
+  it("el lápiz junto al título lleva visibilidad hover/foco y tooltip", async () => {
+    await openWithTitle("Mi partida");
+    const btn = pencil();
+    expect(btn.getAttribute("title")).toBe(dict.renameTitle);
+    expect(btn.className).toContain("opacity-0");
+    expect(btn.className).toContain("group-hover:opacity-100");
+    expect(btn.className).toContain("no-hover:opacity-100");
+  });
+
+  it("pulsar el lápiz abre la edición en línea prellenada con el título vigente", async () => {
+    await openWithTitle("Mi partida");
+    fireEvent.click(pencil());
+    expect((renameInput() as HTMLInputElement).value).toBe("Mi partida");
+  });
+
+  it("Enter confirma y envía el título nuevo recortado", async () => {
+    const onRenameTitle = await openWithTitle("Mi partida");
+    fireEvent.click(pencil());
+    const input = renameInput();
+    fireEvent.change(input, { target: { value: "  Nueva partida  " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(onRenameTitle).toHaveBeenCalledWith("Nueva partida"));
+    expect(screen.queryByRole("textbox", { name: dict.renameTitle })).toBeNull();
+  });
+
+  it("Escape cancela y conserva el título sin enviar", async () => {
+    const onRenameTitle = await openWithTitle("Mi partida");
+    fireEvent.click(pencil());
+    const input = renameInput();
+    fireEvent.change(input, { target: { value: "Otra" } });
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: dict.renameTitle })).toBeNull();
+    expect(screen.getByText("Mi partida")).toBeTruthy();
+    expect(onRenameTitle).not.toHaveBeenCalled();
+  });
+
+  it("un título vacío o igual al vigente no se envía (Enter y blur)", async () => {
+    const onRenameTitle = await openWithTitle("Mi partida");
+    fireEvent.click(pencil());
+    let input = renameInput();
+    fireEvent.change(input, { target: { value: "   " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.queryByRole("textbox", { name: dict.renameTitle })).toBeNull();
+    fireEvent.click(pencil());
+    input = renameInput();
+    fireEvent.change(input, { target: { value: "Mi partida" } });
+    fireEvent.blur(input);
+    expect(screen.queryByRole("textbox", { name: dict.renameTitle })).toBeNull();
+    expect(onRenameTitle).not.toHaveBeenCalled();
+  });
+
+  it("el rechazo conserva el título e informa del error", async () => {
+    const onRenameTitle = vi
+      .fn<(t: string) => Promise<void>>()
+      .mockRejectedValue(new Error("boom"));
+    render(
+      <Conversation dict={dict} sessionId="s1" title="Mi partida" onRenameTitle={onRenameTitle} />,
+    );
+    await screen.findByRole("textbox", { name: dict.inputPlaceholder });
+    fireEvent.click(screen.getByRole("button", { name: dict.renameTitle }));
+    const input = screen.getByRole("textbox", { name: dict.renameTitle });
+    fireEvent.change(input, { target: { value: "Nueva" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByText("Mi partida")).toBeTruthy();
   });
 });

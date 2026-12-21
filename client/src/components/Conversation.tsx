@@ -34,6 +34,14 @@ interface Props {
    * mensajes (el rollback exige escribir turnos nuevos).
    */
   readonly readOnly?: boolean;
+  /**
+   * El juego de la partida está deshabilitado (disable-games-from-admin, D7): solo lectura con
+   * aviso permanente en la cabecera (`readOnlyNotice`); el campo de entrada se deshabilita (a
+   * diferencia de las archivadas, que lo ocultan) y se oculta la edición de mensajes.
+   */
+  readonly gameDisabled?: boolean;
+  /** Renombra la partida abierta desde el lápiz de la cabecera (polish-conversation-ui). */
+  readonly onRenameTitle?: (title: string) => Promise<void>;
 }
 
 /** Mensaje de error al usuario. El texto escrito nunca se borra en un error. */
@@ -81,6 +89,8 @@ export function Conversation({
   onShowNav,
   onBusyChange,
   readOnly = false,
+  gameDisabled = false,
+  onRenameTitle,
 }: Props) {
   const [detail, setDetail] = useState<SessionDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -92,6 +102,8 @@ export function Conversation({
   const [error, setError] = useState<string | null>(null);
   const [restartPending, setRestartPending] = useState(false);
   const [editing, setEditing] = useState<{ turn: number; text: string } | null>(null);
+  /** Edición en línea del título en la cabecera (polish-conversation-ui); null = no se edita. */
+  const [renamingTitle, setRenamingTitle] = useState<string | null>(null);
   const [editWarning, setEditWarning] = useState<{ turn: number; text: string } | null>(null);
   /** Turno en curso de edición: sus turnos posteriores se ocultan y hay spinner (fix-edit-turn-parity, D3). */
   const [editPending, setEditPending] = useState<number | null>(null);
@@ -444,11 +456,25 @@ export function Conversation({
   const visibleTurns =
     editPending === null ? detail.turns : detail.turns.filter((t) => t.number < editPending);
 
+  /**
+   * Confirma la edición en línea del título (Enter o blur); Escape cancela. Texto vacío o igual al
+   * vigente no envía nada; ante rechazo del servidor se conserva el título anterior.
+   */
+  function commitTitleRename(): void {
+    if (renamingTitle === null || onRenameTitle === undefined) return;
+    if (title === null || title === undefined) return;
+    const trimmed = renamingTitle.trim();
+    setRenamingTitle(null);
+    if (!trimmed || trimmed === title) return;
+    void onRenameTitle(trimmed).catch(() => setError(dict.errorGeneric));
+  }
+
   return (
     <section className="flex min-h-0 flex-1 flex-col" aria-label={detail.gameId}>
       {/* Cabecera única (redesign-main-layout, D1): título a la izquierda tras el control del
-          panel cuando está oculto, y los ajustes de la partida a la derecha. */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 px-4 py-2">
+          panel cuando está oculto, y los ajustes de la partida a la derecha. El lápiz de título
+          (polish-conversation-ui) se ve al pasar el ratón por la cabecera o enfocar sus controles. */}
+      <header className="group flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 px-4 py-2">
         <div className="flex min-w-0 items-center gap-2">
           {showNavToggle === true && onShowNav !== undefined && (
             <button
@@ -462,11 +488,52 @@ export function Conversation({
               <PanelIcon />
             </button>
           )}
-          {title !== null && title !== undefined && (
-            <span className="app-title truncate text-sm font-medium text-zinc-800">{title}</span>
-          )}
+          {title !== null &&
+            title !== undefined &&
+            (renamingTitle === null ? (
+              <>
+                <span className="app-title truncate text-sm font-medium text-zinc-800">
+                  {title}
+                </span>
+                {onRenameTitle !== undefined && (
+                  <button
+                    type="button"
+                    aria-label={dict.renameTitle}
+                    title={dict.renameTitle}
+                    onClick={() => setRenamingTitle(title)}
+                    className="rounded p-1 text-zinc-400 opacity-0 hover:text-zinc-800 focus-visible:opacity-100 group-hover:opacity-100 no-hover:opacity-100"
+                  >
+                    <PencilIcon />
+                  </button>
+                )}
+              </>
+            ) : (
+              <input
+                aria-label={dict.renameTitle}
+                value={renamingTitle}
+                autoFocus
+                onChange={(e) => setRenamingTitle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") commitTitleRename();
+                  if (e.key === "Escape") setRenamingTitle(null);
+                }}
+                onBlur={() => commitTitleRename()}
+                className="w-full max-w-[16rem] rounded border border-zinc-300 bg-white px-1 py-0.5 text-sm text-zinc-900 focus:outline-none"
+              />
+            ))}
         </div>
         {settings}
+        {/* Aviso permanente del juego deshabilitado (disable-games-from-admin, D7): `w-full` lo
+            baja a su propia línea bajo título y ajustes; no depende de hover. */}
+        {gameDisabled && (
+          <p
+            role="status"
+            className="notice notice-readonly m-0 flex w-full items-center gap-2 rounded-md border border-zinc-300 bg-zinc-100 px-3 py-1.5 text-sm text-zinc-700"
+          >
+            <BanIcon />
+            {dict.readOnlyNotice}
+          </p>
+        )}
       </header>
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
@@ -550,8 +617,10 @@ export function Conversation({
                             {t.command}
                           </span>
                         )}
-                        {/* La edición de mensajes queda deshabilitada en solo lectura (D3). */}
-                        {detail.savesSupported && !readOnly && (
+                        {/* La edición de mensajes queda deshabilitada en solo lectura (D3) y se
+                            oculta en partidas de juego deshabilitado (disable-games-from-admin,
+                            D7): el rollback exige escribir turnos nuevos. */}
+                        {detail.savesSupported && !readOnly && !gameDisabled && (
                           <button
                             type="button"
                             aria-label={dict.edit}
@@ -676,7 +745,8 @@ export function Conversation({
         </div>
       </div>
 
-      {/* Las partidas archivadas ocultan el campo de entrada y el envío (add-session-archive, D3). */}
+      {/* Las partidas archivadas ocultan el campo de entrada y el envío (add-session-archive, D3);
+          las de juego deshabilitado lo muestran deshabilitado (disable-games-from-admin, D7). */}
       {!readOnly && (
         <form
           onSubmit={onSubmit}
@@ -687,13 +757,13 @@ export function Conversation({
               aria-label={dict.inputPlaceholder}
               placeholder={dict.inputPlaceholder}
               value={input}
-              disabled={inputLocked}
+              disabled={inputLocked || gameDisabled}
               onChange={(e) => setInput(e.target.value)}
               className="flex-1 rounded-md border border-zinc-300 bg-zinc-100 px-3 py-2 text-zinc-900 placeholder:text-zinc-400 disabled:opacity-60"
             />
             <button
               type="submit"
-              disabled={inputLocked}
+              disabled={inputLocked || gameDisabled}
               className="rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-zinc-50 hover:bg-zinc-700 disabled:opacity-50"
             >
               {dict.send}
@@ -743,6 +813,26 @@ function PencilIcon() {
     >
       <path d="M12 20h9" />
       <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
+/** Icono de juego deshabilitado (círculo con raya, disable-games-from-admin D7). */
+function BanIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="12" r="10" />
+      <line x1="5" y1="5" x2="19" y2="19" />
     </svg>
   );
 }

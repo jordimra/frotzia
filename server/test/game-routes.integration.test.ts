@@ -132,6 +132,9 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     ]) {
       await conn.db.collection(name).deleteMany({});
     }
+    // Aislamiento de disable-games-from-admin: el documento del catálogo sobrevive entre tests
+    // (no se limpia arriba) y nadie debe heredar un advent deshabilitado.
+    await repos.games.setDisabled("advent", false);
   });
 
   afterAll(async () => {
@@ -2440,6 +2443,182 @@ describe("rutas de partidas (integración, sin dfrotz)", () => {
     });
     expect(res.statusCode).toBe(403);
     expect(await repos.playSessions.findById(id)).not.toBeNull();
+  });
+
+  // Deshabilitación de juegos (disable-games-from-admin): el juego oculto del catálogo público,
+  // sin partidas nuevas y con las existentes en solo lectura garantizado por servidor (409).
+  describe("deshabilitación de juegos (disable-games-from-admin)", () => {
+    const jsonHeaders = (a: { cookie: string; csrf: string }) => ({
+      cookie: a.cookie,
+      origin: ORIGIN,
+      "x-csrf-token": a.csrf,
+      "content-type": "application/json",
+    });
+    const getHeaders = (a: { cookie: string }) => ({ cookie: a.cookie, origin: ORIGIN });
+
+    it("PATCH /admin/games/:gameId/disabled: solo admin, valida el body y persiste el flag", async () => {
+      const app = buildApp();
+      const a = await userWithSession("dis-abl");
+      const denied = await app.inject({
+        method: "PATCH",
+        url: "/admin/games/advent/disabled",
+        headers: jsonHeaders(a),
+        payload: { disabled: true },
+      });
+      expect(denied.statusCode).toBe(403);
+      const admin = await adminWithSession("dis-adm");
+      const bad = await app.inject({
+        method: "PATCH",
+        url: "/admin/games/advent/disabled",
+        headers: jsonHeaders(admin),
+        payload: {},
+      });
+      expect(bad.statusCode).toBe(400);
+      const unknown = await app.inject({
+        method: "PATCH",
+        url: "/admin/games/no-existe/disabled",
+        headers: jsonHeaders(admin),
+        payload: { disabled: true },
+      });
+      expect(unknown.statusCode).toBe(404);
+      const ok = await app.inject({
+        method: "PATCH",
+        url: "/admin/games/advent/disabled",
+        headers: jsonHeaders(admin),
+        payload: { disabled: true },
+      });
+      expect(ok.statusCode).toBe(200);
+      expect(ok.json()).toEqual({ gameId: "advent", disabled: true });
+      expect((await repos.games.findById("advent"))?.disabled).toBe(true);
+      const off = await app.inject({
+        method: "PATCH",
+        url: "/admin/games/advent/disabled",
+        headers: jsonHeaders(admin),
+        payload: { disabled: false },
+      });
+      expect(off.statusCode).toBe(200);
+      expect((await repos.games.findById("advent"))?.disabled).toBe(false);
+    });
+
+    it("GET /games oculta los deshabilitados; GET /admin/games los lista con flag (solo admin)", async () => {
+      const app = buildApp();
+      const u = await userWithSession("dis-usr");
+      const admin = await adminWithSession("dis-adm2");
+      await repos.games.setDisabled("advent", true);
+      const publicList = await app.inject({
+        method: "GET",
+        url: "/games",
+        headers: getHeaders(u),
+      });
+      expect(publicList.statusCode).toBe(200);
+      expect(publicList.json().games).toEqual([]);
+      const denied = await app.inject({
+        method: "GET",
+        url: "/admin/games",
+        headers: getHeaders(u),
+      });
+      expect(denied.statusCode).toBe(403);
+      const adminList = await app.inject({
+        method: "GET",
+        url: "/admin/games",
+        headers: getHeaders(admin),
+      });
+      expect(adminList.statusCode).toBe(200);
+      const games = adminList.json().games as Array<{ id: string; disabled: boolean }>;
+      expect(games).toHaveLength(1);
+      expect(games[0]?.id).toBe("advent");
+      expect(games[0]?.disabled).toBe(true);
+      await repos.games.setDisabled("advent", false);
+      const back = await app.inject({ method: "GET", url: "/games", headers: getHeaders(u) });
+      expect(back.json().games as unknown[]).toHaveLength(1);
+    });
+
+    it("POST /sessions rechaza juegos deshabilitados con 409 game_disabled", async () => {
+      const app = buildApp();
+      const u = await userWithSession("dis-cre");
+      await repos.games.setDisabled("advent", true);
+      const res = await post(app, "/sessions", u, { gameId: "advent" });
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toEqual({ error: "game_disabled", message: "juego deshabilitado" });
+      expect(await repos.playSessions.listByUser(u.id)).toHaveLength(0);
+    });
+
+    it("partidas de juego deshabilitado: comandos, edición e importación rechazados; título y borrado intactos", async () => {
+      const app = buildApp();
+      const u = await userWithSession("dis-ro");
+      const id = await seedSession(u.id, { turns: 2 });
+      await repos.games.setDisabled("advent", true);
+      const headers = { cookie: u.cookie, origin: ORIGIN, "x-csrf-token": u.csrf };
+      const turn = await app.inject({
+        method: "POST",
+        url: `/sessions/${id}/turns`,
+        headers: { ...headers, "content-type": "application/json" },
+        payload: { input: "north" },
+      });
+      expect(turn.statusCode).toBe(409);
+      expect(turn.json()).toEqual({ error: "game_disabled", message: "juego deshabilitado" });
+      const edit = await app.inject({
+        method: "POST",
+        url: `/sessions/${id}/turns/1/edit`,
+        headers: { ...headers, "content-type": "application/json" },
+        payload: { input: "sur" },
+      });
+      expect(edit.statusCode).toBe(409);
+      const restore = await app.inject({
+        method: "POST",
+        url: `/sessions/${id}/save`,
+        headers: { ...headers, "content-type": "application/octet-stream" },
+        payload: Buffer.from([1, 2, 3]),
+      });
+      expect(restore.statusCode).toBe(409);
+      // La gestión de la partida se conserva: título y borrado.
+      const title = await app.inject({
+        method: "PATCH",
+        url: `/sessions/${id}/title`,
+        headers: { ...headers, "content-type": "application/json" },
+        payload: { title: "Otro título" },
+      });
+      expect(title.statusCode).toBe(200);
+      const del = await app.inject({ method: "DELETE", url: `/sessions/${id}`, headers });
+      expect(del.statusCode).toBe(204);
+    });
+
+    it("el listado y el detalle informan readOnly y savesSupported", async () => {
+      const app = buildApp();
+      const u = await userWithSession("dis-vis");
+      const id = await seedSession(u.id, { turns: 1 });
+      const listEnabled = await app.inject({
+        method: "GET",
+        url: "/sessions",
+        headers: getHeaders(u),
+      });
+      expect(listEnabled.json().sessions[0]).toMatchObject({
+        readOnly: false,
+        savesSupported: true,
+      });
+      const detailEnabled = await app.inject({
+        method: "GET",
+        url: `/sessions/${id}`,
+        headers: getHeaders(u),
+      });
+      expect(detailEnabled.json().readOnly).toBe(false);
+      await repos.games.setDisabled("advent", true);
+      const listDisabled = await app.inject({
+        method: "GET",
+        url: "/sessions",
+        headers: getHeaders(u),
+      });
+      expect(listDisabled.json().sessions[0]).toMatchObject({
+        readOnly: true,
+        savesSupported: true,
+      });
+      const detailDisabled = await app.inject({
+        method: "GET",
+        url: `/sessions/${id}`,
+        headers: getHeaders(u),
+      });
+      expect(detailDisabled.json().readOnly).toBe(true);
+    });
   });
 });
 

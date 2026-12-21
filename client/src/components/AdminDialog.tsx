@@ -24,6 +24,7 @@ import {
   GAME_ROW_BASE_CLASS,
   GAME_ROW_COLS_ADMIN_CLASS,
 } from "./game-row-grid.js";
+import { ConfirmDialog } from "./ConfirmDialog.js";
 import { ModalShell } from "./ModalShell.js";
 
 interface Props {
@@ -39,6 +40,15 @@ type Tab = "users" | "sessions" | "games" | "status";
 type RevokeConfirm =
   | { readonly kind: "one"; readonly sessionId: string }
   | { readonly kind: "all"; readonly userId: string };
+
+/**
+ * Flujo de deshabilitación pendiente en la sección Juegos (disable-games-from-admin, D5):
+ * «warning» muestra el aviso de consecuencias y «title» exige el título exacto del juego.
+ */
+type DisableFlow = {
+  readonly game: GameItem;
+  readonly step: "warning" | "title";
+};
 
 /** Borrador de edición de un juego (panel de detalle inferior). */
 interface GameForm {
@@ -101,12 +111,22 @@ const ICON_PROPS = {
   strokeLinejoin: "round",
 } as const;
 
-/** Icono de editar juego (lápiz). */
-function EditIcon() {
+/** Icono de deshabilitar juego (círculo con raya): bloquear del catálogo (D6). */
+function DisableIcon() {
   return (
     <svg {...ICON_PROPS}>
-      <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-      <path d="m15 5 4 4" />
+      <circle cx="12" cy="12" r="10" />
+      <line x1="5" y1="5" x2="19" y2="19" />
+    </svg>
+  );
+}
+
+/** Icono de habilitar juego (cerradura abierta): reactivar la presencia en el catálogo (D6). */
+function EnableIcon() {
+  return (
+    <svg {...ICON_PROPS}>
+      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+      <path d="M7 11V7a5 5 0 0 1 9.9-1" />
     </svg>
   );
 }
@@ -183,12 +203,21 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
   const [gamesBusy, setGamesBusy] = useState<string | null>(null);
   const [gamesError, setGamesError] = useState<string | null>(null);
   const [gamesSaved, setGamesSaved] = useState<string | null>(null);
+  /** Flujo de deshabilitación de la pestaña de juegos (disable-games-from-admin, D5/D6). */
+  const [disableFlow, setDisableFlow] = useState<DisableFlow | null>(null);
 
   const [status, setStatus] = useState<AdminStatus | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api.listAdminUsers(), api.listAdminSessions(), api.listGames(), api.adminStatus()])
+    // El listado de juegos usa el endpoint de administración: incluye los deshabilitados con su
+    // flag para poder reactivarlos (disable-games-from-admin, D2).
+    Promise.all([
+      api.listAdminUsers(),
+      api.listAdminSessions(),
+      api.listAdminGames(),
+      api.adminStatus(),
+    ])
       .then(([u, s, g, st]) => {
         if (cancelled) return;
         setUsers(u.users);
@@ -395,6 +424,28 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
       },
     }));
     setSelectedGameId(null);
+  }
+
+  /**
+   * Conmuta el flag deshabilitado de un juego (disable-games-from-admin, D1): deshabilitado, el
+   * juego se oculta del catálogo público y sus partidas quedan en solo lectura. El error se
+   * muestra en el pie del modal sin cerrar nada; el flujo de confirmación se cierra al terminar.
+   */
+  async function toggleGameDisabled(game: GameItem): Promise<void> {
+    const next = game.disabled !== true;
+    setGamesBusy(game.id);
+    setGamesError(null);
+    try {
+      await api.setGameDisabled(game.id, next);
+      setGames((list) =>
+        list ? list.map((g) => (g.id === game.id ? { ...g, disabled: next } : g)) : list,
+      );
+    } catch (err) {
+      setGamesError(adminErrorText(dict, err));
+    } finally {
+      setGamesBusy(null);
+      setDisableFlow(null);
+    }
   }
 
   /**
@@ -710,8 +761,21 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                           selected ? "bg-zinc-100" : "hover:bg-zinc-50"
                         }`}
                       >
-                        <span className="min-w-0 truncate text-sm font-medium text-zinc-900">
-                          {g.title}
+                        {/* Título atenuado y etiqueta cuando el juego está deshabilitado
+                              (disable-games-from-admin, D6). */}
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span
+                            className={`truncate text-sm font-medium ${
+                              g.disabled === true ? "text-zinc-400" : "text-zinc-900"
+                            }`}
+                          >
+                            {g.title}
+                          </span>
+                          {g.disabled === true && (
+                            <span className="shrink-0 rounded bg-zinc-200 px-1.5 py-0.5 text-xs text-zinc-500">
+                              {dict.gameDisabled}
+                            </span>
+                          )}
                         </span>
                         <span className="hidden text-xs text-zinc-500 md:block">
                           v{g.version} · {dict.libraryRelease} {g.release}
@@ -725,18 +789,24 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
                         <span className="hidden min-w-0 truncate text-zinc-700 md:block">
                           {g.saveVerb}
                         </span>
-                        {/* El lápiz selecciona la fila (igual que pulsarla): se ve al hover/foco. */}
+                        {/* Deshabilitar/habilitar (disable-games-from-admin, D6): sustituye al
+                              lápiz. Deshabilitar exige doble confirmación (aviso y título
+                              exacto); habilitar es una acción directa. */}
                         <span className="flex items-center justify-end gap-0.5">
                           <button
                             type="button"
-                            aria-label={dict.adminGameEdit}
+                            disabled={gamesBusy === g.id}
+                            aria-busy={gamesBusy === g.id}
+                            aria-label={g.disabled === true ? dict.enableGame : dict.disableGame}
+                            title={g.disabled === true ? dict.enableGame : dict.disableGame}
                             onClick={(e) => {
                               e.stopPropagation();
-                              setSelectedGameId(selected ? null : g.id);
+                              if (g.disabled === true) void toggleGameDisabled(g);
+                              else setDisableFlow({ game: g, step: "warning" });
                             }}
-                            className={`rounded-md p-1.5 text-zinc-600 ${HOVER_ACTION_CLASSES}`}
+                            className={`rounded-md p-1.5 text-zinc-600 disabled:opacity-50 ${HOVER_ACTION_CLASSES}`}
                           >
-                            <EditIcon />
+                            {g.disabled === true ? <EnableIcon /> : <DisableIcon />}
                           </button>
                         </span>
                       </li>
@@ -913,6 +983,25 @@ export function AdminDialog({ dict, currentUserId, onCancel }: Props) {
           {dict.adminClose}
         </button>
       </div>
+      {/* Doble confirmación de deshabilitar (disable-games-from-admin, D5): aviso y, después,
+            el título exacto del juego. Se renderiza aquí pero viaja en portal propio (ModalShell),
+            por lo que se apila sobre este modal sin anidarse visualmente. */}
+      {disableFlow !== null && (
+        <ConfirmDialog
+          dict={dict}
+          title={dict.disableGame}
+          message={dict.disableGameWarning}
+          {...(disableFlow.step === "title" ? { expectedText: disableFlow.game.title } : {})}
+          onConfirm={() => {
+            if (disableFlow.step === "warning") {
+              setDisableFlow({ game: disableFlow.game, step: "title" });
+            } else {
+              void toggleGameDisabled(disableFlow.game);
+            }
+          }}
+          onCancel={() => setDisableFlow(null)}
+        />
+      )}
     </ModalShell>
   );
 }

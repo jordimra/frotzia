@@ -30,6 +30,11 @@ export interface GameDoc {
   saveVerb: string;
   /** Salida cruda acumulada para detectar el idioma mientras esté pendiente (tope en game-language). */
   detectionText?: string;
+  /**
+   * Juego deshabilitado (disable-games-from-admin): oculto del catálogo general y sus partidas
+   * existen en solo lectura. Ausente o `false` = habilitado.
+   */
+  disabled?: boolean;
 }
 
 /** Estado de preparación de una partida (fix-new-game-startup-and-header-title, D1). */
@@ -379,6 +384,14 @@ export function createRepositories(db: Db) {
           { $set: fields },
           sess(session),
         );
+      },
+      /**
+       * Deshabilita o habilita un juego (disable-games-from-admin, D1). El flag vive en el
+       * documento y `syncFromCatalog` no lo toca (solo ruta, título y cabecera), de modo que
+       * persiste entre arranques.
+       */
+      async setDisabled(id: string, disabled: boolean, session?: ClientSession) {
+        await games.updateOne({ _id: id }, { $set: { disabled } }, sess(session));
       },
     },
 

@@ -622,6 +622,41 @@ describe("repositorios y transacciones (integración)", () => {
     });
   });
 
+  describe("deshabilitación de juegos (disable-games-from-admin)", () => {
+    const gameDoc = {
+      _id: "g1",
+      storyPath: "stories/g1.z5",
+      title: "g1",
+      header: { version: 3, release: 1, serial: "S", checksum: 0 },
+      gameLanguage: { code: null, confidence: 0, source: "auto" },
+      status: "pending",
+      saveVerb: "save",
+    };
+
+    it("setDisabled persiste el flag en el documento", async () => {
+      await repos.games.upsert(gameDoc);
+      expect((await repos.games.findById("g1"))?.disabled).toBeUndefined();
+      await repos.games.setDisabled("g1", true);
+      expect((await repos.games.findById("g1"))?.disabled).toBe(true);
+      await repos.games.setDisabled("g1", false);
+      expect((await repos.games.findById("g1"))?.disabled).toBe(false);
+    });
+
+    it("syncFromCatalog no pisa el flag de deshabilitado", async () => {
+      await repos.games.upsert(gameDoc);
+      await repos.games.setDisabled("g1", true);
+      await repos.games.syncFromCatalog({
+        _id: "g1",
+        storyPath: "stories/g1.z5",
+        title: "g1-renombrado",
+        header: { version: 3, release: 1, serial: "S", checksum: 0 },
+      });
+      const doc = await repos.games.findById("g1");
+      expect(doc?.disabled).toBe(true);
+      expect(doc?.title).toBe("g1-renombrado");
+    });
+  });
+
   describe("búsqueda global de partidas (add-global-search)", () => {
     const now = new Date();
     const gameDoc = {

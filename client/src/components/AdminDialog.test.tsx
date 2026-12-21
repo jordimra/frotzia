@@ -28,7 +28,8 @@ vi.mock("../api.js", async (importOriginal) => {
       listAdminSessions: vi.fn(),
       revokeAdminSession: vi.fn(),
       revokeUserSessions: vi.fn(),
-      listGames: vi.fn(),
+      listAdminGames: vi.fn(),
+      setGameDisabled: vi.fn(),
       adminStatus: vi.fn(),
       updateGameAdmin: vi.fn(),
       updateGameDescription: vi.fn(),
@@ -153,7 +154,7 @@ const STATUS: AdminStatus = {
 function mockAll(games: GameItem[] = GAMES) {
   vi.mocked(api.listAdminUsers).mockResolvedValue({ users: USERS });
   vi.mocked(api.listAdminSessions).mockResolvedValue({ sessions: SESSIONS });
-  vi.mocked(api.listGames).mockResolvedValue({ games });
+  vi.mocked(api.listAdminGames).mockResolvedValue({ games });
   vi.mocked(api.adminStatus).mockResolvedValue(STATUS);
 }
 
@@ -343,15 +344,57 @@ describe("AdminDialog: juegos", () => {
     }
   });
 
-  it("el icono de editar también abre el panel de detalle", async () => {
+  it("deshabilitar un juego exige aviso y confirmación con el título exacto (D5)", async () => {
+    vi.mocked(api.setGameDisabled).mockResolvedValue({ gameId: "advent", disabled: true });
     const dialog = await openDialog();
     clickTab(dialog, dict.adminTabGames);
-    // El lápiz es visible en dispositivos sin hover (fix-touch-action-visibility).
-    const pencil = within(dialog).getByRole("button", { name: dict.adminGameEdit });
-    expect(pencil.className).toContain("no-hover:opacity-100");
-    fireEvent.click(pencil);
-    expect(within(dialog).getByRole("combobox")).toBeTruthy();
-    expect(within(dialog).getAllByRole("textbox")).toHaveLength(2);
+    // El botón es visible en dispositivos sin hover (fix-touch-action-visibility).
+    const disable = within(dialog).getByRole("button", { name: dict.disableGame });
+    expect(disable.className).toContain("no-hover:opacity-100");
+    fireEvent.click(disable);
+    // Primera confirmación: el aviso de consecuencias.
+    const confirmDialog = await screen.findByRole("dialog", { name: dict.disableGame });
+    expect(within(confirmDialog).getByText(dict.disableGameWarning)).toBeTruthy();
+    fireEvent.click(within(confirmDialog).getByRole("button", { name: dict.confirm }));
+    // Segunda confirmación: el título exacto; bloqueado hasta la coincidencia.
+    const input = within(confirmDialog).getByRole("textbox", {
+      name: dict.disableGameConfirmPrompt,
+    }) as HTMLInputElement;
+    const confirm = within(confirmDialog).getByRole("button", { name: dict.confirm });
+    expect(confirm).toHaveProperty("disabled", true);
+    fireEvent.change(input, { target: { value: " advent " } });
+    expect(confirm).toHaveProperty("disabled", true);
+    fireEvent.change(input, { target: { value: "Advent" } });
+    expect(confirm).toHaveProperty("disabled", false);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(api.setGameDisabled).toHaveBeenCalledWith("advent", true));
+    // La fila queda marcada: etiqueta de deshabilitado (el título se atenúa).
+    expect(await within(dialog).findByText(dict.gameDisabled)).toBeTruthy();
+  });
+
+  it("habilitar un juego deshabilitado es una acción directa", async () => {
+    vi.mocked(api.setGameDisabled).mockResolvedValue({ gameId: "off", disabled: false });
+    const dialog = await openDialog([
+      {
+        id: "off",
+        title: "Off",
+        savesSupported: true,
+        version: 5,
+        release: 1,
+        gameLanguage: null,
+        languageStatus: "pending",
+        saveVerb: "save",
+        disabled: true,
+      },
+    ]);
+    clickTab(dialog, dict.adminTabGames);
+    // La fila llega marcada como deshabilitada.
+    expect(within(dialog).getByText(dict.gameDisabled)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: dict.enableGame }));
+    await waitFor(() => expect(api.setGameDisabled).toHaveBeenCalledWith("off", false));
+    // Sin diálogo de confirmación y la fila pierde la marca.
+    expect(screen.queryByRole("dialog", { name: dict.disableGame })).toBeNull();
+    await waitFor(() => expect(within(dialog).queryByText(dict.gameDisabled)).toBeNull());
   });
 
   it("la pestaña de juegos se titula con el equivalente de «Juegos» en cada idioma", async () => {

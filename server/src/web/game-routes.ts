@@ -63,6 +63,7 @@ import {
   sessionStatus,
   sessionTitle,
   VersionConflictError,
+  type GameDoc,
   type PlaySessionDoc,
   type Repositories,
 } from "../store/repositories.js";
@@ -195,6 +196,15 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     const doc = await deps.repos.games.findById(gameId);
     return { ...catalogGame, saveVerb: doc?.saveVerb ?? SAVE_VERB };
   };
+  /**
+   * Si un juego está deshabilitado (disable-games-from-admin, D1): se oculta del catálogo
+   * público (D2) y sus partidas quedan en solo lectura (D3).
+   */
+  const isGameDisabled = async (gameId: string): Promise<boolean> =>
+    (await deps.repos.games.findById(gameId))?.disabled === true;
+  /** Respuesta 409 de las mutaciones sobre partidas de juegos deshabilitados (D3). */
+  const replyGameDisabled = (reply: FastifyReply): FastifyReply =>
+    reply.code(409).send({ error: "game_disabled", message: "juego deshabilitado" });
   const saveDirOf = (sid: string) => join(deps.saveTmpDir, sid);
 
   /** Partida del usuario autenticado o null (se responde 404 para ajenas e inexistentes). */
@@ -275,6 +285,25 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
         gameLanguage,
         saveVerb: body.data.saveVerb ?? doc.saveVerb,
       });
+    },
+  );
+
+  // Administración: deshabilitar/habilitar un juego (disable-games-from-admin, D1). El flag vive
+  // en el documento del juego; deshabilitado, el juego se oculta del catálogo público (D2) y sus
+  // partidas quedan en solo lectura (D3).
+  const disabledBody = z.object({ disabled: z.boolean() });
+  app.patch<{ Params: { gameId: string } }>(
+    "/admin/games/:gameId/disabled",
+    { preHandler: [auth, requireAdmin] },
+    async (req, reply) => {
+      const body = disabledBody.safeParse(req.body);
+      if (!body.success)
+        return reply.code(400).send({ error: "invalid_request", message: "petición no válida" });
+      const doc = await deps.repos.games.findById(req.params.gameId);
+      if (!doc)
+        return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      await deps.repos.games.setDisabled(doc._id, body.data.disabled);
+      return reply.send({ gameId: doc._id, disabled: body.data.disabled });
     },
   );
 
@@ -400,28 +429,44 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     },
   );
 
-  app.get("/games", { preHandler: auth }, async () => {
-    // gameLanguage y estado de confirmación viven en el documento del juego (no en el catálogo
-    // del filesystem): se leen del repositorio para cumplir «Listado del catálogo» (game-catalog).
-    // saveVerb también vive en el documento (administrable desde el panel). La descripción del
-    // manifiesto viaja solo cuando se declara.
+  /** Vista compartida de un juego del catálogo (GET /games y GET /admin/games, disable-games-from-admin D2). */
+  const gameView = (g: CatalogGame, doc: GameDoc | null) => ({
+    id: g.gameId,
+    title: g.title,
+    savesSupported: g.saves,
+    version: g.header.version,
+    release: g.header.release,
+    ...(g.description !== undefined ? { description: g.description } : {}),
+    // Las entradas de introducción viajan solo cuando se declaran (admin-game-intro-inputs).
+    ...(g.introInputs.length > 0 ? { introInputs: g.introInputs } : {}),
+    gameLanguage: doc?.gameLanguage.code ?? null,
+    languageStatus: doc?.status ?? "pending",
+    saveVerb: doc?.saveVerb ?? SAVE_VERB,
+  });
+
+  // Listado de administración (disable-games-from-admin, D2): incluye los deshabilitados con su
+  // flag para poder reactivarlos; el catálogo público los oculta.
+  app.get("/admin/games", { preHandler: [auth, requireAdmin] }, async () => {
     const docs = await Promise.all(deps.catalog.map((g) => deps.repos.games.findById(g.gameId)));
     return {
       games: deps.catalog.map((g, i) => {
         const doc = docs[i] ?? null;
-        return {
-          id: g.gameId,
-          title: g.title,
-          savesSupported: g.saves,
-          version: g.header.version,
-          release: g.header.release,
-          ...(g.description !== undefined ? { description: g.description } : {}),
-          // Las entradas de introducción viajan solo cuando se declaran (admin-game-intro-inputs).
-          ...(g.introInputs.length > 0 ? { introInputs: g.introInputs } : {}),
-          gameLanguage: doc?.gameLanguage.code ?? null,
-          languageStatus: doc?.status ?? "pending",
-          saveVerb: doc?.saveVerb ?? SAVE_VERB,
-        };
+        return { ...gameView(g, doc), disabled: doc?.disabled === true };
+      }),
+    };
+  });
+
+  app.get("/games", { preHandler: auth }, async () => {
+    // gameLanguage y estado de confirmación viven en el documento del juego (no en el catálogo
+    // del filesystem): se leen del repositorio para cumplir «Listado del catálogo» (game-catalog).
+    // saveVerb también vive en el documento (administrable desde el panel). La descripción del
+    // manifiesto viaja solo cuando se declara. Los deshabilitados se ocultan (D2).
+    const docs = await Promise.all(deps.catalog.map((g) => deps.repos.games.findById(g.gameId)));
+    return {
+      games: deps.catalog.flatMap((g, i) => {
+        const doc = docs[i] ?? null;
+        if (doc?.disabled === true) return [];
+        return [gameView(g, doc)];
       }),
     };
   });
@@ -455,6 +500,8 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     const game = await routeGame(body.data.gameId);
     if (!game)
       return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+    // Los juegos deshabilitados no aceptan partidas nuevas (disable-games-from-admin, D3).
+    if (await isGameDisabled(body.data.gameId)) return replyGameDisabled(reply);
 
     const ctx = req.auth as AuthContext;
     // La partida nace con su idioma efectivo (add-session-game-language, D2/D5): el override si
@@ -513,6 +560,12 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
           ? Math.max(0, Math.trunc(offsetRaw))
           : 0;
       const list = await deps.repos.playSessions.listByUser(req.auth!.userId, { limit, offset });
+      // Solo lectura y soporte de guardados se resuelven por juego: el catálogo del servidor aún
+      // incluye los deshabilitados, así que el panel lateral no depende del listado público
+      // (disable-games-from-admin, D4).
+      const gameIds = [...new Set(list.map((s) => s.gameId))];
+      const gameDocs = await Promise.all(gameIds.map((id) => deps.repos.games.findById(id)));
+      const disabledGames = new Set(gameIds.filter((_, i) => gameDocs[i]?.disabled === true));
       return {
         sessions: list.map((s) => ({
           id: s._id,
@@ -526,6 +579,9 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
           archived: isSessionArchived(s),
           // Con guardado la partida siempre se puede rehidratar; sin guardado solo si no terminó.
           continuable: gameById(s.gameId)?.saves !== false ? true : s.finished !== true,
+          // La partida es de solo lectura si su juego está deshabilitado (disable-games-from-admin).
+          readOnly: disabledGames.has(s.gameId),
+          savesSupported: gameById(s.gameId)?.saves !== false,
         })),
       };
     },
@@ -567,6 +623,8 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       stylingEnabled: session.stylingEnabled,
       normalizationEnabled: sessionNormalizationEnabled(session),
       savesSupported: game?.saves !== false,
+      // La partida es de solo lectura si su juego está deshabilitado (disable-games-from-admin, D4).
+      readOnly: await isGameDisabled(session.gameId),
       finished: session.finished === true,
       status: sessionStatus(session),
       ...(session.statusError !== undefined ? { statusError: session.statusError } : {}),
@@ -749,6 +807,8 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       const game = await routeGame(session.gameId);
       if (!game)
         return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      // Partida de solo lectura: importar reemplaza el historial (disable-games-from-admin, D3).
+      if (await isGameDisabled(session.gameId)) return replyGameDisabled(reply);
       // Un juego sin soporte de guardado no admite importación (el cliente oculta la acción).
       if (game.saves === false)
         return reply
@@ -809,6 +869,8 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
     const game = await routeGame(session.gameId);
     if (!game)
       return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+    // Partida de solo lectura: un juego deshabilitado no admite comandos (disable-games-from-admin, D3).
+    if (await isGameDisabled(session.gameId)) return replyGameDisabled(reply);
 
     // Idioma efectivo de la partida: override de la sesión o el del documento del juego (D2).
     const gameLanguage = effectiveGameLanguage(session, await gameLanguageOf(deps, game.gameId));
@@ -883,6 +945,8 @@ export function registerGameRoutes(app: FastifyInstance, deps: GameRouteDeps): v
       const game = await routeGame(session.gameId);
       if (!game)
         return reply.code(404).send({ error: "unknown_game", message: "juego no encontrado" });
+      // Partida de solo lectura: editar exige escribir turnos nuevos (disable-games-from-admin, D3).
+      if (await isGameDisabled(session.gameId)) return replyGameDisabled(reply);
       // Sin guardado no hay save desde el que reconstruir: la edición no es posible.
       if (!game.saves) {
         return reply

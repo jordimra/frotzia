@@ -354,6 +354,16 @@ export function App() {
     setHasMoreSessions(value);
   }, []);
 
+  /**
+   * Espejo de `view` para `loadList` (identidad estable): al refrescarse el listado se marca la
+   * partida abierta como visitada, de modo que la actividad recibida estando dentro de la
+   * conversación cuenta como leída y no deja punto azul al salir (polish-conversation-ui).
+   */
+  const viewRef = useRef(view);
+  useEffect(() => {
+    viewRef.current = view;
+  });
+
   const loadList = useCallback(async (): Promise<void> => {
     // El refresco pide la primera página y la fusiona con el acumulado (D4): no reinicia el
     // scroll ni pierde las páginas ya cargadas.
@@ -362,6 +372,10 @@ export function App() {
       api.listGames(),
     ]);
     loadedSessionsRef.current = Math.max(loadedSessionsRef.current, s.sessions.length);
+    // La actividad de la partida abierta se marca como vista antes de publicar el listado:
+    // el render siguiente ya la tiene leída (polish-conversation-ui).
+    const open = viewRef.current;
+    if (open.kind === "conversation") setSessionLastSeen(open.id, Date.now());
     setSessions((prev) => mergeSessionsPage(prev, s.sessions));
     setHasMore(s.sessions.length === SESSIONS_PAGE_SIZE);
     setGames(g.games);
@@ -959,9 +973,15 @@ export function App() {
               showNavToggle={!navOpen}
               onShowNav={() => setNavOpen(true)}
               onBusyChange={handleBusyChange}
+              // Renombrado desde el lápiz de la cabecera (polish-conversation-ui): el listado
+              // refrescado actualiza título y fila; ante error la Conversation conserva el título.
+              onRenameTitle={(t) => renameSession(view.id, t)}
               // La partida abierta y archivada es de solo lectura (add-session-archive, D3);
               // el listado refrescado tras archivar/desarchivar actualiza el modo al instante.
               readOnly={sessions.find((s) => s.id === view.id)?.archived === true}
+              // Si el juego de la partida abierta está deshabilitado, solo lectura con aviso
+              // (disable-games-from-admin, D7); el listado refrescado lo refleja al instante.
+              gameDisabled={sessions.find((s) => s.id === view.id)?.readOnly === true}
             />
           )}
         </main>

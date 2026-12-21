@@ -173,12 +173,17 @@ export function GameList({
 
   /**
    * El juego de la partida admite guardado: las acciones de exportación e importación de saves
-   * solo se ofrecen en ese caso (add-save-export-import, D4).
+   * solo se ofrecen en ese caso (add-save-export-import, D4). El dato viene del resumen de la
+   * partida (disable-games-from-admin, D4): el catálogo público ya no incluye a los juegos
+   * deshabilitados y sus partidas siguen necesitando exportación.
    */
   function gameSupportsSaves(id: string): boolean {
-    const s = sessions.find((x) => x.id === id);
-    if (!s) return false;
-    return games.find((g) => g.id === s.gameId)?.savesSupported === true;
+    return sessions.find((x) => x.id === id)?.savesSupported === true;
+  }
+
+  /** La partida indicada es de solo lectura: su juego está deshabilitado (D7). */
+  function sessionReadOnly(id: string): boolean {
+    return sessions.find((s) => s.id === id)?.readOnly === true;
   }
 
   /** Punto de actividad no vista: otra partida con actividad posterior a la última visita (D5). */
@@ -206,6 +211,9 @@ export function GameList({
   function renderRow(s: SessionSummary): ReactNode {
     const active = s.id === activeId;
     const locked = s.continuable === false;
+    // El juego de la partida está deshabilitado (disable-games-from-admin, D7): icono propio y
+    // título atenuado siguiendo el patrón locked.
+    const gameDisabled = s.readOnly;
     const busy = busyId === s.id;
     const unread = isUnread(s);
     // Las filas archivadas no muestran fijado ni indicadores de actividad (add-session-archive D2).
@@ -236,6 +244,16 @@ export function GameList({
             <LockIcon />
           </span>
         )}
+        {gameDisabled && (
+          <span
+            role="img"
+            aria-label={dict.gameDisabled}
+            title={dict.gameDisabled}
+            className="mt-2.5 shrink-0 text-zinc-400"
+          >
+            <BanIcon />
+          </span>
+        )}
         {/* px-1 en vez de px-2 en el título y en la edición en línea: el texto de la fila
             arranca en el mismo punto (32px) que el de «Nueva partida» y «Biblioteca»
             (px-2 + icono + gap-2); el gap-1 del li aporta los otros 4px. */}
@@ -264,7 +282,11 @@ export function GameList({
             onClick={() => onOpen(s.id)}
             className="flex min-w-0 flex-1 flex-col gap-0.5 px-1 py-2 text-left"
           >
-            <span className={`title truncate font-medium ${locked ? "text-zinc-400" : ""}`}>
+            <span
+              className={`title truncate font-medium ${
+                locked || gameDisabled ? "text-zinc-400" : ""
+              }`}
+            >
               {s.title || dict.untitled}
             </span>
             <time className="text-xs text-zinc-400" dateTime={s.lastActivityAt}>
@@ -460,20 +482,24 @@ export function GameList({
                   {dict.exportSave}
                 </button>
               )}
-              {gameSupportsSaves(rowMenu.id) && onRestoreSave !== undefined && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setRowMenu(null);
-                    onRestoreSave(rowMenu.id);
-                  }}
-                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
-                >
-                  <UploadIcon />
-                  {dict.restoreSave}
-                </button>
-              )}
+              {/* La importación/restauración se oculta en partidas de solo lectura (juego
+                  deshabilitado, disable-games-from-admin D7); la exportación se conserva. */}
+              {gameSupportsSaves(rowMenu.id) &&
+                !sessionReadOnly(rowMenu.id) &&
+                onRestoreSave !== undefined && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setRowMenu(null);
+                      onRestoreSave(rowMenu.id);
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-zinc-800 hover:bg-zinc-100"
+                  >
+                    <UploadIcon />
+                    {dict.restoreSave}
+                  </button>
+                )}
             </>
           )}
           <button
@@ -563,6 +589,26 @@ function LockIcon() {
     >
       <rect x="4" y="10" width="16" height="11" rx="2" />
       <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+    </svg>
+  );
+}
+
+/** Icono de juego deshabilitado (círculo con raya, disable-games-from-admin D7). */
+function BanIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="12" cy="12" r="10" />
+      <line x1="5" y1="5" x2="19" y2="19" />
     </svg>
   );
 }

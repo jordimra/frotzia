@@ -128,6 +128,13 @@ export interface Dict {
   readonly noSaveConfirm: string;
   readonly noSaveNotice: string;
   readonly lockedGame: string;
+  /** Deshabilitación de juegos desde el panel (disable-games-from-admin). */
+  readonly disableGame: string;
+  readonly enableGame: string;
+  readonly disableGameWarning: string;
+  readonly disableGameConfirmPrompt: string;
+  readonly readOnlyNotice: string;
+  readonly gameDisabled: string;
   readonly settingsSectionInterface: string;
   readonly settingsSectionLlm: string;
   readonly settingsSectionAdvanced: string;
@@ -316,6 +323,13 @@ const EN: Dict = {
     "This game cannot be saved: the game will not be stored, and if you leave it you will not be able to continue it. Do you want to start it anyway?",
   noSaveNotice: "This game is not saved. If you leave it, you will not be able to continue it.",
   lockedGame: "Finished game",
+  disableGame: "Disable game",
+  enableGame: "Enable game",
+  disableGameWarning:
+    "The game will be hidden from the catalog and its sessions will become read-only. This is reversible at any time; no files are deleted.",
+  disableGameConfirmPrompt: "Type the exact game title to confirm:",
+  readOnlyNotice: "This game is disabled and the session is read-only.",
+  gameDisabled: "Disabled game",
   settingsSectionInterface: "Interface",
   settingsSectionLlm: "Language model (LLM)",
   settingsSectionAdvanced: "Advanced",
@@ -505,6 +519,13 @@ const DICTS: Record<UiLanguage, Dict> = {
       "Este juego no se puede guardar: la partida no se almacenará y, si la abandonas, no podrás continuarla. ¿Quieres empezarla de todos modos?",
     noSaveNotice: "Esta partida no se guarda. Si la abandonas, no podrás continuarla.",
     lockedGame: "Partida finalizada",
+    disableGame: "Deshabilitar juego",
+    enableGame: "Habilitar juego",
+    disableGameWarning:
+      "El juego se ocultará del catálogo y sus partidas pasarán a solo lectura. Es reversible en cualquier momento; no se borra ningún fichero.",
+    disableGameConfirmPrompt: "Escriba el título exacto del juego para confirmar:",
+    readOnlyNotice: "El juego está deshabilitado y la partida es de solo lectura.",
+    gameDisabled: "Juego deshabilitado",
     settingsSectionInterface: "Interfaz",
     settingsSectionLlm: "Modelo de lenguaje (LLM)",
     settingsSectionAdvanced: "Avanzado",
@@ -696,6 +717,13 @@ const DICTS: Record<UiLanguage, Dict> = {
     noSaveNotice:
       "Diese Partie wird nicht gespeichert. Wenn du sie verlässt, kannst du sie nicht fortsetzen.",
     lockedGame: "Beendete Partie",
+    disableGame: "Spiel deaktivieren",
+    enableGame: "Spiel aktivieren",
+    disableGameWarning:
+      "Das Spiel wird aus dem Katalog ausgeblendet und seine Partien sind nur lesbar. Das ist jederzeit umkehrbar; es werden keine Dateien gelöscht.",
+    disableGameConfirmPrompt: "Gib den genauen Spieltitel ein, um zu bestätigen:",
+    readOnlyNotice: "Das Spiel ist deaktiviert und die Partie ist nur lesbar.",
+    gameDisabled: "Deaktiviertes Spiel",
     settingsSectionInterface: "Oberfläche",
     settingsSectionLlm: "Sprachmodell (LLM)",
     settingsSectionAdvanced: "Erweitert",
@@ -884,6 +912,13 @@ const DICTS: Record<UiLanguage, Dict> = {
     noSaveNotice:
       "Cette partie n’est pas sauvegardée. Si tu la quittes, tu ne pourras pas la reprendre.",
     lockedGame: "Partie terminée",
+    disableGame: "Désactiver le jeu",
+    enableGame: "Activer le jeu",
+    disableGameWarning:
+      "Le jeu sera masqué du catalogue et ses parties passeront en lecture seule. Ceci est réversible à tout moment ; aucun fichier n'est supprimé.",
+    disableGameConfirmPrompt: "Saisissez le titre exact du jeu pour confirmer :",
+    readOnlyNotice: "Ce jeu est désactivé et la partie est en lecture seule.",
+    gameDisabled: "Jeu désactivé",
     settingsSectionInterface: "Interface",
     settingsSectionLlm: "Modèle de langage (LLM)",
     settingsSectionAdvanced: "Avancé",
@@ -1073,6 +1108,13 @@ const DICTS: Record<UiLanguage, Dict> = {
       "Questo gioco non può essere salvato: la partita non verrà conservata e, se la abbandoni, non potrai continuarla. Vuoi iniziare comunque?",
     noSaveNotice: "Questa partita non viene salvata. Se la abbandoni, non potrai continuarla.",
     lockedGame: "Partita terminata",
+    disableGame: "Disabilita gioco",
+    enableGame: "Abilita gioco",
+    disableGameWarning:
+      "Il gioco verrà nascosto dal catalogo e le sue partite passeranno in sola lettura. La procedura è reversibile in qualsiasi momento; non viene eliminato alcun file.",
+    disableGameConfirmPrompt: "Digita il titolo esatto del gioco per confermare:",
+    readOnlyNotice: "Il gioco è disabilitato e la partita è in sola lettura.",
+    gameDisabled: "Gioco disabilitato",
     settingsSectionInterface: "Interfaccia",
     settingsSectionLlm: "Modello di linguaggio (LLM)",
     settingsSectionAdvanced: "Avanzate",
@@ -1261,6 +1303,13 @@ const DICTS: Record<UiLanguage, Dict> = {
       "Este jogo não pode ser guardado: a partida não será guardada e, se a abandonares, não poderás continuá-la. Queres começar na mesma?",
     noSaveNotice: "Esta partida não é guardada. Se a abandonares, não poderás continuá-la.",
     lockedGame: "Partida terminada",
+    disableGame: "Desativar jogo",
+    enableGame: "Ativar jogo",
+    disableGameWarning:
+      "O jogo será oculto do catálogo e as suas partidas passarão a apenas leitura. É reversível a qualquer momento; não é apagado nenhum ficheiro.",
+    disableGameConfirmPrompt: "Escreva o título exato do jogo para confirmar:",
+    readOnlyNotice: "O jogo está desativado e a partida é apenas de leitura.",
+    gameDisabled: "Jogo desativado",
     settingsSectionInterface: "Interface",
     settingsSectionLlm: "Modelo de linguagem (LLM)",
     settingsSectionAdvanced: "Avançado",

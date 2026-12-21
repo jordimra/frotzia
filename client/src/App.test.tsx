@@ -1,10 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ApiError, setCsrfToken, type GameItem } from "./api.js";
+import { api, ApiError, setCsrfToken, type GameItem, type SessionDetail } from "./api.js";
 import { App } from "./App.js";
 import { dictFor } from "./i18n.js";
 import {
   getLastNewGameOptions,
+  getSessionLastSeen,
   getSessionStreaming,
   setSessionStreaming,
 } from "./session-prefs.js";
@@ -22,6 +23,8 @@ vi.mock("./api.js", async () => {
       testLlmConnection: vi.fn(),
       logout: vi.fn(),
       listGames: vi.fn(),
+      listAdminGames: vi.fn(),
+      setGameDisabled: vi.fn(),
       getGame: vi.fn(),
       listSessions: vi.fn(),
       searchSessions: vi.fn(),
@@ -199,6 +202,7 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     stylingEnabled: false,
     normalizationEnabled: true,
     savesSupported: true,
+    readOnly: false,
     finished: false,
     status: "ready" as const,
     activeTurn: 0,
@@ -332,6 +336,8 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
           pinned: false,
           archived: false,
           continuable: true,
+          readOnly: false,
+          savesSupported: true,
         },
       ],
     });
@@ -343,6 +349,38 @@ describe("App: acceso rápido y cabecera (redesign-main-layout, D1/D7)", () => {
     // Una sola cabecera, con el título de la partida.
     expect(document.querySelectorAll("header")).toHaveLength(1);
     expect(document.querySelector(".app-title")?.textContent).toBe("Abierta");
+  });
+
+  it("una partida de juego deshabilitado se abre en solo lectura con aviso (disable-games-from-admin)", async () => {
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listSessions).mockResolvedValue({
+      sessions: [
+        {
+          id: "off1",
+          gameId: "advent",
+          title: "Apagada",
+          activeTurn: 1,
+          lastActivityAt: "2026-01-02T10:00:00.000Z",
+          pinned: false,
+          archived: false,
+          continuable: true,
+          readOnly: true,
+          savesSupported: true,
+        },
+      ],
+    });
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    vi.mocked(api.getSession).mockResolvedValue({ ...sessionDetail, id: "off1" });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: /Apagada/ }));
+    // Aviso permanente en la cabecera (alemán: uiLanguage del fixture) y campo deshabilitado.
+    expect(
+      await screen.findByText("Das Spiel ist deaktiviert und die Partie ist nur lesbar."),
+    ).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Befehl eingeben" })).toHaveProperty(
+      "disabled",
+      true,
+    );
   });
 });
 
@@ -376,6 +414,7 @@ describe("App: búsqueda global en un modal (move-search-to-modal)", () => {
     stylingEnabled: false,
     normalizationEnabled: true,
     savesSupported: true,
+    readOnly: false,
     finished: false,
     status: "ready" as const,
     activeTurn: 0,
@@ -483,6 +522,7 @@ describe("App: biblioteca de juegos (add-game-library)", () => {
     stylingEnabled: true,
     normalizationEnabled: true,
     savesSupported: false,
+    readOnly: false,
     finished: false,
     status: "ready" as const,
     activeTurn: 0,
@@ -624,6 +664,7 @@ describe("App: administración en el menú de usuario (add-admin-panel, redesign
     vi.mocked(api.listGames).mockResolvedValue({ games: [] });
     vi.mocked(api.listAdminUsers).mockResolvedValue({ users: [] });
     vi.mocked(api.listAdminSessions).mockResolvedValue({ sessions: [] });
+    vi.mocked(api.listAdminGames).mockResolvedValue({ games: [] });
     vi.mocked(api.adminStatus).mockResolvedValue({
       users: 1,
       games: 0,
@@ -672,6 +713,7 @@ describe("App: crear partida con configuración inicial", () => {
     stylingEnabled: false,
     normalizationEnabled: true,
     savesSupported: true,
+    readOnly: false,
     finished: false,
     status: "ready" as const,
     activeTurn: 0,
@@ -809,6 +851,8 @@ describe("App: crear partida con configuración inicial", () => {
           pinned: false,
           archived: false,
           continuable: true,
+          readOnly: false,
+          savesSupported: true,
         },
       ],
     });
@@ -849,6 +893,8 @@ describe("App: crear partida con configuración inicial", () => {
           pinned: false,
           archived: false,
           continuable: true,
+          readOnly: false,
+          savesSupported: true,
         },
       ],
     });
@@ -898,6 +944,8 @@ describe("App: crear partida con configuración inicial", () => {
           pinned: false,
           archived: false,
           continuable: true,
+          readOnly: false,
+          savesSupported: true,
         },
         {
           id: "other",
@@ -908,6 +956,8 @@ describe("App: crear partida con configuración inicial", () => {
           pinned: false,
           archived: false,
           continuable: true,
+          readOnly: false,
+          savesSupported: true,
         },
       ],
     });
@@ -1026,6 +1076,8 @@ describe("App: sesión", () => {
           pinned: false,
           archived: false,
           continuable: true,
+          readOnly: false,
+          savesSupported: true,
         },
       ],
     });
@@ -1067,6 +1119,8 @@ describe("App: archivo de partidas (add-session-archive)", () => {
     pinned: false,
     archived,
     continuable: true,
+    readOnly: false,
+    savesSupported: true,
   });
   /** Detalle de la partida para montar su conversación al abrirla. */
   const sessionDetail = {
@@ -1078,6 +1132,7 @@ describe("App: archivo de partidas (add-session-archive)", () => {
     stylingEnabled: false,
     normalizationEnabled: true,
     savesSupported: true,
+    readOnly: false,
     finished: false,
     status: "ready" as const,
     activeTurn: 1,
@@ -1151,6 +1206,8 @@ describe("App: exportación e importación de saves (add-save-export-import)", (
     pinned: false,
     archived: false,
     continuable: true,
+    readOnly: false,
+    savesSupported: true,
   };
 
   /** App con una partida de juego con guardado; devuelve el botón del menú de la fila. */
@@ -1312,6 +1369,8 @@ describe("App: carga progresiva del listado (add-session-infinite-scroll)", () =
     pinned: false,
     archived: false,
     continuable: true,
+    readOnly: false,
+    savesSupported: true,
   });
 
   /** Primera página completa (50) y una segunda parcial (3): el acumulado llega a 53. */
@@ -1416,6 +1475,7 @@ describe("App: atajos de teclado (add-keyboard-shortcuts)", () => {
     stylingEnabled: false,
     normalizationEnabled: true,
     savesSupported: true,
+    readOnly: false,
     finished: false,
     status: "ready" as const,
     activeTurn: 0,
@@ -1473,6 +1533,8 @@ describe("App: atajos de teclado (add-keyboard-shortcuts)", () => {
           pinned: false,
           archived: false,
           continuable: true,
+          readOnly: false,
+          savesSupported: true,
         },
       ],
     });
@@ -1512,6 +1574,8 @@ describe("App: atajos de teclado (add-keyboard-shortcuts)", () => {
           pinned: false,
           archived: false,
           continuable: true,
+          readOnly: false,
+          savesSupported: true,
         },
       ],
     });
@@ -1526,5 +1590,87 @@ describe("App: atajos de teclado (add-keyboard-shortcuts)", () => {
     // El menú se cierra y la búsqueda no cambia (D2: orden diálogo > menú > búsqueda).
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+});
+
+describe("App: actividad recibida dentro de la conversación cuenta como vista (polish-conversation-ui)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("refrescar el listado con una conversación abierta marca esa partida como visitada", async () => {
+    const T0 = 1_700_000_000_000;
+    let clock = T0;
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    const iso = (ms: number): string => new Date(ms).toISOString();
+    const detail: SessionDetail = {
+      id: "s1",
+      gameId: "advent",
+      playerLanguage: "auto",
+      gameLanguage: "auto",
+      effectiveGameLanguage: null,
+      stylingEnabled: false,
+      normalizationEnabled: true,
+      savesSupported: true,
+      readOnly: false,
+      finished: false,
+      status: "ready",
+      activeTurn: 0,
+      turns: [
+        {
+          number: 0,
+          input: "",
+          command: "",
+          rawOutput: "Intro",
+          styledOutput: null,
+          fallbackReason: null,
+        },
+      ],
+    };
+    const summary = (id: string, activity: string) => ({
+      id,
+      gameId: "advent",
+      title: id,
+      activeTurn: 0,
+      lastActivityAt: activity,
+      pinned: false,
+      archived: false,
+      continuable: true,
+      readOnly: false,
+      savesSupported: true,
+    });
+    vi.mocked(api.me).mockResolvedValue(me);
+    vi.mocked(api.listGames).mockResolvedValue({ games: [] });
+    vi.mocked(api.getSession).mockResolvedValue(detail);
+    vi.mocked(api.listSessions).mockResolvedValue({
+      sessions: [summary("s1", iso(T0 - 10_000)), summary("s2", iso(T0 + 5_000))],
+    });
+    render(<App />);
+    // Abrir s1 registra la visita en T0.
+    fireEvent.click(await screen.findByRole("button", { name: /s1/ }));
+    expect(getSessionLastSeen("s1")).toBe(T0);
+    // La actividad de s1 ocurre después de la visita (T0+1000) y, estando dentro, se refresca
+    // el listado (evento de foco): la visita debe adelantarse a esa actividad.
+    clock = T0 + 2_000;
+    vi.mocked(api.listSessions).mockResolvedValue({
+      sessions: [summary("s1", iso(T0 + 1_000)), summary("s2", iso(T0 + 5_000))],
+    });
+    act(() => {
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(getSessionLastSeen("s1")).toBe(T0 + 2_000));
+    // El mecanismo de punto sigue vivo: s2 (sin abrir, con actividad posterior) lo muestra.
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: /s2/ }).closest("li")?.querySelector(".unread-dot"),
+      ).toBeTruthy();
+    });
+    // Al abrir s2, s1 queda inactiva: su actividad vista dentro no deja punto azul.
+    fireEvent.click(screen.getByRole("button", { name: /s2/ }));
+    await waitFor(() => {
+      expect(
+        screen.getByRole("button", { name: /s1/ }).closest("li")?.querySelector(".unread-dot"),
+      ).toBeNull();
+    });
   });
 });

@@ -33,6 +33,11 @@ export interface GameItem {
   readonly languageStatus: string;
   /** Verbo de guardar vigente del juego (administrable desde el panel). */
   readonly saveVerb: string;
+  /**
+   * true si el juego está deshabilitado (disable-games-from-admin). Solo presente en el listado
+   * de administración (`GET /admin/games`): el catálogo público lo oculta.
+   */
+  readonly disabled?: boolean;
 }
 
 export interface SessionSummary {
@@ -48,6 +53,10 @@ export interface SessionSummary {
   readonly archived: boolean;
   /** false si la partida terminó y no puede continuarse. */
   readonly continuable: boolean;
+  /** true si el juego de la partida está deshabilitado: solo lectura (disable-games-from-admin). */
+  readonly readOnly: boolean;
+  /** false si el juego no admite guardado (disable-games-from-admin, D4): sin saves. */
+  readonly savesSupported: boolean;
 }
 
 /** Coincidencia de búsqueda global (add-global-search): partida con título efectivo y extracto. */
@@ -103,6 +112,8 @@ export interface SessionDetail {
   readonly normalizationEnabled: boolean;
   /** false si el juego no admite guardado: no hay edición ni rehidratación. */
   readonly savesSupported: boolean;
+  /** true si el juego de la partida está deshabilitado: solo lectura (disable-games-from-admin). */
+  readonly readOnly: boolean;
   /** true si la partida terminó y no admite más turnos. */
   readonly finished: boolean;
   readonly status: SessionStatus;
@@ -377,6 +388,8 @@ export const api = {
     ),
   logout: () => request<void>("POST", "/auth/logout"),
   listGames: () => request<{ games: GameItem[] }>("GET", "/games"),
+  /** Listado de administración (disable-games-from-admin, D2): incluye deshabilitados con su flag. */
+  listAdminGames: () => request<{ games: GameItem[] }>("GET", "/admin/games"),
   /** Detalle de un juego del catálogo (add-game-library, D2). */
   getGame: (gameId: string) => request<GameDetail>("GET", `/games/${encodeURIComponent(gameId)}`),
   /** Búsqueda de juegos en IFDB (add-ifdb-download): el servidor consulta la API pública. */
@@ -525,6 +538,16 @@ export const api = {
       "PATCH",
       `/admin/games/${encodeURIComponent(gameId)}/intro-inputs`,
       { introInputs },
+    ),
+  /**
+   * Deshabilita o habilita un juego (disable-games-from-admin, D1): el flag persiste en el
+   * documento y el juego deshabilitado se oculta del catálogo público.
+   */
+  setGameDisabled: (gameId: string, disabled: boolean) =>
+    request<{ gameId: string; disabled: boolean }>(
+      "PATCH",
+      `/admin/games/${encodeURIComponent(gameId)}/disabled`,
+      { disabled },
     ),
 };
 

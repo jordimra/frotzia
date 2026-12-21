@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { MODAL_PANEL_CLASS, ModalShell } from "./ModalShell.js";
+import { COMPACT_PANEL_CLASS, MODAL_PANEL_CLASS, ModalShell } from "./ModalShell.js";
 
 afterEach(() => {
   cleanup();
@@ -35,9 +35,9 @@ describe("ModalShell: armazón común de los diálogos modales", () => {
     expect(accessory.parentElement).toBe(heading.parentElement);
   });
 
-  it("la geometría compartida es de alto fijo y ancho único para todos los modales", () => {
-    // Contrato de uniformidad: todos los diálogos usan MODAL_PANEL_CLASS, así que basta con
-    // fijar aquí el alto fijo (75dvh —unidades dinámicas del viewport, adaptadas a las barras
+  it("la geometría por defecto es de alto fijo y ancho único para los modales grandes", () => {
+    // Contrato de uniformidad: los diálogos sin `compact` usan MODAL_PANEL_CLASS, así que basta
+    // con fijar aquí el alto fijo (75dvh —unidades dinámicas del viewport, adaptadas a las barras
     // de los navegadores móviles—, independiente del contenido), el ancho único (intermedio
     // entre max-w-xl y max-w-6xl, a petición del usuario: las tablas del panel de
     // administración necesitaban más que el ancho original, pero el doble resultaba excesivo)
@@ -54,5 +54,21 @@ describe("ModalShell: armazón común de los diálogos modales", () => {
     );
     const dialog = screen.getByRole("dialog");
     expect(dialog.parentElement?.className).toContain("p-2 md:p-4");
+  });
+
+  it("compact dimensiona el panel de forma compacta y ajustada al contenido", () => {
+    // polish-conversation-ui: los diálogos de confirmación usan el panel compacto (alto
+    // automático con tope de viewport y desplazamiento interno, ancho moderado) en lugar del
+    // panel grande de alto fijo.
+    render(
+      <ModalShell titleId="t" title="T" compact>
+        C
+      </ModalShell>,
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.className).toBe(COMPACT_PANEL_CLASS);
+    expect(dialog.className).toContain("max-w-md");
+    expect(dialog.className).toContain("max-h-[85dvh]");
+    expect(dialog.className).not.toContain("h-[75dvh]");
   });
 });
