@@ -37,6 +37,7 @@ import {
   type ProcessPool,
 } from "../game/process-pool.js";
 import {
+  makeLiveGame,
   runTurn,
   startGame,
   type LiveGame,
@@ -1382,13 +1383,12 @@ async function prepareSession(
           { command: deps.dfrotzPath, args: dfrotzSaveArgs(game.absolutePath), cwd: saveDir },
           deps.limits,
         );
-        const live: LiveGame = {
-          interpreter: started.interpreter,
+        const live = makeLiveGame(started, {
           story: game.header,
           saveVerb: game.saveVerb,
           saveDir,
           savesSupported: game.saves,
-        };
+        });
         // Entradas de introducción (design.md, D2): el turno 0 muestra la escena de inicio.
         const introOutput = await sendIntroInputs(started.interpreter, started.intro.output, game);
         // Los tokens de la estilización del turno 0 alimentan el stream de introducción (D2).

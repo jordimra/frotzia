@@ -5,7 +5,7 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { dfrotzSaveArgs, Interpreter, type InterpreterLimits } from "./interpreter.js";
-import type { LiveGame } from "./turn-engine.js";
+import { makeLiveGame, type LiveGame } from "./turn-engine.js";
 import type { ZHeader } from "./zheader.js";
 import { ensureSaveDir, uniqueSaveName, writeSaveForRestore } from "../save/save-cycle.js";
 
@@ -43,13 +43,12 @@ export async function startFromSave(
       },
       opts.limits,
     );
-    return {
-      interpreter: started.interpreter,
+    return makeLiveGame(started, {
       story: opts.story,
       saveVerb: opts.saveVerb,
       saveDir: opts.saveDir,
-      savesSupported: opts.savesSupported !== false,
-    };
+      savesSupported: opts.savesSupported,
+    });
   } finally {
     // dfrotz ya leyó el fichero al arrancar; no debe quedar en el directorio.
     await rm(join(opts.saveDir, fileName), { force: true });

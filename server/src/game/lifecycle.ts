@@ -10,25 +10,18 @@
  */
 import { rm } from "node:fs/promises";
 import type { MongoClient } from "mongodb";
-import { dfrotzSaveArgs, Interpreter, type InterpreterLimits } from "./interpreter.js";
+import { dfrotzSaveArgs, Interpreter } from "./interpreter.js";
 import { notice, type Notice } from "./notices.js";
-import type { LiveGame } from "./turn-engine.js";
-import type { ZHeader } from "./zheader.js";
+import { makeLiveGame, type LiveGame } from "./turn-engine.js";
+import { insertBaseTurn, truncateHistory } from "./history.js";
+import { resolveNow } from "./now.js";
+import type { RestoreOptions } from "./restore.js";
 import { ensureSaveDir, saveGame, uniqueSaveName } from "../save/save-cycle.js";
 import { runIntroSequence } from "./intro.js";
 import type { Repositories } from "../store/repositories.js";
 import { runInTransaction } from "../store/transaction.js";
 
-export interface RestartOptions {
-  readonly story: ZHeader;
-  readonly storyPath: string;
-  readonly dfrotzPath: string;
-  readonly saveDir: string;
-  readonly saveVerb: string;
-  readonly limits: InterpreterLimits;
-  readonly seed?: number;
-  /** false en los juegos sin guardado: el reinicio no escribe save. */
-  readonly savesSupported?: boolean;
+export interface RestartOptions extends RestoreOptions {
   /** Entradas de introducción del catálogo: se envían tras la introducción. */
   readonly introInputs?: readonly string[];
 }
@@ -102,13 +95,12 @@ export async function restartGame(
   } catch {
     return failed("restart_failed");
   }
-  const fresh: LiveGame = {
-    interpreter: started.interpreter,
+  const fresh = makeLiveGame(started, {
     story: opts.story,
     saveVerb: opts.saveVerb,
     saveDir: opts.saveDir,
-    savesSupported: opts.savesSupported !== false,
-  };
+    savesSupported: opts.savesSupported,
+  });
 
   // Entradas de introducción: el turno 0 debe mostrar la escena de inicio, no el menú.
   const introOutput = await runIntroSequence(
@@ -134,38 +126,15 @@ export async function restartGame(
     saveBytes = save.bytes;
   }
 
+  const now = resolveNow(deps);
   try {
     await runInTransaction(deps.client, async (tx) => {
-      await deps.repos.turns.deleteAfter(sessionId, -1, tx);
-      await deps.repos.saves.deleteAfter(sessionId, -1, tx);
-      let saveId: string | undefined;
-      if (saveBytes !== null) {
-        saveId = await deps.repos.saves.insert(
-          {
-            playSessionId: sessionId,
-            turnNumber: 0,
-            data: saveBytes,
-            createdAt: (deps.now ?? (() => new Date()))(),
-          },
-          tx,
-        );
-      }
-      await deps.repos.turns.insert(
-        {
-          playSessionId: sessionId,
-          number: 0,
-          input: "",
-          command: "",
-          rawOutput: introOutput,
-          ...(saveId !== undefined ? { saveId } : {}),
-          createdAt: (deps.now ?? (() => new Date()))(),
-        },
-        tx,
-      );
+      await truncateHistory(deps.repos, sessionId, -1, tx);
+      await insertBaseTurn(deps.repos, sessionId, { rawOutput: introOutput, saveBytes, now }, tx);
       await deps.repos.playSessions.advanceVersion(
         sessionId,
         session.version,
-        { activeTurn: 0, lastActivityAt: (deps.now ?? (() => new Date()))() },
+        { activeTurn: 0, lastActivityAt: now() },
         tx,
       );
     });

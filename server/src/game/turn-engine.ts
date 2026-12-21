@@ -17,6 +17,7 @@ import type { ZHeader } from "./zheader.js";
 import { saveGame, uniqueSaveName, type SaveFailure } from "../save/save-cycle.js";
 import { VersionConflictError, type Repositories } from "../store/repositories.js";
 import { runInTransaction } from "../store/transaction.js";
+import { resolveNow } from "./now.js";
 import type { GlossaryMapping } from "../llm/provider.js";
 import { styleRawOutput, type FallbackReason, type StylerOptions } from "../style/styler.js";
 
@@ -28,6 +29,28 @@ export interface LiveGame {
   readonly saveDir: string;
   /** false en los juegos que no admiten guardado: no se escriben saves. Por defecto, sí. */
   readonly savesSupported?: boolean;
+}
+
+/**
+ * Construcción única de `LiveGame` a partir de un proceso arrancado y los datos del juego
+ * (restore, reinicio y preparación de la creación). `savesSupported` ausente equivale a true.
+ */
+export function makeLiveGame(
+  started: { readonly interpreter: Interpreter },
+  p: {
+    readonly story: ZHeader;
+    readonly saveVerb: string;
+    readonly saveDir: string;
+    readonly savesSupported?: boolean | undefined;
+  },
+): LiveGame {
+  return {
+    interpreter: started.interpreter,
+    story: p.story,
+    saveVerb: p.saveVerb,
+    saveDir: p.saveDir,
+    savesSupported: p.savesSupported !== false,
+  };
 }
 
 /** Estilización de la partida: proveedor, caché y los idiomas del turno. */
@@ -171,7 +194,7 @@ interface PersistArgs {
 }
 
 async function persistTurn(deps: TurnDeps, args: PersistArgs): Promise<TurnOutcome> {
-  const now = deps.now ?? (() => new Date());
+  const now = resolveNow(deps);
 
   // En un juego sin guardado no hay save: el turno se persiste solo con su salida.
   let bytes: Uint8Array | null = null;

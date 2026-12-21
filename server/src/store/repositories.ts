@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Binary, type ClientSession, type Collection, type Db, type Filter } from "mongodb";
+import { insertBaseTurn, truncateHistory } from "../game/history.js";
 import type {
   LlmSettingsOverride,
   QuotasOverride,
@@ -301,7 +302,10 @@ export function createRepositories(db: Db) {
     if (res.matchedCount === 0) throw new VersionConflictError(id, expectedVersion);
   }
 
-  return {
+  // `replaceHistoryWithBase` reutiliza los helpers de historial con este mismo objeto; solo ese
+  // método (de firma explícita) lo referencia, así que la inferencia del literal no es circular.
+  // history.ts importa aquí solo tipos: no hay ciclo en runtime.
+  const repos = {
     users: {
       async findByIdentity(provider: string, externalId: string, session?: ClientSession) {
         return users.findOne({ provider, externalId }, sess(session));
@@ -657,25 +661,16 @@ export function createRepositories(db: Db) {
         expectedVersion: number,
         session: ClientSession,
       ): Promise<string> {
-        await turns.deleteMany({ playSessionId }, sess(session));
-        await saves.deleteMany({ playSessionId }, sess(session));
+        // Reset completo: `truncateHistory(-1)` equivale al deleteMany anterior (los números de
+        // turno y de save son siempre ≥ 0).
+        await truncateHistory(repos, playSessionId, -1, session);
+        // Este flujo siempre declara save base: insertBaseTurn devuelve siempre su id.
         const now = new Date();
-        const _id = randomUUID();
-        await saves.insertOne(
-          { _id, playSessionId, turnNumber: 0, data: new Binary(data), createdAt: now },
-          sess(session),
-        );
-        await turns.insertOne(
-          {
-            playSessionId,
-            number: 0,
-            input: "",
-            command: "",
-            rawOutput: "",
-            saveId: _id,
-            createdAt: now,
-          },
-          sess(session),
+        const _id = await insertBaseTurn(
+          repos,
+          playSessionId,
+          { rawOutput: "", saveBytes: data, now: () => now },
+          session,
         );
         await advanceVersionGuarded(
           playSessionId,
@@ -683,7 +678,7 @@ export function createRepositories(db: Db) {
           { activeTurn: 0, lastActivityAt: now },
           session,
         );
-        return _id;
+        return _id!;
       },
       /** Borra los saves de la partida con número de turno mayor que `afterNumber`. */
       async deleteAfter(playSessionId: string, afterNumber: number, session?: ClientSession) {
@@ -814,6 +809,8 @@ export function createRepositories(db: Db) {
       },
     },
   };
+
+  return repos;
 }
 
 export type Repositories = ReturnType<typeof createRepositories>;

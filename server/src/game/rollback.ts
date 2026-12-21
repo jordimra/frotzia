@@ -8,6 +8,8 @@
  */
 import type { MongoClient } from "mongodb";
 import { notice, type Notice } from "./notices.js";
+import { truncateHistory } from "./history.js";
+import { resolveNow } from "./now.js";
 import { startFromSave, type RestoreOptions } from "./restore.js";
 import { runTurn, type LiveGame, type TurnDeps, type TurnOutcome } from "./turn-engine.js";
 import type { Repositories } from "../store/repositories.js";
@@ -67,14 +69,14 @@ export async function rollbackTo(
     return fail("restore_failed", failureTurn);
   }
 
+  const now = resolveNow(deps);
   try {
     await runInTransaction(deps.client, async (tx) => {
-      await deps.repos.turns.deleteAfter(sessionId, toTurn, tx);
-      await deps.repos.saves.deleteAfter(sessionId, toTurn, tx);
+      await truncateHistory(deps.repos, sessionId, toTurn, tx);
       await deps.repos.playSessions.advanceVersion(
         sessionId,
         session.version,
-        { activeTurn: toTurn, lastActivityAt: (deps.now ?? (() => new Date()))() },
+        { activeTurn: toTurn, lastActivityAt: now() },
         tx,
       );
     });
