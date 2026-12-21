@@ -7,9 +7,11 @@ Ver proposal.md — Why. `buildApp` (`server/src/web/app.ts:83-88`) crea `Fastif
 ## Goals / Non-Goals
 
 **Goals:**
+
 - Logs estructurados con nivel configurable, request id correlacionado y expuesto en `X-Request-Id`, contexto de partida en operaciones de turno/LLM y redacción de secretos.
 
 **Non-Goals:**
+
 - No métricas ni exporters (Prometheus etc.), ni gestión centralizada de logs.
 - No loguear contenido de juego (salidas de turno) ni prompts LLM en nivel `info`.
 - No cambiar formas de la API más allá de la cabecera de respuesta `X-Request-Id`.

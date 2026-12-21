@@ -7,10 +7,12 @@ Ver proposal.md — Why. Monorepo ESM con workspaces `server/` y `client/`; el s
 ## Goals / Non-Goals
 
 **Goals:**
+
 - Una única fuente de verdad de las formas de la API (request y response), consumible desde ambos workspaces.
 - Que un cambio de contrato se detecte en el build: tipos del servidor y cliente derivados de los mismos esquemas.
 
 **Non-Goals:**
+
 - No validación runtime de respuestas en producción (coste); los esquemas se usan como fuente de tipos y en tests.
 - No generación de OpenAPI/Swagger ni cambios en las formas HTTP.
 - No compartir lógica de dominio: solo contratos de API.

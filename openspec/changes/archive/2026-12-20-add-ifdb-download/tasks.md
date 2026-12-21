@@ -7,7 +7,7 @@
 
 ## 2. Servidor: cliente IFDB y política de descarga
 
-- [ ] 2.1 Módulo `server/src/ifdb/`: cliente de `search?json` y `viewgame?json` con User-Agent propio, timeout y parseo Zod del subconjunto usado; errores explícitos para fallo de red, 403/Cloudflare y contrato incumplido (D1).
+- [x] 2.1 Módulo `server/src/ifdb/`: cliente de `search?json` y `viewgame?json` con User-Agent propio, timeout y parseo Zod del subconjunto usado; errores explícitos para fallo de red, 403/Cloudflare y contrato incumplido (D1).
 - [x] 2.2 Política de descarga en el módulo: validación de `downloadable` (https, host exacto en allowlist, `isGame`, formato `z-code`, índice dentro de la ficha) y descarga con `redirect: "manual"` validando cada salto, tope `maxBytes` y escritura atómica `.tmp` + `rename` tras `parseZHeader` (D3, D6). Tests unitarios de allowlist, redirecciones, tope y cabecera.
 - [x] 2.3 Identidad e importación: `gameId` derivado de `tuid` (`ifdb-<tuid>`), fichero `<gameId>.z<versión>`, título de IFDB recortado a 200 caracteres y alta/actualización de la entrada en `catalog.json`; segunda descarga del mismo juego reutiliza el existente (idempotencia, D4). Tests unitarios.
 

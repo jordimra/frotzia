@@ -7,10 +7,12 @@ Ver proposal.md — Why. `server/test/support/shared-mongo.ts` solo exporta URIs
 ## Goals / Non-Goals
 
 **Goals:**
+
 - Un único helper para: arranque de la pila (mongo + índices + repositorios), limpieza de colecciones, autenticación (sesión + cookie + cabeceras), proveedor LLM falso y store de uso en memoria.
 - Cliente: limpieza global, fábrica de mock de API, constructores de fixtures y observer único.
 
 **Non-Goals:**
+
 - No cambiar lo que verifica cada suite ni sus aserciones.
 - No tocar la configuración de Vitest (2 workers; el timeout de arranque de `mongod` en memoria se justifica en AGENTS.md).
 - No migrar tests unitarios que no duplican arranque (p. ej. `quetzal.test.ts`, `zheader.test.ts`).

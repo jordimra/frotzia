@@ -7,10 +7,12 @@ Ver proposal.md — Why. Estado verificado: `restartGame` (`lifecycle.ts:137-171
 ## Goals / Non-Goals
 
 **Goals:**
+
 - Los invariantes del reset de historial (truncado, inserción del turno base, avance versionado) viven en un único sitio; la guarda optimista se reutiliza en vez de inlinearse.
 - Construcción única de `LiveGame`; interfaz de opciones unificada; `now` normalizado.
 
 **Non-Goals:**
+
 - No cambiar la semántica de transacciones, códigos de error ni avisos (notices).
 - No refactorizar `deleteGame` (borrado atómico, secuencia distinta) ni la orquestación de `editTurn`.
 - No tocar `ProcessPool` ni el intérprete dfrotz.

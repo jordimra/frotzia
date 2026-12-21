@@ -9,8 +9,8 @@
 
 ## 2. Verificación integral
 
-- [ ] 2.1 Ejecutar la batería completa del cliente (`npm test`, `npm run typecheck` y el lint del proyecto) y verificar que no hay fallos en `Conversation.test.tsx`, `GameList.test.tsx` ni `App.test.tsx`.
-- [ ] 2.2 En el navegador (`npm run dev` o el despliegue habitual), borrar una partida con el panel abierto en pantalla ancha y en pantalla estrecha (<768 px). Verificar que el fondo oscuro cubre toda la ventana, el diálogo queda centrado, la tipografía no cambia y que Cancelar y Confirmar cierran el diálogo. Repetir con la confirmación de crear partida en un juego sin guardado.
+- [x] 2.1 Ejecutar la batería completa del cliente (`npm test`, `npm run typecheck` y el lint del proyecto) y verificar que no hay fallos en `Conversation.test.tsx`, `GameList.test.tsx` ni `App.test.tsx`.
+- [x] 2.2 En el navegador (`npm run dev` o el despliegue habitual), borrar una partida con el panel abierto en pantalla ancha y en pantalla estrecha (<768 px). Verificar que el fondo oscuro cubre toda la ventana, el diálogo queda centrado, la tipografía no cambia y que Cancelar y Confirmar cierran el diálogo. Repetir con la confirmación de crear partida en un juego sin guardado.
 
 ## Workflow follow-up
 

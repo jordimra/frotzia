@@ -7,10 +7,12 @@ Ver proposal.md — Why. Coexisten dos adaptadores de `LlmProvider` (`createOpen
 ## Goals / Non-Goals
 
 **Goals:**
+
 - Una única fuente de verdad para: esquemas JSON, semántica de errores de la llamada al proveedor, parseo del contenido estructurado y wrappers `translate`/`styleTurn`.
 - Dirección de dependencia correcta: los adaptadores dependen del núcleo, no entre ellos.
 
 **Non-Goals:**
+
 - No añadir proveedores nuevos, ni cambiar payloads, cuotas ni caché (`quota.ts`, `create-provider.ts` quedan intactos).
 - No unificar los lectores de stream: el protocolo SSE (`data:` + `[DONE]`) y el NDJSON (`done:true`) son genuinamente distintos; cada adaptador conserva el suyo.
 
