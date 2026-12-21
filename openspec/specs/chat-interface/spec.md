@@ -403,7 +403,7 @@ Si el catálogo no contiene ningún juego, la pantalla de nueva partida SHALL mo
 
 ### Requirement: Diálogos de confirmación sobre toda la ventana
 
-Los diálogos de confirmación de la interfaz SHALL mostrarse como un modal que cubre toda la ventana del navegador y oscurece todo el contenido, incluidos el panel lateral y la conversación, con independencia de la zona desde la que se disparen y de si el panel lateral está abierto, cerrado o superpuesto.
+Los diálogos de confirmación de la interfaz SHALL mostrarse como un modal que cubre toda la ventana del navegador y oscurece todo el contenido, incluidos el panel lateral y la conversación, con independencia de la zona desde la que se disparen y de si el panel lateral está abierto, cerrado o superpuesto. El panel del diálogo SHALL dimensionarse de forma compacta, ajustada al contenido del mensaje y sus controles, sin ocupar un área fija desproporcionada a él.
 
 #### Scenario: Confirmación de borrado con el panel lateral abierto
 
@@ -425,6 +425,12 @@ Los diálogos de confirmación de la interfaz SHALL mostrarse como un modal que 
 
 - **WHEN** el usuario cancela o confirma en el diálogo
 - **THEN** el diálogo y su capa de fondo desaparecen por completo y la ventana vuelve a ser interactiva
+
+#### Scenario: Panel compacto acorde al contenido
+
+- **WHEN** se abre cualquier diálogo de confirmación (editar turno, eliminar partida, reiniciar, restaurar guardado)
+- **THEN** su panel se dimensiona de forma compacta alrededor del mensaje y los botones, en lugar de ocupar un panel fijo de tamaño grande
+- **AND** en pantallas estrechas el panel no desborda la ventana visible
 
 ### Requirement: Indicador de partidas finalizadas
 
@@ -823,7 +829,7 @@ Cuando el streaming está activado en la partida, la introducción de una partid
 
 ### Requirement: Título de la partida en la cabecera superior
 
-La interfaz SHALL mostrar una única cabecera superior con la partida abierta, con su título a la izquierda y los ajustes de la partida a la derecha; la conversación MUST NOT mostrar una segunda cabecera. Sin partida abierta, la cabecera MUST ocultarse salvo el control del panel cuando el panel está oculto. Los controles de estilización y streaming MUST ser botones-icono con su texto como tooltip y `aria-pressed`.
+La interfaz SHALL mostrar una única cabecera superior con la partida abierta, con su título a la izquierda y los ajustes de la partida a la derecha; la conversación MUST NOT mostrar una segunda cabecera. Sin partida abierta, la cabecera MUST ocultarse salvo el control del panel cuando el panel está oculto. Los controles de estilización y streaming MUST ser botones-icono con su texto como tooltip y `aria-pressed`. Junto al título, un botón lápiz inicia su edición en línea.
 
 #### Scenario: Partida abierta
 
@@ -839,6 +845,16 @@ La interfaz SHALL mostrar una única cabecera superior con la partida abierta, c
 
 - **WHEN** el usuario mira los ajustes en la cabecera de una partida abierta
 - **THEN** la estilización y el streaming se muestran como botones-icono con su texto como tooltip, y pulsarlos los alterna reflejando su estado
+
+#### Scenario: Lápiz de título al pasar el ratón
+
+- **WHEN** el usuario pasa el ratón sobre la cabecera de una partida abierta o enfoca sus controles
+- **THEN** a la derecha del título aparece un botón lápiz con su texto como tooltip; en un dispositivo sin soporte de hover el botón permanece visible
+
+#### Scenario: El lápiz inicia la edición del título
+
+- **WHEN** el usuario pulsa el botón lápiz de la cabecera
+- **THEN** el título se sustituye por un campo de edición en línea prellenado con el título vigente
 
 ### Requirement: Acciones por partida en el panel lateral
 
@@ -912,6 +928,11 @@ Mientras el usuario no pasa el ratón sobre una fila de partida, el panel SHALL 
 - **WHEN** el usuario abre una partida que mostraba el punto azul
 - **THEN** el punto desaparece de su fila
 
+#### Scenario: Actividad recibida estando dentro de la partida
+
+- **WHEN** llega actividad de una partida (p. ej. la respuesta a una entrada enviada) mientras el usuario tiene esa conversación abierta
+- **THEN** la interfaz MUST considerar esa actividad como vista y, al salir de la conversación, su fila MUST NOT mostrar el punto azul
+
 #### Scenario: Sin actividad pendiente
 
 - **WHEN** una partida no espera respuesta ni tiene actividad no vista
@@ -924,12 +945,17 @@ Mientras el usuario no pasa el ratón sobre una fila de partida, el panel SHALL 
 
 ### Requirement: Cambio de título de partida
 
-El usuario SHALL poder cambiar el título de una partida desde el menú de su fila. El título nuevo MUST persistirse en el servidor y rechazarse si está vacío o excede la longitud máxima; el listado de partidas y la cabecera de la partida abierta MUST mostrar el título personalizado en lugar del título del juego.
+El usuario SHALL poder cambiar el título de una partida desde el menú de su fila o desde el botón lápiz de la cabecera de la partida abierta. El título nuevo MUST persistirse en el servidor y rechazarse si está vacío o excede la longitud máxima; el listado de partidas y la cabecera de la partida abierta MUST mostrar el título personalizado en lugar del título del juego.
 
 #### Scenario: Renombrar desde el menú
 
 - **WHEN** el usuario elige «Cambiar título» en el menú de una partida y confirma un título nuevo
 - **THEN** el servidor lo persiste y el listado muestra el título nuevo
+
+#### Scenario: Renombrar desde la cabecera
+
+- **WHEN** el usuario edita el título con el lápiz de la cabecera y confirma un título nuevo
+- **THEN** el servidor lo persiste, la cabecera muestra el título nuevo y el listado de partidas se refresca con él
 
 #### Scenario: La cabecera refleja el título personalizado
 
@@ -1093,3 +1119,37 @@ La interfaz SHALL permitir activar y desactivar la normalización conversacional
 
 - **WHEN** el usuario desactiva la normalización en la partida A, la deja activada en la partida B y alterna entre ambas partidas o recarga la página
 - **THEN** la partida A conserva la normalización desactivada y la partida B la conserva activada
+
+### Requirement: Partidas de juegos deshabilitados en solo lectura
+
+Las partidas de un juego deshabilitado SHALL mostrarse en el panel lateral con un icono que lo indique y el título atenuado; al abrirlas, la cabecera de la conversación SHALL avisar de que el juego está deshabilitado y la conversación en solo lectura. La entrada de comandos MUST deshabilitarse y MUST no ofrecerse editar turno, reiniciar ni restaurar guardado; la exportación de saves MUST permanecer disponible cuando el juego lo admita.
+
+#### Scenario: Fila con icono y título atenuado
+
+- **WHEN** el panel lateral lista una partida cuyo juego está deshabilitado
+- **THEN** su fila muestra un icono de juego deshabilitado y el título con texto atenuado
+
+#### Scenario: Aviso en la cabecera de la conversación
+
+- **WHEN** el usuario abre una partida de un juego deshabilitado
+- **THEN** la cabecera de la conversación muestra un aviso de que el juego está deshabilitado y la conversación está en solo lectura
+
+#### Scenario: Entrada de comandos deshabilitada
+
+- **WHEN** la conversación abierta es de solo lectura
+- **THEN** el campo de entrada de comandos aparece deshabilitado y no se puede enviar ninguna entrada
+
+#### Scenario: Acciones de mutación no ofrecidas
+
+- **WHEN** la conversación abierta es de solo lectura
+- **THEN** no se ofrecen editar turno, reiniciar ni restaurar guardado
+
+#### Scenario: Exportación de saves disponible
+
+- **WHEN** una partida de solo lectura pertenece a un juego que admite guardado
+- **THEN** su fila conserva la acción de exportación de saves
+
+#### Scenario: Gestión de la partida conservada
+
+- **WHEN** el usuario mira una partida de solo lectura en el panel lateral
+- **THEN** su fila conserva las acciones de cambiar título y eliminar la partida

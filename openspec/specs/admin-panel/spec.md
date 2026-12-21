@@ -36,7 +36,7 @@ La pestaña de juegos SHALL llamarse con el equivalente de «Juegos» en cada id
 
 #### Scenario: El icono de editar activa los campos
 
-- **WHEN** un administrador pulsa la fila de un juego o su icono de editar
+- **WHEN** un administrador pulsa la fila de un juego
 - **THEN** se abre abajo del modal un panel de detalle con los campos de ese juego editables, incluidas sus entradas de introducción, y aparecen las acciones cancelar, guardar y obtener
 
 #### Scenario: Cancelar la edición
@@ -120,3 +120,29 @@ En pantallas estrechas el panel de administración SHALL ajustarse a la ventana 
 
 - **WHEN** el administrador abre el panel de detalle de un juego en una pantalla estrecha
 - **THEN** sus campos y las acciones cancelar, guardar y obtener quedan utilizables, ajustándose en varias líneas sin desbordar el modal
+
+### Requirement: Deshabilitar y habilitar juegos desde el panel
+
+En la pestaña de juegos, cada fila SHALL ofrecer en sustitución del icono de editar una acción para deshabilitar el juego o, si ya está deshabilitado, para habilitarlo. Deshabilitar MUST pedir doble confirmación: un primer aviso y después la escritura del título exacto del juego; sin coincidencia exacta, la confirmación MUST permanecer bloqueada. El listado MUST incluir los juegos deshabilitados, marcados visualmente como tales, para poder reactivarlos.
+
+#### Scenario: Deshabilitar con doble confirmación por título exacto
+
+- **WHEN** un administrador pulsa la acción de deshabilitar de un juego
+- **THEN** se muestra un aviso con el título del juego y se exige escribir el título exacto para confirmar
+- **AND** solo al confirmarse con el título exacto el juego queda deshabilitado
+
+#### Scenario: Título incorrecto no confirma
+
+- **WHEN** el texto escrito en la confirmación no coincide con el título exacto del juego
+- **THEN** la confirmación permanece bloqueada y no se deshabilita nada
+
+#### Scenario: Fila deshabilitada marcada y reactivable
+
+- **WHEN** el listado de la pestaña incluye un juego deshabilitado
+- **THEN** la fila se marca visualmente como deshabilitado y ofrece la acción de habilitar
+- **AND** al habilitarlo, la marca desaparece y el juego vuelve al funcionamiento normal
+
+#### Scenario: Sin icono de editar en las filas
+
+- **WHEN** un administrador mira las filas de la pestaña de juegos
+- **THEN** ninguna fila muestra el icono de editar; el panel de detalle se abre pulsando la fila
