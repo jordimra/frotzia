@@ -11,10 +11,11 @@
 
 ## 3. Verificación integral
 
-- [ ] 3.1 Ejecutar el script contra la pila E2E y comprobar que el catálogo se recarga y los juegos promovidos aparecen en `GET /games`. Verificación: historiales promocionados listados por la API; `sh -n promote-games.sh` (sintaxis) sin errores y revisión de los comentarios operacionales del script.
+- [x] 3.1 Ejecutar el script contra la pila E2E y comprobar que el catálogo se recarga y los juegos promovidos aparecen en `GET /games`. Verificación: historiales promocionados listados por la API; `sh -n promote-games.sh` (sintaxis) sin errores y revisión de los comentarios operacionales del script.
 
 ## Workflow follow-up
 
 - Commit y push: solo artefactos OpenSpec; `promote-games.sh` queda excluido de git (`.git/info/exclude`, script operacional local). No afecta a la imagen ni al build.
-- Tarea 3.1 pendiente: requiere docker (no disponible en esta máquina); la corrida E2E se hará cuando haya entorno con docker.
+- Tarea 3.1 ejecutada el 2026-12-21 en el servidor vía ssh (autorizado explícitamente por el usuario, excepción puntual a la regla de no-ssh de AGENTS.md): pila E2E aislada con proyecto compose propio (`frotzia-e2e-promote`), historias de prueba en `/tmp/e2e-promote` y limpieza posterior (contenedores, volúmenes e imagen `frotzia:e2e` eliminados; producción intacta). `GET /games` listó los juegos promovidos (`advent`, `aisle`, `colision`) tras el reinicio; segunda ejecución idempotente y aviso de colisión verificados en el servidor (dash).
+- La copia operacional del servidor (`/opt/frotzia/promote-games.sh`) se actualizó a la versión nueva (la anterior sobrescribía `catalog.json` en cada ejecución); el próximo despliegue la sincronizaría igualmente vía tar.
 - Archivar el cambio cuando el usuario lo confirme.
