@@ -1,13 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
-import {
-  api,
-  ApiError,
-  setCsrfToken,
-  type GameItem,
-  type Me,
-  type MySettings,
-  type SessionSummary,
-} from "./api.js";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { api, type Me, type MySettings } from "./api.js";
 import { Conversation, messageFor } from "./components/Conversation.js";
 import { AdminDialog } from "./components/AdminDialog.js";
 import { ConfirmDialog } from "./components/ConfirmDialog.js";
@@ -24,7 +16,7 @@ import {
   setSessionLastSeen,
   setSessionStreaming,
 } from "./session-prefs.js";
-import { dictFor, type Dict } from "./i18n.js";
+import { dictFor } from "./i18n.js";
 import { APP_VERSION, BUILD_ID } from "./build-info.js";
 import frotziaLogo from "./assets/frotzia.svg";
 import {
@@ -37,67 +29,11 @@ import {
   SearchIcon,
   UserIcon,
 } from "./icons.js";
-import { fileStamp } from "./date-format.js";
+import { authErrorText, useAuthBootstrap } from "./use-auth-bootstrap.js";
+import { useSessionList } from "./use-session-list.js";
+import { useSaveTransfer } from "./use-save-transfer.js";
 
 type View = { readonly kind: "list" } | { readonly kind: "conversation"; readonly id: string };
-
-/** Partidas por página del listado (add-session-infinite-scroll, D1; el servidor clampa a 1–100). */
-const SESSIONS_PAGE_SIZE = 50;
-
-/**
- * Fusiona una página del listado con lo ya cargado (add-session-infinite-scroll, D4): actualiza
- * las existentes por id, añade las nuevas y conserva el resto de páginas sin reiniciar el scroll.
- */
-function mergeSessionsPage(
-  prev: readonly SessionSummary[],
-  page: readonly SessionSummary[],
-): SessionSummary[] {
-  const byId = new Map(page.map((s) => [s.id, s]));
-  const known = new Set(prev.map((s) => s.id));
-  return [...prev.map((s) => byId.get(s.id) ?? s), ...page.filter((s) => !known.has(s.id))];
-}
-
-/** Códigos que el servidor devuelve en ?authError= tras un fallo del login (add-local-dev-onboarding). */
-function authErrorText(code: string | null, dict: Dict): string | null {
-  switch (code) {
-    case "invalid_state":
-      return dict.authErrorInvalidState;
-    case "provider_error":
-      return dict.authErrorProviderError;
-    case "provider_disabled":
-      return dict.authErrorProviderDisabled;
-    default:
-      return null;
-  }
-}
-
-/**
- * Nombre del fichero exportado de una partida: `<título>_<yyyyMMdd_hhmmss>.qzl` — el título como
- * prefijo y la última actividad (marca de tiempo local) como sufijo. El título se sanea de los
- * caracteres no válidos en nombres de fichero; si queda vacío, se conserva el nombre del servidor.
- */
-function exportFilename(session: SessionSummary | undefined, serverName: string): string {
-  // Sanea el título: fuera los caracteres prohibidos en nombres de fichero y los saltos de
-  // línea/tabulaciones (colapsados a un espacio); el trim descarta los espacios sobrantes.
-  const title = (session?.title ?? "")
-    .replaceAll(/[\\/:*?"<>|\r\n\t]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  const ext = serverName.slice(serverName.lastIndexOf("."));
-  if (!title || session === undefined) return serverName;
-  return `${title}_${fileStamp(session.lastActivityAt)}${ext}`;
-}
-
-/** Lee ?authError= una sola vez y lo retira de la URL para que no vuelva a mostrarse al recargar. */
-function takeAuthErrorFromUrl(): string | null {
-  const url = new URL(window.location.href);
-  const code = url.searchParams.get("authError");
-  if (code !== null) {
-    url.searchParams.delete("authError");
-    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
-  }
-  return code;
-}
 
 /** Nombre mostrado en la sección de usuario (patrón userLabel del panel admin, D6). */
 function userLabel(me: Me): string {
@@ -105,15 +41,18 @@ function userLabel(me: Me): string {
 }
 
 export function App() {
-  // undefined: cargando; null: sin sesión.
-  const [me, setMe] = useState<Me | null | undefined>(undefined);
-  const [serverDown, setServerDown] = useState(false);
-  const [loginMethods, setLoginMethods] = useState<readonly string[] | null>(null);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const {
+    me,
+    setMe,
+    serverDown,
+    setServerDown,
+    loginMethods,
+    setLoginMethods,
+    authError,
+    bootstrap,
+  } = useAuthBootstrap();
   const [loginError, setLoginError] = useState<string | null>(null);
   const [view, setView] = useState<View>({ kind: "list" });
-  const [sessions, setSessions] = useState<readonly SessionSummary[]>([]);
-  const [games, setGames] = useState<readonly GameItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   /** Título de la partida abierta; se muestra en la cabecera superior (fix-new-game-startup). */
   const [activeTitle, setActiveTitle] = useState<string | null>(null);
@@ -164,140 +103,29 @@ export function App() {
   const [newGameOpts, setNewGameOpts] = useState<{ initialGameId?: string } | null>(null);
   /** Diálogo de la biblioteca de juegos abierto (add-game-library). */
   const [libraryOpen, setLibraryOpen] = useState(false);
-  /** Aviso informativo (no error) mostrado bajo la cabecera, p. ej. la restauración de un save. */
-  const [info, setInfo] = useState<string | null>(null);
-  /** Save externo elegido para importar: partida destino y bytes (add-save-export-import, D4). */
-  const [pendingRestore, setPendingRestore] = useState<{
-    id: string;
-    bytes: Uint8Array<ArrayBuffer>;
-  } | null>(null);
-  /** Partida a la que pertenece el selector de fichero abierto para restaurar. */
-  const restoreTargetRef = useRef<string | null>(null);
-  /** Selector de fichero oculto del flujo de restauración (add-save-export-import, D4). */
-  const restoreFileRef = useRef<HTMLInputElement>(null);
-  /** Nonce de recarga de la conversación abierta: un import sustituye su historial y la recarga. */
-  const [reloadNonce, setReloadNonce] = useState(0);
 
   const dict = dictFor(me?.uiLanguage ?? "en");
-
-  /** Carga la sesión; sin sesión (401) pide los métodos de login; cualquier otro fallo es servidor caído. */
-  const bootstrap = useCallback(async (): Promise<void> => {
-    setServerDown(false);
-    try {
-      const m = await api.me();
-      setCsrfToken(m.csrfToken);
-      setMe(m);
-    } catch (err) {
-      if (!(err instanceof ApiError && err.status === 401)) {
-        setServerDown(true);
-        return;
-      }
-      setMe(null);
-      try {
-        const res = await api.authProviders();
-        setLoginMethods(res.methods);
-      } catch {
-        setServerDown(true);
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    setAuthError(takeAuthErrorFromUrl());
-    void bootstrap();
-  }, [bootstrap]);
-
-  /** ¿Quedan páginas por cargar? Una página completa implica más (add-session-infinite-scroll, D3). */
-  const [hasMoreSessions, setHasMoreSessions] = useState(false);
-  /** Espejo de hasMoreSessions para que loadMoreSessions no cambie de identidad en cada página. */
-  const hasMoreRef = useRef(false);
-  /** Página siguiente en vuelo: el indicador «Cargando más...» la acompaña (D2). */
-  const [loadingMoreSessions, setLoadingMoreSessions] = useState(false);
-  /** Total de partidas solicitadas hasta ahora: sirve de offset de la página siguiente. */
-  const loadedSessionsRef = useRef(0);
-  /** Guarda de una petición «cargar más» a la vez (D2); se libera también en el fallo (D3). */
-  const loadMoreGuardRef = useRef(false);
-
-  /** Actualiza el estado y el espejo de «quedan páginas» a la vez. */
-  const setHasMore = useCallback((value: boolean): void => {
-    hasMoreRef.current = value;
-    setHasMoreSessions(value);
-  }, []);
-
-  /**
-   * Espejo de `view` para `loadList` (identidad estable): al refrescarse el listado se marca la
-   * partida abierta como visitada, de modo que la actividad recibida estando dentro de la
-   * conversación cuenta como leída y no deja punto azul al salir (polish-conversation-ui).
-   */
-  const viewRef = useRef(view);
-  useEffect(() => {
-    viewRef.current = view;
-  });
-
-  const loadList = useCallback(async (): Promise<void> => {
-    // El refresco pide la primera página y la fusiona con el acumulado (D4): no reinicia el
-    // scroll ni pierde las páginas ya cargadas.
-    const [s, g] = await Promise.all([
-      api.listSessions({ limit: SESSIONS_PAGE_SIZE, offset: 0 }),
-      api.listGames(),
-    ]);
-    loadedSessionsRef.current = Math.max(loadedSessionsRef.current, s.sessions.length);
-    // La actividad de la partida abierta se marca como vista antes de publicar el listado:
-    // el render siguiente ya la tiene leída (polish-conversation-ui).
-    const open = viewRef.current;
-    if (open.kind === "conversation") setSessionLastSeen(open.id, Date.now());
-    setSessions((prev) => mergeSessionsPage(prev, s.sessions));
-    setHasMore(s.sessions.length === SESSIONS_PAGE_SIZE);
-    setGames(g.games);
-  }, [setHasMore]);
-
-  /**
-   * Carga la página siguiente del listado cuando el centinela intersecta (D2). Si la petición
-   * falla se informa con el error genérico y el centinela lo reintenta en la siguiente
-   * intersección (D3).
-   */
-  const loadMoreSessions = useCallback(async (): Promise<void> => {
-    if (loadMoreGuardRef.current || !hasMoreRef.current) return;
-    loadMoreGuardRef.current = true;
-    setLoadingMoreSessions(true);
-    try {
-      const page = await api.listSessions({
-        limit: SESSIONS_PAGE_SIZE,
-        offset: loadedSessionsRef.current,
-      });
-      loadedSessionsRef.current += page.sessions.length;
-      setSessions((prev) => {
-        const known = new Set(prev.map((s) => s.id));
-        return [...prev, ...page.sessions.filter((s) => !known.has(s.id))];
-      });
-      setHasMore(page.sessions.length === SESSIONS_PAGE_SIZE);
-    } catch {
-      setError(dict.errorGeneric);
-    } finally {
-      loadMoreGuardRef.current = false;
-      setLoadingMoreSessions(false);
-    }
-  }, [dict, setHasMore]);
+  /** Id de la conversación abierta (null en vista de lista): lo consumen el listado y la
+   * transferencia de saves (marcar visitada y recargar tras importar). */
+  const openSessionId = view.kind === "conversation" ? view.id : null;
+  const { sessions, games, hasMore, loadingMore, loadList, loadMoreSessions, forgetSession } =
+    useSessionList({ me, dict, openSessionId, onError: setError });
+  const {
+    info,
+    pendingRestore,
+    reloadNonce,
+    restoreFileRef,
+    exportSave,
+    pickRestoreSave,
+    onRestoreFileChosen,
+    confirmRestore,
+    cancelRestore,
+  } = useSaveTransfer({ dict, sessions, openSessionId, loadList, onError: setError });
 
   /** Callback estable para el centinela del panel (GameList lo recrea solo al cambiar). */
   const handleLoadMore = useCallback((): void => {
     void loadMoreSessions();
   }, [loadMoreSessions]);
-
-  useEffect(() => {
-    if (me) loadList().catch(() => setError(dictFor(me.uiLanguage).errorGeneric));
-  }, [me, loadList]);
-
-  // Al recuperar el foco de la ventana se refresca el listado: la puntualidad del punto de
-  // actividad no vista depende de estos refrescos (redesign-main-layout, D5).
-  useEffect(() => {
-    if (!me) return;
-    const onFocus = (): void => {
-      void loadList().catch(() => undefined);
-    };
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [me, loadList]);
 
   // Atajos de teclado globales (add-keyboard-shortcuts, D1/D2): Ctrl/Cmd+K o «/» abren la
   // búsqueda y colocan el foco en su campo (autoFocus del modal); Escape cierra el campo de
@@ -408,24 +236,35 @@ export function App() {
     })();
   }
 
-  async function deleteGame(id: string): Promise<void> {
+  /**
+   * Patrón de acción sobre partidas (decompose-app-component): ejecuta la operación y recarga el
+   * listado; en fallo informa con el error genérico del locale vigente.
+   */
+  async function runSessionAction(action: () => Promise<unknown>): Promise<void> {
     try {
+      await action();
+      await loadList();
+    } catch {
+      setError(dict.errorGeneric);
+    }
+  }
+
+  /** Borra la partida: retira sus preferencias y la fila del acumulado; si estaba abierta,
+   * vuelve al estado vacío. */
+  function deleteGame(id: string): Promise<void> {
+    return runSessionAction(async () => {
       await api.deleteSession(id);
       removeSessionStreaming(id);
       // La borrada se retira del acumulado de inmediato: el refresco solo pide la primera página
       // y una partida de una página posterior no volvería a él (add-session-infinite-scroll, D4).
-      setSessions((prev) => prev.filter((s) => s.id !== id));
-      loadedSessionsRef.current = Math.max(0, loadedSessionsRef.current - 1);
+      forgetSession(id);
       // Si la borrada es la visualizada, se vuelve al estado vacío: la conversación no debe
       // quedar montada con un sessionId muerto (fix-delete-open-session-view).
       if (view.kind === "conversation" && view.id === id) {
         setView({ kind: "list" });
         setActiveTitle(null);
       }
-      await loadList();
-    } catch {
-      setError(dict.errorGeneric);
-    }
+    });
   }
 
   /** Guardado correcto del diálogo: refresca el idioma de la interfaz y cierra (D8). */
@@ -435,13 +274,8 @@ export function App() {
   }
 
   /** Fija o desfija la partida y refresca el listado (redesign-main-layout, D3). */
-  async function togglePin(id: string, pinned: boolean): Promise<void> {
-    try {
-      await api.updateSettings(id, { pinned });
-      await loadList();
-    } catch {
-      setError(dict.errorGeneric);
-    }
+  function togglePin(id: string, pinned: boolean): Promise<void> {
+    return runSessionAction(() => api.updateSettings(id, { pinned }));
   }
 
   /**
@@ -449,78 +283,14 @@ export function App() {
    * refresco mueve la fila a su subsección y, si es la partida abierta, actualiza el modo de
    * solo lectura de la conversación (D3).
    */
-  async function setArchived(id: string, archived: boolean): Promise<void> {
-    try {
-      await api.setSessionArchived(id, archived);
-      await loadList();
-    } catch {
-      setError(dict.errorGeneric);
-    }
+  function setArchived(id: string, archived: boolean): Promise<void> {
+    return runSessionAction(() => api.setSessionArchived(id, archived));
   }
 
   /** Renombra la partida: si falla, la promesa se rechaza para que la fila conserve el título. */
   async function renameSession(id: string, title: string): Promise<void> {
     await api.renameSession(id, title);
     await loadList();
-  }
-
-  /** Descarga el último save de la partida como fichero (add-save-export-import, D4). */
-  async function exportSave(id: string): Promise<void> {
-    setInfo(null);
-    try {
-      const { bytes, filename } = await api.exportSessionSave(id);
-      const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = exportFilename(
-        sessions.find((s) => s.id === id),
-        filename,
-      );
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch {
-      setError(dict.errorGeneric);
-    }
-  }
-
-  /** Abre el selector de fichero del flujo de restauración para la partida indicada (D4). */
-  function pickRestoreSave(id: string): void {
-    restoreTargetRef.current = id;
-    restoreFileRef.current?.click();
-  }
-
-  /** El fichero elegido pasa a la confirmación explícita; cancelar el selector no hace nada. */
-  async function onRestoreFileChosen(e: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const target = restoreTargetRef.current;
-    const file = e.currentTarget.files?.[0];
-    e.currentTarget.value = "";
-    if (target === null || file === undefined) return;
-    setPendingRestore({ id: target, bytes: new Uint8Array(await file.arrayBuffer()) });
-  }
-
-  /**
-   * Confirma la importación: el servidor reemplaza el historial por el save base y la partida
-   * continúa desde él (D3). En éxito se avisa y, si es la partida abierta, se recarga la
-   * conversación; un save inválido de la historia se comunica con `restoreSaveInvalid`.
-   */
-  async function confirmRestore(): Promise<void> {
-    const pending = pendingRestore;
-    setPendingRestore(null);
-    if (pending === null) return;
-    try {
-      await api.importSessionSave(pending.id, pending.bytes);
-      setInfo(dict.restoredNotice);
-      await loadList();
-      if (view.kind === "conversation" && view.id === pending.id) {
-        setReloadNonce((n) => n + 1);
-      }
-    } catch (err) {
-      setError(
-        err instanceof ApiError && err.status === 400 ? dict.restoreSaveInvalid : dict.errorGeneric,
-      );
-    }
   }
 
   /** Abre una partida (panel lateral o búsqueda): la marca visitada y refresca el listado (D5). */
@@ -681,8 +451,8 @@ export function App() {
               onRowMenuChange={handleRowMenuChange}
               // La carga progresiva deja de pedir páginas cuando no quedan (add-session-
               // infinite-scroll, D3): sin hasMore no se pasa el callback y el centinela se retira.
-              onLoadMore={hasMoreSessions ? handleLoadMore : undefined}
-              loadingMore={loadingMoreSessions}
+              onLoadMore={hasMore ? handleLoadMore : undefined}
+              loadingMore={loadingMore}
               belowNewGameAction={
                 <button
                   type="button"
@@ -935,7 +705,7 @@ export function App() {
           title={dict.restoreSave}
           message={dict.restoreSaveWarning}
           onConfirm={() => void confirmRestore()}
-          onCancel={() => setPendingRestore(null)}
+          onCancel={cancelRestore}
         />
       )}
     </div>
